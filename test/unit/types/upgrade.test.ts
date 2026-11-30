@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { upgradeBrainOnDisk } from '../../../src/brain/upgrade.js';
@@ -124,6 +124,19 @@ describe('upgradeBrainOnDisk', () => {
     const root = await fullWorkspace();
     await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
     expect(await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true })).toEqual({ from: 2, to: 2, files: [] });
+  });
+
+  it('a stale generated file on a brain already on the target schema is left to doctor --fix', async () => {
+    const root = await fullWorkspace();
+    await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    const agents = join(root, 'brains', 'brain-team-platform', 'AGENTS.md');
+    const stale = (await readFile(agents, 'utf8')).replace('<!-- brain-mesh:types -->', '<!-- brain-mesh:types -->\nstale line');
+    await writeFile(agents, stale, 'utf8');
+    const dry = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: false });
+    const real = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    expect(dry).toEqual({ from: 2, to: 2, files: [] });
+    expect(real).toEqual(dry);
+    expect(await readFile(agents, 'utf8')).toBe(stale);
   });
 
   it('rejects an unknown brain, a missing manifest, a newer brain and a target above support', async () => {

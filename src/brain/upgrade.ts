@@ -59,6 +59,7 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   const plan = planBrainUpgrade(b, to);
   if (!plan.ok) throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
   const { from, writes } = plan;
+  if (writes.size === 0) return { from, to, files: [] };
   const prefix = `${b.dir}/`;
 
   if (!o.write) {
