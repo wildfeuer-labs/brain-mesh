@@ -10,6 +10,10 @@ A type is a promise about frontmatter: which fields a note carries and which are
 
 Ask what kind of notes these are, and for one or two examples. Ask which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type).
 
+Then check the brain's schema: a `Note types` section in `brains/<id>/AGENTS.md` means schema 2; without it the brain is on schema 1, which cannot hold a type. On schema 1, offer the upgrade now (step 5) before you go further.
+
+When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
+
 ## 2. Challenge first
 
 Before you draft anything, check whether something simpler does the job:
@@ -44,13 +48,15 @@ fields:
 
 Only when the user approves the draft:
 
-1. Check the brain's schema. A `Note types` section in `brains/<id>/AGENTS.md` means schema 2. Without it the brain is on schema 1, which cannot hold a type: go to step 5 first.
+1. The brain must be on schema 2 (step 1; if it is not, step 5 comes first).
 2. Write `types/<name>.yaml` and `types/<name>.md` in `brains/<id>/`.
 3. Check and regenerate the lists, and fix what it reports with the user:
 
    `{{cli}} doctor <id> --fix --json`
 
-4. Personal brain: commit and push, with a message that says why the type exists:
+4. Started from the `contribute` skill: stop after the check above and do not commit. Hand back to `contribute`, which writes the note and opens one pull request with the type files and the note together.
+
+   Otherwise, personal brain: commit and push, with a message that says why the type exists:
 
    `{{cli}} commit -m "<why>" --json`
 
@@ -62,7 +68,7 @@ Report the files written. The `Note types` section of `AGENTS.md` now lists the 
 
 Say that the brain cannot hold a type yet, and offer the upgrade first:
 
-- Shared brain: `{{cli}} brain upgrade <id> --json`. It opens a pull request (an unpublished brain gets a direct commit). It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it.
+- Shared brain: `{{cli}} brain upgrade <id> --json`. It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it. A published brain gets a pull request: the type work continues only after it is merged and the clone is updated (types in a schema-1 clone are an error), so stop here and say so. An unpublished brain gets a direct commit: continue at once.
 - Personal brain: `{{cli}} upgrade --json`. The personal brain moves with the workspace.
 
 Go on to step 4 once the brain is on schema 2.

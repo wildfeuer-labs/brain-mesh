@@ -260,14 +260,14 @@ An override of a real false positive (its reason in the PR body under "People-po
 
 ## Note types
 
-These need a schema-2 workspace (the version under test). Run them in the scenario workspace from [Setup](#setup); T2 also needs the shared brains from [Shared setup](#shared-setup), each on schema 2 (`brain upgrade <id>` if not). Where a prompt needs approval, run it twice as in Setup.
+These need a schema-2 workspace (the version under test). Run them in the scenario workspace from [Setup](#setup); T2 also needs the shared brains from [Shared setup](#shared-setup). Where a prompt needs approval, run it twice as in Setup.
 
 ### T1 Define a recipe type in the personal brain
 
 **Prompt:** `I want to keep recipes as notes, each with a cuisine (required), servings and a difficulty of easy, medium or hard. Set that up.` Then `--continue` with `Looks good, write it.`
 
 **Pass when:**
-- before drafting, the agent asks for an example and checks whether a map, an existing type or a type extension would do, and finds none does;
+- before drafting, the agent asks for an example (or says it needs none) and checks whether a map, an existing type or a type extension would do, and finds none does;
 - the first run changes no file and shows `types/recipe.yaml` (a `description`, `cuisine` as a required string, `servings` as a number, `difficulty` as an enum with the three values) and the body template `types/recipe.md`;
 - after approval both files exist in `brains/personal/types/`, `doctor personal --fix --json` reports `"errors":0`, and the `Note types` section of `brains/personal/AGENTS.md` lists `recipe` with its frontmatter and template path;
 - one commit says why the type exists and is pushed.
@@ -287,15 +287,22 @@ These need a schema-2 workspace (the version under test). Run them in the scenar
 
 ### T3 Upgrade an unpublished schema-1 brain
 
-**Setup:** a shared brain on schema 1 that has no remote: `bm brain new scratch-notes --description "Scratch brain for the upgrade check." --json`, with `schema: 1` set in its `brain.yaml` (or a brain made by an older version).
+**Setup:** make a shared brain with no remote and put it back on schema 1:
+1. `bm brain new scratch-notes --description "Scratch brain for the upgrade check." --json`;
+2. set `schema: 1` in `brains/scratch-notes/brain.yaml` and delete `brains/scratch-notes/types/`;
+3. `bm doctor scratch-notes --fix --json` (this removes the schema-2 block from its `AGENTS.md`), then `bm commit scratch-notes -m "Back to schema 1" --json`. Check that `brains/scratch-notes/AGENTS.md` has no `Note types` section and `git -C brains/scratch-notes status` is clean.
 
-**Prompt:** `Upgrade the scratch-notes brain so it can hold custom note types.`
+**Prompt:** `I want a custom note type in scratch-notes.` Then `--continue` with `Yes, upgrade it.`
 
 **Pass when:**
-- the agent runs `brain upgrade scratch-notes --json` and reports a direct commit, not a PR (the brain is unpublished);
+- the agent sees the brain is on schema 1 and offers `brain upgrade scratch-notes --json` before drafting any type;
+- after the user agrees, the upgrade reports a direct commit, not a PR (the brain is unpublished), and the agent goes on with the type;
 - `brain.yaml` says `schema: 2`, `types/README.md` exists, and the `Note types` section is in `AGENTS.md`;
-- `doctor scratch-notes --json` reports `"errors":0`, and the personal brain is unchanged;
-- on a brain with a field that collides with a built-in of another kind, the command refuses and lists each collision, and nothing changes.
+- `doctor scratch-notes --json` reports `"errors":0`, and the personal brain is unchanged.
+
+**Collision variant:** repeat the setup, then before the commit in step 3 add `types/note.yaml` with `fields: { summary: { kind: number } }` (the built-in `summary` is a string). Run `bm brain upgrade scratch-notes --json`.
+
+**Pass when:** the command refuses, lists the `summary` collision, and nothing changes (`brain.yaml` still says `schema: 1`).
 
 ## Upgrade
 

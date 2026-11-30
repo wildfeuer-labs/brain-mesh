@@ -35,6 +35,14 @@ Show one proposal, grouped like this. Every item carries a short quote or timest
 - **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, and the links it will carry.
 - **Open questions and contradictions:** with the existing note they contradict.
 
+Whenever a new note is for a brain other than the one the item came from, check it against that brain's types before you propose it, not after. Compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. A brain without that section is on schema 1: check that first, because a schema-1 brain cannot receive a note of a custom type.
+
+- The target has the type and the note fits: propose it as it is.
+- The target's type requires more (a required `cuisine`, say): ask the user for the missing values.
+- The target has no such type. The user picks one of three, and nothing is mapped silently: publish the type definition together with the note in one pull request (the `contribute` skill runs the `define-type` skill for it); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
+- The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain.
+- Never map a type unless the user chose to. Putting a note into another brain copies it: the source stays, unless the user asked for a move and you said before that the source is deleted.
+
 Then ask what to keep: the user can accept, edit or reject each item, and say whether to keep the inbox item as a source.
 
 ## 5. Write what was approved
@@ -43,12 +51,6 @@ Placement and format (`brains/<target>/` is `brains/personal/` or the shared tar
 
 - A note goes into an existing area (`brains/<target>/areas/<area>/`) when one fits, else into `notes/`. Create a new area only when the user agrees; it gets a `README.md` with `type: area`.
 - Start new notes from the `Note types` section of the brain's `AGENTS.md`: its frontmatter for the type and the template it names. A brain without that section uses `.mesh/templates/notes/<type>.md` and the frontmatter `type`, `summary`, `updated`. An area README also needs `owner` (`@org/team`; in a personal brain `@<login>` or none); a person note may use `name`, `role`, `team`, `responsibilities` and `contact`.
-- Before you propose a note for another brain (not the one the item came from), compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. A brain without that section is on schema 1.
-  - The target has the type and the note fits: write it.
-  - The target's type requires more (a required `cuisine`, say): ask the user for the missing values.
-  - The target has no such type. The user picks one of three, and nothing is mapped silently: publish the type definition together with the note in one pull request (the `define-type` skill, then the `contribute` skill); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
-  - The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain.
-  - Never map a type unless the user chose to. Putting a note into another brain copies it: the source stays, unless the user asked for a move and you said before that the source is deleted.
 - File names are lowercase kebab-case and unique in the brain. The title states the claim or question ("Layer caching beats artifact caching for our runners"), not just the topic.
 - Add a *Related* section with relative markdown links and a reason for each: `[Runner pools](../ci/runner-pools.md): the pools this assumes`. No wikilinks.
 - When you edit an existing note, set its `updated` to today.
