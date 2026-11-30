@@ -169,13 +169,13 @@ export interface BrainUpgradeData {
   dryRun: boolean;
 }
 
-/** Puts back only the `files` the upgrade touched: tracked ones from HEAD, new ones deleted. */
-async function undoUpgrade(dir: string, files: string[]): Promise<void> {
-  if (files.length === 0) return;
-  await git(dir, ['reset', '-q', '--', ...files]);
-  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...files])).stdout.split('\0').filter((f) => f !== ''));
+/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. */
+async function undoUpgrade(dir: string, paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await git(dir, ['reset', '-q', '--', ...paths]);
+  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(' ').filter((f) => f !== ''));
   if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
-  for (const f of files) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
+  for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
 }
 const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade again';
 
@@ -228,13 +228,20 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has commits that are not on origin; run brain-mesh commit ${id} first, then upgrade`);
       }
 
-      const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: !dryRun });
       const route = mount.url === undefined ? 'direct' : 'pr';
-      const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
-      if (files.length === 0 || dryRun) return { data, text: upgradeText(data, null) };
+      if (dryRun) {
+        const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: false });
+        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
+        return { data, text: upgradeText(data, null) };
+      }
 
-      // The upgrade is written; any failure from here puts back exactly the files it touched.
+      // The tree was clean before the write, so every change in it from here on is the upgrade's; a failure puts those paths back.
+      let written = false;
       try {
+        const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: true });
+        written = true;
+        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
+        if (files.length === 0) return { data, text: upgradeText(data, null) };
         await assertGate(root, id);
         const message = `Upgrade brain schema from ${from} to ${target}`;
         if (mount.url === undefined) {
@@ -246,8 +253,9 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
         return { data: done, text: upgradeText(done, r.commit), warnings };
       } catch (err) {
-        await undoUpgrade(dir, files).catch(() => undefined);
-        if (err instanceof CliError) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
+        const touched = await brainChanges(dir).catch(() => [] as string[]);
+        await undoUpgrade(dir, touched).catch(() => undefined);
+        if (err instanceof CliError && (written || touched.length > 0)) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
         throw err;
       }
     },

@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
@@ -300,6 +300,28 @@ describe('brain upgrade', () => {
     expect(r.json().error.code).toBe('E_MOUNT_DIRTY');
     expect((await status(dir)).trim()).toBe('');
     expect(await read(ws.root, 'brains/brain-sre/brain.yaml')).toMatch(/^schema: 1$/m);
+  });
+
+  it('a failure while regenerating files undoes the upgrade', async (ctx) => {
+    const { root, dir } = await schema1Brain();
+    const agents = join(dir, 'AGENTS.md');
+    // A stale generated file, committed, so that the upgrade has to rewrite it.
+    await writeFile(agents, '# stale\n', 'utf8');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'Stale AGENTS.md');
+    await chmod(agents, 0o444);
+    try {
+      const writable = await writeFile(agents, (await readFile(agents, 'utf8')), 'utf8').then(() => true, () => false);
+      if (writable) ctx.skip('chmod does not make files read-only on this platform');
+      const r = await upgrade(root, 'brain-ideas');
+      expect(r.json().error.code).toBe('E_INTERNAL');
+      expect(r.json().error.message).toContain('the upgrade was undone');
+      await chmod(agents, 0o644);
+      expect((await status(dir)).trim()).toBe('');
+      expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 1$/m);
+    } finally {
+      await chmod(agents, 0o644);
+    }
   });
 
   it('--to is checked', async () => {
