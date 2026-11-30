@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { BrainId, Owner, UserOwner } from './common.js';
 
 /** The highest brain `schema` this core understands. */
-export const SUPPORTED_SCHEMA = 1;
+export const SUPPORTED_SCHEMA = 2;
 
 /** Fields every brain manifest has (spec 5.2). */
 const common = {

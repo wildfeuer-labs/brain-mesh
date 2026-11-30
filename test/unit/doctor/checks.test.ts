@@ -217,7 +217,7 @@ const CASES: Case[] = [
   { name: 'obsidian settings without app.json are not checked', code: null, patch: (r) => removePath(r, 'brains/.obsidian') },
   {
     name: 'schema-unsupported', code: 'schema-unsupported', at: `${P}/brain.yaml`,
-    patch: (r) => edit(r, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 2')),
+    patch: (r) => edit(r, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 3')),
   },
 ];
 
