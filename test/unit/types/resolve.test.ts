@@ -106,8 +106,8 @@ describe('resolveTypes', () => {
   it.each(invalid)('invalid: %s', (_n, i, reason) => {
     const r = resolve(i);
     expect(r.problems).toHaveLength(1);
-    expect(r.problems[0].code).toBe('type-definition-invalid');
-    expect(r.problems[0].message).toContain(reason);
+    expect(r.problems[0]!.code).toBe('type-definition-invalid');
+    expect(r.problems[0]!.message).toContain(reason);
     // The invalid file never defines a type.
     expect([...r.types.keys()].sort()).toEqual(['area', 'decision', 'howto', 'map', 'note', 'person', 'project', 'source']);
   });
@@ -122,7 +122,7 @@ describe('resolveTypes', () => {
     const r = resolve({ entries: ['types/area.md'] });
     expect(r.problems).toHaveLength(1);
     expect(r.problems[0]).toMatchObject({ code: 'type-definition-invalid', path: 'types/area.md' });
-    expect(r.problems[0].message).toContain('core');
+    expect(r.problems[0]!.message).toContain('core');
     expect(r.types.get('area')?.template).toEqual({ kind: 'core', path: '.mesh/templates/notes/area.md' });
   });
 
