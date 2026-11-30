@@ -1,7 +1,7 @@
 import type { CommandDef } from '../main.js';
 import { githubHost } from '../host/github.js';
 import type { Host } from '../host/host.js';
-import { brainNewCommand, brainPublishCommand } from './brain.js';
+import { brainNewCommand, brainPublishCommand, brainUpgradeCommand } from './brain.js';
 import { commitCommandFor } from './commit.js';
 import { doctorCommand } from './doctor.js';
 import { initCommand } from './init.js';
@@ -26,6 +26,7 @@ export function commandsFor(host: Host, warm?: Warm): readonly CommandDef[] {
     syncCommand,
     brainNewCommand({ host }),
     brainPublishCommand({ host }),
+    brainUpgradeCommand({ host }),
     upgradeCommandFor(),
   ];
 }

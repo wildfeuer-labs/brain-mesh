@@ -1,11 +1,13 @@
-import { mkdir, readdir, stat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
+import { packageVersion } from '../../../src/meta.js';
 import { read, run } from '../../helpers/cli.js';
+import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
-import { emptyRemote, initWorkspace, sharedRemote } from '../../helpers/remotes.js';
+import { emptyRemote, githubAlias, initWorkspace, sharedBrainFiles, sharedRemote } from '../../helpers/remotes.js';
 import { git } from '../../helpers/workspace.js';
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
@@ -156,5 +158,120 @@ describe('brain publish', () => {
     expect((await publish(root, 'brain-ideas', full)).json().error.code).toBe('E_REMOTE_NOT_EMPTY');
     expect(await read(root, 'mesh.yaml')).toBe(mesh);
     expect((await git(join(root, 'brains', 'brain-ideas'), 'remote')).trim()).toBe('');
+  });
+});
+
+describe('brain upgrade', () => {
+  const upgrade = (root: string, id: string, ...args: string[]) => run(['brain', 'upgrade', id, ...args, '--json'], root);
+  const status = (dir: string) => git(dir, 'status', '--porcelain', '--untracked-files=all');
+  const asSchema1 = (files: Record<string, string>): Record<string, string> => {
+    const { 'types/README.md': _gone, ...rest } = files;
+    return { ...rest, 'brain.yaml': files['brain.yaml']!.replace(/^schema: 2$/m, 'schema: 1') };
+  };
+  /** An unpublished brain-ideas, put back on schema 1 in one commit. */
+  async function schema1Brain() {
+    const ws = await setup();
+    expect((await brainNew(ws.root, 'brain-ideas', '--description', 'Ideas.')).code).toBe(0);
+    const dir = join(ws.root, 'brains', 'brain-ideas');
+    await writeFile(join(dir, 'brain.yaml'), (await readFile(join(dir, 'brain.yaml'), 'utf8')).replace(/^schema: 2$/m, 'schema: 1'), 'utf8');
+    await rm(join(dir, 'types'), { recursive: true });
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'Back to schema 1');
+    return { ...ws, dir };
+  }
+
+  it('commits an unpublished brain directly', async () => {
+    const { root, dir } = await schema1Brain();
+    const r = await upgrade(root, 'brain-ideas');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-ideas', from: 1, to: 2, upgraded: true, route: 'direct', pr: null, dryRun: false });
+    expect(r.json().data.files).toEqual(expect.arrayContaining(['brain.yaml', 'types/README.md']));
+    expect((await git(dir, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain schema from 1 to 2');
+    expect((await git(dir, 'rev-list', '--count', 'HEAD')).trim()).toBe('3');
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 2$/m);
+    const [errors, out] = await doctorErrors(root);
+    expect(errors, out).toBe(0);
+    const again = await run(['brain', 'upgrade', 'brain-ideas'], root);
+    expect(again.out).toContain('is already on schema 2');
+  });
+
+  it('text output names the commit', async () => {
+    const { root, dir } = await schema1Brain();
+    const r = await run(['brain', 'upgrade', 'brain-ideas'], root);
+    const sha = (await git(dir, 'rev-parse', '--short=7', 'HEAD')).trim();
+    expect(r.out.trim()).toBe(`Upgraded brain-ideas from schema 1 to 2: ${sha}.`);
+  });
+
+  it('opens a PR for a published brain', async () => {
+    const base = await tempDir('bm upgrade pr ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    const bare = await sharedRemote(base, 'brain-sre', asSchema1(sharedBrainFiles('brain-sre')));
+    const host = fakeHost();
+    const commands = commandsFor(host);
+    expect((await run(['mount', 'https://github.com/acme/brain-sre.git', '--mode', 'contribute', '--json'], ws.root, commands)).code).toBe(0);
+    const dir = join(ws.root, 'brains', 'brain-sre');
+    const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commands);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 2, upgraded: true, route: 'pr', pr: { number: 1, url: 'https://github.com/acme/brain-sre/pull/1' } });
+    expect(host.prs).toHaveLength(1);
+    expect(host.prs[0]).toMatchObject({
+      title: 'Upgrade brain schema from 1 to 2',
+      body: `Brains on schema 2 need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`,
+    });
+    const branch = host.prs[0]!.head;
+    expect((await git(bare, 'log', '--format=%s', `main..${branch}`)).trim()).toBe('Upgrade brain schema from 1 to 2');
+    expect((await git(dir, 'branch', '--show-current')).trim()).toBe('main');
+    expect((await status(dir)).trim()).toBe('');
+  });
+
+  it('--dry-run lists the files and changes nothing', async () => {
+    const { root, dir } = await schema1Brain();
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    const r = await upgrade(root, 'brain-ideas', '--dry-run');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ from: 1, to: 2, upgraded: true, dryRun: true, pr: null });
+    expect(r.json().data.files).toEqual(expect.arrayContaining(['brain.yaml', 'types/README.md']));
+    expect((await status(dir)).trim()).toBe('');
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+  });
+
+  it('refuses personal, unknown and read mounts', async () => {
+    const { base, root } = await setup();
+    const personal = await upgrade(root, 'personal');
+    expect(personal.json().error).toMatchObject({ code: 'E_USAGE', message: 'the personal brain is upgraded by brain-mesh upgrade' });
+    expect((await upgrade(root, 'brain-nope')).json().error.code).toBe('E_UNKNOWN_BRAIN');
+    const url = await sharedRemote(base, 'brain-sre');
+    expect((await run(['mount', url, '--json'], root)).code).toBe(0);
+    expect((await upgrade(root, 'brain-sre')).json().error.code).toBe('E_READ_ONLY');
+  });
+
+  it('refuses uncommitted changes and writes nothing', async () => {
+    const { root, dir } = await schema1Brain();
+    await writeFile(join(dir, 'notes', 'idea.md'), '---\ntype: note\nsummary: An idea.\nupdated: 2026-11-27\n---\n# An idea\n', 'utf8');
+    const before = await status(dir);
+    const r = await upgrade(root, 'brain-ideas');
+    expect(r.json().error.code).toBe('E_MOUNT_DIRTY');
+    expect(await status(dir)).toBe(before);
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 1$/m);
+  });
+
+  it('a brain already on the schema is a no-op', async () => {
+    const { root } = await setup();
+    await brainNew(root, 'brain-ideas', '--description', 'Ideas.');
+    const dir = join(root, 'brains', 'brain-ideas');
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    const r = await upgrade(root, 'brain-ideas');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ from: 2, to: 2, upgraded: false, files: [], route: null, pr: null });
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+  });
+
+  it('--to is checked', async () => {
+    const { root } = await schema1Brain();
+    const high = await upgrade(root, 'brain-ideas', '--to', '3');
+    expect(high.json().error).toMatchObject({ code: 'E_USAGE', message: 'this core supports brain schema up to 2' });
+    for (const bad of ['0', 'two', '1.5', '-1']) expect((await upgrade(root, 'brain-ideas', `--to=${bad}`)).json().error.code, bad).toBe('E_USAGE');
   });
 });

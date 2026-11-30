@@ -68,7 +68,7 @@ async function commitPersonal(root: string, message: string, dryRun: boolean): P
 }
 
 /** The shared unpublished row of spec 7.2: commit straight to the clone's branch; there is no remote. */
-async function commitDirect(dir: string, id: string, files: string[], message: string, dryRun: boolean): Promise<CommitData> {
+export async function commitDirect(dir: string, id: string, files: string[], message: string, dryRun: boolean): Promise<CommitData> {
   const base: CommitData = { brain: id, route: 'direct', committed: false, commit: null, files, pushed: false, branch: null, pr: null, dryRun };
   if (dryRun || files.length === 0) return base;
   await gitOk(dir, ['add', '-A']);

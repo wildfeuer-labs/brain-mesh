@@ -1,18 +1,24 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
+import { contributePr } from '../contribute/pr.js';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { assertFreeId, brainIdOf, removeFolder } from '../mount/clone.js';
+import { packageVersion } from '../meta.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { brainFiles, sharedManifest } from '../render/brain.js';
 import { renderWorkspace } from '../render/workspace.js';
-import { SharedBrainManifestSchema } from '../schemas/brain.js';
+import { SharedBrainManifestSchema, SUPPORTED_SCHEMA } from '../schemas/brain.js';
 import { BrainId } from '../schemas/common.js';
+import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh } from '../workspace/mesh-edit.js';
 import { assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl, isNetworkUrl, repoNameFromUrl } from '../workspace/url.js';
+import { commitDirect } from './commit.js';
 import { record, renderingWorkspaceRoot } from './mount.js';
 
 const firstLine = (s: string) => s.trim().split('\n')[0]!.trim();
@@ -147,6 +153,84 @@ export function brainPublishCommand(deps: { host: Host }): CommandDef {
       warnings.push(...r.warnings);
       const data = { id, url, commit: r.commit, pushed: r.pushed };
       return { data, text: `Published ${id} to ${url}.`, warnings };
+    },
+  };
+}
+
+export interface BrainUpgradeData {
+  id: string;
+  from: number;
+  to: number;
+  upgraded: boolean;
+  /** Brain-relative paths the upgrade changes (or would change, for `--dry-run`). */
+  files: string[];
+  route: 'direct' | 'pr' | null;
+  pr: { number: number; url: string } | null;
+  dryRun: boolean;
+}
+
+const exists = (p: string) => stat(p).then(() => true, () => false);
+
+function upgradeText(d: BrainUpgradeData, commit: string | null): string {
+  if (!d.upgraded) return `${d.id} is already on schema ${d.to}.`;
+  if (d.dryRun) return `Would upgrade ${d.id} from schema ${d.from} to ${d.to}: ${d.files.length} file${d.files.length === 1 ? '' : 's'} (${d.route}).`;
+  return `Upgraded ${d.id} from schema ${d.from} to ${d.to}: ${d.pr !== null ? d.pr.url : commit!.slice(0, 7)}.`;
+}
+
+/** `brain upgrade <id>`: moves a shared brain to a newer schema and sends the change by its route of spec 7.2. */
+export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
+  return {
+    name: 'brain upgrade',
+    description: "upgrade a shared brain to a newer schema: a direct commit when unpublished, a pull request when published",
+    configure: (cmd) => {
+      cmd.argument('<id>', 'id of the shared brain');
+      cmd.option('--to <schema>', `schema to upgrade to (default: ${SUPPORTED_SCHEMA}, the newest this core supports)`);
+      cmd.option('--dry-run', 'list the files the upgrade changes, change nothing');
+    },
+    run: async (ctx, args, opts) => {
+      const id = args[0]!;
+      let to = SUPPORTED_SCHEMA;
+      if (opts.to !== undefined) {
+        if (!/^[1-9]\d*$/.test(String(opts.to))) throw new CliError(ErrorCode.Usage, `--to needs a positive whole number, not ${String(opts.to)}`, ExitCode.Usage);
+        to = Number(opts.to);
+      }
+      const root = await findWorkspaceRoot(ctx.cwd);
+      if (root === null) {
+        throw new CliError(ErrorCode.NoWorkspace, `no mesh.yaml found in ${ctx.cwd} or any parent folder`, ExitCode.Failure);
+      }
+      if (id === 'personal') throw new CliError(ErrorCode.Usage, 'the personal brain is upgraded by brain-mesh upgrade', ExitCode.Usage);
+      const mesh = await readMesh(root);
+      const mount = mesh.mounts.find((m) => m.id === id);
+      if (mount === undefined) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id} is not a mount in mesh.yaml`, ExitCode.Usage);
+      if (mount.mode === 'read') {
+        throw new CliError(ErrorCode.ReadOnly, `${id} is mounted read-only, so nothing is written to it; ask its owner to upgrade it`);
+      }
+      const dir = join(root, 'brains', id);
+      if (!(await exists(join(dir, '.git')))) throw new CliError(ErrorCode.Git, `brains/${id}/ is not a git clone; run brain-mesh sync`);
+      if ((await brainChanges(dir)).length > 0) {
+        throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has uncommitted changes; run brain-mesh commit ${id} first, then upgrade`);
+      }
+      if (mount.url !== undefined && (await hasLocalCommits(dir))) {
+        throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has commits that are not on origin; run brain-mesh commit ${id} first, then upgrade`);
+      }
+
+      const dryRun = opts.dryRun === true;
+      const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: !dryRun });
+      const route = mount.url === undefined ? 'direct' : 'pr';
+      const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
+      if (files.length === 0 || dryRun) return { data, text: upgradeText(data, null) };
+
+      await assertGitIdentity(dir);
+      await assertGate(root, id);
+      const message = `Upgrade brain schema from ${from} to ${target}`;
+      if (mount.url === undefined) {
+        const r = await commitDirect(dir, id, files, message, false);
+        return { data, text: upgradeText(data, r.commit) };
+      }
+      const body = `Brains on schema ${target} need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`;
+      const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message, body, host: deps.host, dryRun: false });
+      const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
+      return { data: done, text: upgradeText(done, r.commit), warnings };
     },
   };
 }
