@@ -35,7 +35,7 @@ Show one proposal, grouped like this. Every item carries a short quote or timest
 - **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, and the links it will carry.
 - **Open questions and contradictions:** with the existing note they contradict.
 
-Whenever a new note is for a brain other than the one the item came from, check it against that brain's types before you propose it, not after. Compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. A brain without that section is on schema 1: check that first, because a schema-1 brain cannot receive a note of a custom type.
+Whenever a new note is for a brain other than the one the item came from, check it against that brain's types before you propose it, not after. Compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. Check `schema` in `brains/<id>/brain.yaml` first: a schema-1 brain has no such section and cannot receive a note of a custom type.
 
 - The target has the type and the note fits: propose it as it is.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values.

@@ -7,6 +7,8 @@ export interface FieldProblem {
   message: string;
 }
 
+const isScalar = (v: unknown): v is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof v);
+
 /** What is wrong with `value` for `spec`, or null. Kind `any` accepts everything. */
 function wrong(spec: FieldSpec, value: unknown): string | null {
   switch (spec.kind) {
@@ -24,7 +26,8 @@ function wrong(spec: FieldSpec, value: unknown): string | null {
     case 'list':
       return Array.isArray(value) && value.every((v) => typeof v === 'string') ? null : 'must be a list of strings';
     case 'enum':
-      return typeof value === 'string' && (spec.values ?? []).includes(value) ? null : `must be one of: ${(spec.values ?? []).join(', ')}`;
+      // Definition values are strings (Decision 9); YAML may parse `1` or `true` as a number or boolean.
+      return isScalar(value) && (spec.values ?? []).includes(String(value)) ? null : `must be one of: ${(spec.values ?? []).join(', ')}`;
   }
 }
 

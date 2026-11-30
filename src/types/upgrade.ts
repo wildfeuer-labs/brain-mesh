@@ -2,18 +2,12 @@ import { parseDocument } from 'yaml';
 import { CliError, ErrorCode } from '../output.js';
 import { typesReadmeText } from '../render/brain.js';
 import type { BrainModel } from '../workspace/load.js';
-import { BUILTIN_TYPES, type BuiltinType } from './builtin.js';
+import { BUILTIN_TYPES, tableFor, type BuiltinType } from './builtin.js';
 import { parseDefinition } from './definition.js';
 
 type Table = Readonly<Record<number, readonly BuiltinType[]>>;
 
 export type BrainUpgradePlan = { ok: true; from: number; writes: Map<string, string | null> } | { ok: false; collisions: string[] };
-
-/** The built-ins of the newest table not above `schema`. */
-function tableFor(schema: number, builtins: Table): readonly BuiltinType[] {
-  const known = Object.keys(builtins).map(Number).filter((n) => n <= schema);
-  return known.length === 0 ? [] : (builtins[Math.max(...known)] ?? []);
-}
 
 /** Replaces the first top-level `schema: <n>` line, keeping line endings and everything else. */
 export function withSchema(manifestText: string, n: number): string {

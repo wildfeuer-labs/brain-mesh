@@ -138,7 +138,9 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         const seedsWritten = seeds.filter((s) => s.status !== 'kept' && r.written.includes(s.path)).map((s) => s.path);
         data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
         const paths = personal.files.map((f) => `brains/personal/${f}`);
-        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
+        // Anything under the personal brain, not only the planned files: a regenerated notes/README.md would link to an
+        // uncommitted note and push that link. The inbox is raw captures nobody links to.
+        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox']);
         if (dirty !== '') {
           const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
           warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });

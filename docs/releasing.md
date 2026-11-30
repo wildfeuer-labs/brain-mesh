@@ -8,7 +8,7 @@ How a brain-mesh version goes to npm. Spec 10: the CLI is tested automatically; 
    - An alpha: `npm publish --tag next`. `latest` stays where it is.
    - A release: `npm publish`, which moves `latest`.
 4. **Scenario checks** from [scenarios.md](scenarios.md), with the published version:
-   - every P, M, S and U scenario on Claude Code;
+   - every P, M, S, T and U scenario on Claude Code;
    - C1–C3 on VS Code Copilot.
 
    A scenario that fails is fixed with a test written first and released as the next version.

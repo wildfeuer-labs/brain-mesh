@@ -73,6 +73,21 @@ function typeCases(): Case[] {
       name: 'link field into the personal brain', code: 'link-shared-to-personal', at: `${P}/notes/pasta.md`,
       patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe('related: ../../personal/notes/x.md\n') }),
     },
+    {
+      name: 'enum with numeric values accepts a YAML number', code: null,
+      patch: (r) => withRecipe(r, {
+        [`${P}/types/rated.yaml`]: 'description: A rating.\nfields:\n  stars: { kind: enum, values: [1, 2] }\n',
+        [`${P}/notes/five.md`]: note('rated', 'stars: 1\n'),
+      }),
+    },
+    {
+      name: 'enum with numeric values rejects another number', code: 'field-invalid', at: `${P}/notes/five.md`,
+      patch: (r) => withRecipe(r, {
+        [`${P}/types/rated.yaml`]: 'description: A rating.\nfields:\n  stars: { kind: enum, values: [1, 2] }\n',
+        [`${P}/notes/five.md`]: note('rated', 'stars: 3\n'),
+      }),
+    },
+    { name: 'person team and contact as lists', code: null, patch: (r) => writeFiles(r, { [`${H}/notes/jane.md`]: note('person', 'team: [a, b]\ncontact: [x, y]\nrole: [r]\nname: [n]\n') }) },
     { name: 'person responsibilities as a string', code: null, patch: (r) => writeFiles(r, { [`${H}/notes/jane.md`]: note('person', 'responsibilities: CI\n') }) },
     { name: 'person responsibilities as a list', code: null, patch: (r) => writeFiles(r, { [`${H}/notes/jane.md`]: note('person', 'responsibilities: [CI, builds]\n') }) },
   ];

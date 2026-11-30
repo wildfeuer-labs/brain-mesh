@@ -18,7 +18,7 @@ Find the brain in `data`:
 
 ## 2. Check the note types
 
-Applies to a note written for this brain that came from elsewhere (the personal brain, another brain, or a draft). Compare its frontmatter with the target brain's `Note types` section in `brains/<id>/AGENTS.md`: the whole type (its fields and which are required), never the name alone. Brains without that section are on schema 1: check that first, because a schema-1 brain cannot receive a note of a custom type.
+Applies to a note written for this brain that came from elsewhere (the personal brain, another brain, or a draft). Compare its frontmatter with the target brain's `Note types` section in `brains/<id>/AGENTS.md`: the whole type (its fields and which are required), never the name alone. Check `schema` in `brains/<id>/brain.yaml` first: a schema-1 brain has no such section and cannot receive a note of a custom type.
 
 - The target has the type and the note fits: go on.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values and add them.

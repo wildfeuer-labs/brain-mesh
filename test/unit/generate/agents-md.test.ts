@@ -123,6 +123,9 @@ describe('schema 2 rules and types block', () => {
     expect(names).toEqual(['area', 'decision', 'howto', 'map', 'note', 'person', 'project', 'source']);
     expect(text).toContain('### map\nA MOC for a topic that cuts across areas. Lives in `maps/`. Template: `.mesh/templates/notes/map.md`.\n');
     expect(text).toContain('responsibilities:   # any value\n');
+    // Ruling P: every person field is `any`
+    const person = text.slice(text.indexOf('### person'), text.indexOf('### project'));
+    for (const f of ['name', 'role', 'team', 'contact']) expect(person).toMatch(new RegExp(`^${f}:\\s+# any value$`, 'm'));
   });
 
   it('custom type with enum and no template', async () => {

@@ -37,6 +37,16 @@ describe('checkFields', () => {
     expect(f!.message).toContain('italian, japanese');
   });
 
+  it('enum compares scalars by their string form (YAML numbers and booleans)', () => {
+    const nums: FieldSpec = { kind: 'enum', required: false, values: ['1', '2'] };
+    expect(one(nums, 1)).toEqual([]);
+    expect(one(nums, '2')).toEqual([]);
+    expect(one(nums, 3)).toMatchObject([{ code: 'field-invalid', field: 'f' }]);
+    expect(one(nums, [1])).toMatchObject([{ code: 'field-invalid' }]);
+    expect(one(nums, { a: 1 })).toMatchObject([{ code: 'field-invalid' }]);
+    expect(one({ kind: 'enum', required: false, values: ['true', 'false'] }, true)).toEqual([]);
+  });
+
   it('string and link accept a string only', () => {
     expect(one({ kind: 'string', required: false }, 'x')).toEqual([]);
     expect(one({ kind: 'string', required: false }, 3)).toMatchObject([{ code: 'field-invalid' }]);

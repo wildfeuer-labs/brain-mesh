@@ -290,7 +290,7 @@ These need a schema-2 workspace (the version under test). Run them in the scenar
 **Setup:** make a shared brain with no remote and put it back on schema 1:
 1. `bm brain new scratch-notes --description "Scratch brain for the upgrade check." --json`;
 2. set `schema: 1` in `brains/scratch-notes/brain.yaml` and delete `brains/scratch-notes/types/`;
-3. `bm doctor scratch-notes --fix --json` (this removes the schema-2 block from its `AGENTS.md`), then `bm commit scratch-notes -m "Back to schema 1" --json`. Check that `brains/scratch-notes/AGENTS.md` has no `Note types` section and `git -C brains/scratch-notes status` is clean.
+3. delete the `<!-- brain-mesh:types -->` … `<!-- /brain-mesh:types -->` block from `brains/scratch-notes/AGENTS.md` by hand, run `bm doctor scratch-notes --fix --json`, then `bm commit scratch-notes -m "Back to schema 1" --json`. Check that `brains/scratch-notes/AGENTS.md` has no `Note types` section and `git -C brains/scratch-notes status` is clean.
 
 **Prompt:** `I want a custom note type in scratch-notes.` Then `--continue` with `Yes, upgrade it.`
 

@@ -76,7 +76,7 @@ describe('resolveTypes', () => {
   it('an extension may require a field of the built-in type', () => {
     const r = resolve({ brainType: 'personal', files: { 'types/person.yaml': 'fields:\n  role: { required: true }\n  pronouns: { kind: string }\n' } });
     expect(r.problems).toEqual([]);
-    expect(r.types.get('person')?.fields.get('role')).toEqual({ kind: 'string', required: true });
+    expect(r.types.get('person')?.fields.get('role')).toEqual({ kind: 'any', required: true });
     expect(r.types.get('person')?.fields.get('pronouns')).toEqual({ kind: 'string', required: false });
   });
 

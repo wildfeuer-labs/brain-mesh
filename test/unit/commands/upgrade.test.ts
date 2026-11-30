@@ -257,6 +257,25 @@ describe('upgrade', () => {
       expect((await git(root, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain-mesh from 0.1.0 to 0.2.0');
     });
 
+    it('an uncommitted note anywhere in the personal brain skips its upgrade', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      await write(root, 'brains/personal/notes/new.md', '---\ntype: note\nsummary: New.\nupdated: 2026-11-27\n---\n# New\n');
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringContaining('brains/personal/notes/new.md have uncommitted changes') });
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 1');
+    });
+
+    it('an uncommitted capture in the inbox does not block it', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      await write(root, 'brains/personal/inbox/capture.md', 'raw\n');
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/inbox/capture.md');
+    });
+
     it('a second upgrade has nothing to do', async () => {
       const { root } = await setup('0.1.0', toSchema1);
       expect((await upgrade(root)).code).toBe(0);

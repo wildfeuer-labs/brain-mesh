@@ -120,6 +120,14 @@ describe('searchWorkspace', () => {
     expect(searchWorkspace(w, 'zebracache').data.hits).toEqual([]);
   });
 
+  it('type definitions and templates are skipped', async () => {
+    const w = await ws({
+      'brains/personal/types/recipe.md': '# Recipe\n\nzebracache\n',
+      'brains/personal/types/README.md': '# Types\n\nzebracache\n',
+    });
+    expect(searchWorkspace(w, 'zebracache').data.hits).toEqual([]);
+  });
+
   it('inbox and daily are searched in the personal brain', async () => {
     const w = await ws({
       'brains/personal/inbox/2026-11-25-zeta.md': '# Raw\n\nzebracache\n',

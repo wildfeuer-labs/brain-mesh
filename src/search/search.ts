@@ -53,9 +53,9 @@ const has = (haystack: string, re: RegExp) => {
 };
 const count = (haystack: string, re: RegExp) => haystack.match(re)?.length ?? 0;
 
-/** Notes `search` reads: not the brain's AGENTS.md/CLAUDE.md, nothing under a dot folder. */
+/** Notes `search` reads: not the brain's AGENTS.md/CLAUDE.md, not `types/` (definitions and templates), nothing under a dot folder. */
 function searchable(path: string): boolean {
-  if (path === 'AGENTS.md' || path === 'CLAUDE.md') return false;
+  if (path === 'AGENTS.md' || path === 'CLAUDE.md' || path.startsWith('types/')) return false;
   return !path.split('/').some((seg) => seg.startsWith('.'));
 }
 

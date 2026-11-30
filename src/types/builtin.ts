@@ -28,8 +28,8 @@ const SCHEMA_1: readonly BuiltinType[] = [
     extendable: 'personal-only',
     description: 'Who someone is and what they are responsible for.',
     home: 'an area or `notes/`',
-    // `responsibilities` is a string in some notes and a list in others, so only the core can say `any`.
-    fields: { name: optional('string'), role: optional('string'), team: optional('string'), responsibilities: optional('any'), contact: optional('string') },
+    // Real person notes hold a string in some of these and a list in others, so the core says `any`.
+    fields: { name: optional('any'), role: optional('any'), team: optional('any'), responsibilities: optional('any'), contact: optional('any') },
   },
   { name: 'area', structural: true, extendable: 'no', description: 'The README of an area: what it covers and its key notes.', home: '`areas/<area>/README.md`', fields: {} },
   { name: 'map', structural: true, extendable: 'no', description: 'A MOC for a topic that cuts across areas.', home: '`maps/`', fields: {} },
@@ -45,3 +45,9 @@ export const BUILTIN_TYPES: Readonly<Record<number, readonly BuiltinType[]>> = {
   1: SCHEMA_1,
   2: SCHEMA_1,
 };
+
+/** The built-ins of the newest table not above `schema`; none when every table is newer. */
+export function tableFor(schema: number, builtins: Readonly<Record<number, readonly BuiltinType[]>> = BUILTIN_TYPES): readonly BuiltinType[] {
+  const known = Object.keys(builtins).map(Number).filter((n) => n <= schema);
+  return known.length === 0 ? [] : (builtins[Math.max(...known)] ?? []);
+}

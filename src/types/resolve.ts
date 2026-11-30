@@ -1,4 +1,4 @@
-import { BASE_FIELDS, BUILTIN_TYPES, REQUIRED_BASE_FIELDS, type BuiltinType } from './builtin.js';
+import { BASE_FIELDS, BUILTIN_TYPES, REQUIRED_BASE_FIELDS, tableFor, type BuiltinType } from './builtin.js';
 import { parseDefinition } from './definition.js';
 import type { FieldSpec, NoteType, Template, TypeProblem, TypeSet } from './model.js';
 
@@ -26,12 +26,6 @@ function fromBuiltin(b: BuiltinType, template: Template): NoteType {
     fields: new Map(Object.entries(b.fields).map(([k, v]) => [k, { ...v }])),
     template,
   };
-}
-
-/** The built-ins of the newest table not above `schema`. */
-function tableFor(schema: number, builtins: Readonly<Record<number, readonly BuiltinType[]>>): readonly BuiltinType[] {
-  const known = Object.keys(builtins).map(Number).filter((n) => n <= schema);
-  return builtins[Math.max(...known)] ?? [];
 }
 
 type Declared = { kind?: FieldSpec['kind']; required?: boolean; values?: string[] };

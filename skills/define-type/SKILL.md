@@ -10,7 +10,7 @@ A type is a promise about frontmatter: which fields a note carries and which are
 
 Ask what kind of notes these are, and for one or two examples. Ask which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type).
 
-Then check the brain's schema: a `Note types` section in `brains/<id>/AGENTS.md` means schema 2; without it the brain is on schema 1, which cannot hold a type. On schema 1, offer the upgrade now (step 5) before you go further.
+Then check the brain's schema: read `schema` in `brains/<id>/brain.yaml`. Schema 2 or higher can hold a type; schema 1 cannot. On schema 1, offer the upgrade now (step 5) before you go further.
 
 When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
 
