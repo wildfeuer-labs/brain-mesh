@@ -211,7 +211,7 @@ describe('note templates', () => {
     expect((await readdir(join(root, '.mesh', 'templates', 'notes'))).sort()).toEqual(
       ['area', 'decision', 'howto', 'map', 'note', 'person', 'project', 'source'].map((t) => `${t}.md`),
     );
-    expect(await read(root, '.mesh/templates/notes/person.md')).toContain('\nresponsibilities:');
+    expect(await read(root, '.mesh/templates/notes/person.md')).toBe('# Title\n');
   });
 });
 

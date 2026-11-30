@@ -50,7 +50,7 @@ type Unit = { kind: 'line'; line: string } | { kind: 'hunk'; lines: string[]; si
  */
 export function replaceBlock(
   text: string,
-  name: 'index' | 'agents' | 'managed',
+  name: 'index' | 'agents' | 'types' | 'managed',
   body: string,
   where: 'append' | 'prepend',
   style: 'html' | 'hash' = 'html',
