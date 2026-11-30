@@ -3,6 +3,7 @@ import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
 import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { gitOk } from '../git.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { packageCore, readAgents, readSkills, type CoreSource } from '../render/core.js';
 import { readRecord, renderWorkspace } from '../render/workspace.js';
@@ -103,9 +104,17 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         { skills: (await readSkills(join(root, '.local', 'skills'), 'local')).skills, agents: (await readAgents(join(root, '.local', 'agents'), 'local')).agents },
       );
       // A dry run of the personal brain first: a type collision fails the command before anything is written.
-      const personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
+      // A personal brain that cannot be read is skipped with a warning, so upgrade stays a repair path.
+      let personal: { from: number; to: number; files: string[] } = { from: 0, to: 0, files: [] };
+      const skipped: Warning[] = [];
+      try {
+        personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
+      } catch (err) {
+        if (!(err instanceof CliError) || (err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain)) throw err;
+        skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${err.message}; run brain-mesh doctor personal` });
+      }
       const r = await renderWorkspace(root, { core, pin: to, write: !dryRun, seeds: { accept: new Set(accept) } });
-      const warnings: Warning[] = [...r.warnings];
+      const warnings: Warning[] = [...r.warnings, ...skipped];
       const overwritten: UpgradeData['overwritten'] = [];
       const seeds: UpgradeData['seeds'] = [];
       for (const c of r.changes) {
@@ -128,7 +137,13 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         // Only the template files written now: a kept or Obsidian-rewritten app.json is the user's, not the team's.
         const seedsWritten = seeds.filter((s) => s.status !== 'kept' && r.written.includes(s.path)).map((s) => s.path);
         data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
-        if (personal.files.length > 0) {
+        const paths = personal.files.map((f) => `brains/personal/${f}`);
+        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
+        if (dirty !== '') {
+          const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
+          warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
+          data.brainUpgrade = null;
+        } else if (paths.length > 0) {
           const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
           await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
         }

@@ -207,6 +207,7 @@ describe('upgrade', () => {
       const r = await upgrade(root);
       expect(r.code, r.out).toBe(0);
       expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect((await git(root, 'show', '--name-only', '--format=', 'HEAD~1')).trim().split('\n').filter((f) => f.startsWith('brains/personal/'))).toEqual([]);
       expect(await subjects(root)).toEqual(['Upgrade personal brain schema from 1 to 2', 'Upgrade brain-mesh from 0.1.0 to 0.2.0']);
       const files = (await git(root, 'show', '--name-only', '--format=', 'HEAD')).trim().split('\n');
       expect(files).toContain('brains/personal/brain.yaml');
@@ -226,8 +227,34 @@ describe('upgrade', () => {
       const r = await upgrade(root, '0.2.0', '--dry-run');
       expect(r.code, r.out).toBe(0);
       expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      const text = await run(['upgrade', '--dry-run'], root, [upgradeCommandFor({ version: '0.2.0' })]);
+      expect(text.out).toContain('Would upgrade the personal brain from schema 1 to 2.');
       expect(await snapshot(root)).toEqual(before);
       expect(await head(root)).toBe(sha);
+    });
+
+    it('an invalid personal brain.yaml is skipped with a warning', async () => {
+      const { root } = await setup('0.1.0', async (r) => {
+        await write(r, 'brains/personal/brain.yaml', 'not: [valid\n');
+      });
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringMatching(/^the personal brain was not upgraded: .*; run brain-mesh doctor personal$/) });
+      expect(await read(root, 'mesh.yaml')).toContain('brain_mesh: 0.2.0');
+    });
+
+    it('uncommitted edits to a file it would change are left alone', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      const mine = (await read(root, 'brains/personal/brain.yaml')) + '# my own edit\n';
+      await write(root, 'brains/personal/brain.yaml', mine);
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringContaining('brains/personal/brain.yaml have uncommitted changes; commit them, then run upgrade again') });
+      expect(await read(root, 'brains/personal/brain.yaml')).toBe(mine);
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('M brains/personal/brain.yaml');
+      expect((await git(root, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain-mesh from 0.1.0 to 0.2.0');
     });
 
     it('a second upgrade has nothing to do', async () => {
