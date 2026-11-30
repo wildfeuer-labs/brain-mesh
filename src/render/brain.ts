@@ -5,7 +5,7 @@ import { parseNote } from '../brain/note.js';
 import { agentsGenerator } from '../generate/agents-md.js';
 import { codeownersGenerator } from '../generate/codeowners.js';
 import { mocGenerator } from '../generate/moc.js';
-import type { BrainManifest } from '../schemas/brain.js';
+import { SUPPORTED_SCHEMA, type BrainManifest } from '../schemas/brain.js';
 import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
 import { packageCore } from './core.js';
 
@@ -48,20 +48,25 @@ export function personalManifest(user: string): BrainManifest {
     name: user,
     type: 'personal',
     description: `Personal notes of ${user}.`,
-    schema: 1,
+    schema: SUPPORTED_SCHEMA,
     owner: `@${user}`,
     policies: { people: 'none' },
   };
 }
 
-/** The manifest of a new shared brain (spec 5.2): schema 1 and the `accountability` people policy. */
+/** The manifest of a new shared brain (spec 5.2): the current schema and the `accountability` people policy. */
 export function sharedManifest(o: { id: string; name: string; description: string; owner: string }): BrainManifest {
-  return { id: o.id, name: o.name, type: 'shared', description: o.description, schema: 1, owner: o.owner, policies: { people: 'accountability' } };
+  return { id: o.id, name: o.name, type: 'shared', description: o.description, schema: SUPPORTED_SCHEMA, owner: o.owner, policies: { people: 'accountability' } };
+}
+
+/** `templates/brain/types-README.md`: the `types/README.md` of a brain on schema 2. */
+export function typesReadmeText(templatesDir: string = packageCore().templatesDir): string {
+  return readFileSync(join(templatesDir, 'brain', 'types-README.md'), 'utf8');
 }
 
 /**
  * Every file of a new brain, brain-relative path → text, sorted: `brain.yaml`, `AGENTS.md`,
- * `CLAUDE.md`, `index.md`, an empty `<folder>/.gitkeep` per folder of `BRAIN_FOLDERS` and, when shared, `CODEOWNERS`. The generated parts come from the
+ * `CLAUDE.md`, `index.md`, `types/README.md` (schema 2 and up), an empty `<folder>/.gitkeep` per folder of `BRAIN_FOLDERS` and, when shared, `CODEOWNERS`. The generated parts come from the
  * chunk 4 generators run on the empty brain, so a new brain passes `doctor` as it is.
  * It takes no version, so brain content cannot depend on the core version (ADR 0001).
  */
@@ -77,7 +82,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
     manifestError: null,
     manifestText,
     codeownersText: null,
-    files: ['AGENTS.md', 'brain.yaml'],
+    files: m.schema >= 2 ? ['AGENTS.md', 'brain.yaml', 'types/README.md'] : ['AGENTS.md', 'brain.yaml'],
     typeFiles: new Map(),
     dirs: [],
     symlinks: [],
@@ -100,6 +105,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
   for (const generate of [agentsGenerator, mocGenerator, codeownersGenerator]) {
     for (const f of generate(ws, b, m).files) out.set(f.path.slice(b.dir.length + 1), f.next);
   }
+  if (m.schema >= 2) out.set('types/README.md', typesReadmeText(templatesDir));
   for (const folder of BRAIN_FOLDERS[m.type]) out.set(`${folder}/.gitkeep`, '');
   return new Map([...out].sort(([x], [y]) => byString(x, y)));
 }

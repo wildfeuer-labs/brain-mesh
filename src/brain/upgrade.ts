@@ -1,0 +1,89 @@
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fixGenerated } from '../doctor/fix.js';
+import { planGenerated } from '../generate/plan.js';
+import { CliError, ErrorCode, ExitCode } from '../output.js';
+import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
+import { planBrainUpgrade } from '../types/upgrade.js';
+import { loadWorkspace, type BrainModel, type NoteModel, type WorkspaceModel } from '../workspace/load.js';
+import { parseNote } from './note.js';
+
+const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A copy of the workspace in which `writes` have been applied to brain `id`, without touching disk. */
+function withWrites(ws: WorkspaceModel, b: BrainModel, from: number, to: number, writes: Map<string, string | null>): WorkspaceModel {
+  const files = new Set(b.files);
+  const typeFiles = new Map(b.typeFiles);
+  const notes = new Map<string, NoteModel>(b.notes.map((n) => [n.path, n]));
+  let manifestText = b.manifestText;
+  for (const [path, text] of writes) {
+    if (text === null) {
+      files.delete(path);
+      typeFiles.delete(path);
+      notes.delete(path);
+      continue;
+    }
+    files.add(path);
+    if (path === 'brain.yaml') manifestText = text;
+    if (/^types\/[^/]+\.yaml$/.test(path)) typeFiles.set(path, text);
+    if (path.endsWith('.md')) notes.set(path, { path, text, ...parseNote(text) });
+  }
+  const dirs = new Set(b.dirs);
+  if ([...files].some((f) => f.startsWith('types/'))) dirs.add('types');
+  const copy: BrainModel = {
+    ...b,
+    manifest: b.manifest === null || from >= to ? b.manifest : { ...b.manifest, schema: to },
+    manifestText,
+    files: [...files].sort(byString),
+    typeFiles: new Map([...typeFiles].sort(([x], [y]) => byString(x, y))),
+    dirs: [...dirs].sort(byString),
+    notes: [...notes.values()].sort((x, y) => byString(x.path, y.path)),
+  };
+  return { ...ws, brains: ws.brains.map((x) => (x === b ? copy : x)) };
+}
+
+/**
+ * Upgrades brain `id` to schema `to`: applies the plan of `planBrainUpgrade`, then rewrites the
+ * brain's generated files (`AGENTS.md` types block, `links_to`, ...). `files` is every brain-relative
+ * path that changed. A dry run (`write: false`) returns the same list and writes nothing. No git, and
+ * no check of mount mode or uncommitted changes: callers do those.
+ */
+export async function upgradeBrainOnDisk(root: string, id: string, to: number = SUPPORTED_SCHEMA, o: { write: boolean }): Promise<{ from: number; to: number; files: string[] }> {
+  if (to > SUPPORTED_SCHEMA) throw new CliError(ErrorCode.Usage, `this core supports brain schema up to ${SUPPORTED_SCHEMA}`, ExitCode.Usage);
+  const ws = await loadWorkspace(root);
+  const b = ws.brains.find((x) => x.id === id);
+  if (b === undefined) throw new CliError(ErrorCode.UnknownBrain, `no brain ${id} in this workspace`);
+  if (b.manifest === null || b.manifestText === null) throw new CliError(ErrorCode.NotABrain, `brains/${id} has no valid brain.yaml${b.manifestError === null ? '' : `: ${b.manifestError}`}`);
+  if (b.manifest.schema > to) throw new CliError(ErrorCode.Usage, `brain ${id} is on schema ${b.manifest.schema}, newer than ${to}`, ExitCode.Usage);
+
+  const plan = planBrainUpgrade(b, to);
+  if (!plan.ok) throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
+  const { from, writes } = plan;
+  const prefix = `${b.dir}/`;
+
+  if (!o.write) {
+    const changed = new Set(writes.keys());
+    for (const f of planGenerated(withWrites(ws, b, from, to, writes), id).files) {
+      if (f.next !== f.current) changed.add(f.path.slice(prefix.length));
+    }
+    return { from, to, files: [...changed].sort(byString) };
+  }
+
+  const dir = join(root, ...b.dir.split('/'));
+  for (const [path, text] of writes) {
+    const abs = join(dir, ...path.split('/'));
+    if (text === null) {
+      await rm(abs, { force: true });
+    } else {
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, text, 'utf8');
+    }
+  }
+  const changed = new Set(writes.keys());
+  if (writes.size > 0) {
+    const { fixed, warnings } = await fixGenerated(await loadWorkspace(root), id);
+    if (warnings.length > 0) throw new CliError(ErrorCode.Internal, warnings.map((w) => w.message).join('; '));
+    for (const f of fixed) changed.add(f.path.slice(prefix.length));
+  }
+  return { from, to, files: [...changed].sort(byString) };
+}

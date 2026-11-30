@@ -1,0 +1,144 @@
+import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { upgradeBrainOnDisk } from '../../../src/brain/upgrade.js';
+import { ErrorCode } from '../../../src/output.js';
+import { packageCore } from '../../../src/render/core.js';
+import { BUILTIN_TYPES, type BuiltinType } from '../../../src/types/builtin.js';
+import { planBrainUpgrade, withSchema } from '../../../src/types/upgrade.js';
+import { loadWorkspace } from '../../../src/workspace/load.js';
+import { run } from '../../helpers/cli.js';
+import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
+
+const README = readFileSync(join(packageCore().templatesDir, 'brain', 'types-README.md'), 'utf8');
+
+const brainOf = async (root: string, id: string) => (await loadWorkspace(root)).brains.find((b) => b.id === id)!;
+
+/** Schema 3 where `howto` gains a field of the given kind. */
+const withHowtoField = (kind: 'string' | 'number'): Record<number, readonly BuiltinType[]> => ({
+  1: BUILTIN_TYPES[1]!,
+  2: BUILTIN_TYPES[2]!,
+  3: BUILTIN_TYPES[2]!.map((t) => (t.name === 'howto' ? { ...t, fields: { estimated_time: { kind, required: false } } } : t)),
+});
+
+const HOWTO_YAML = '# how long it takes\nfields:\n  estimated_time:\n    kind: string\n  # who runs it\n  owner_team:\n    kind: string\n';
+
+describe('withSchema', () => {
+  it('replaces only the schema line and keeps line endings', () => {
+    expect(withSchema('id: a\r\nschema: 1\r\nowner: x\r\n', 2)).toBe('id: a\r\nschema: 2\r\nowner: x\r\n');
+    expect(withSchema('# c\nschema: 1 # why\nlinks_to: [b]\n', 2)).toBe('# c\nschema: 2 # why\nlinks_to: [b]\n');
+  });
+
+  it('only a top-level line counts', () => {
+    expect(() => withSchema('id: a\npolicies:\n  schema: 1\n', 2)).toThrow(/schema/);
+  });
+
+  it('throws when there is no schema line', () => {
+    expect(() => withSchema('id: a\n', 2)).toThrow(expect.objectContaining({ code: ErrorCode.Internal }));
+  });
+});
+
+describe('planBrainUpgrade', () => {
+  it('1 to 2 writes brain.yaml (schema line only) and types/README.md', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    const plan = planBrainUpgrade(b, 2);
+    if (!plan.ok) throw new Error('collision');
+    expect(plan.from).toBe(1);
+    expect([...plan.writes.keys()].sort()).toEqual(['brain.yaml', 'types/README.md']);
+    expect(plan.writes.get('types/README.md')).toBe(README);
+    expect(plan.writes.get('brain.yaml')).toBe(b.manifestText!.replace(/^schema: 1$/m, 'schema: 2'));
+    expect(plan.writes.get('brain.yaml')).not.toBe(b.manifestText);
+  });
+
+  it('a brain already on 2 has nothing to write', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    b.manifest = { ...b.manifest!, schema: 2 };
+    const plan = planBrainUpgrade(b, 2);
+    expect(plan).toEqual({ ok: true, from: 2, writes: new Map() });
+  });
+
+  it('removes a field the core now declares with the same kind, keeping comments', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    b.manifest = { ...b.manifest!, schema: 2 };
+    b.typeFiles = new Map([['types/howto.yaml', HOWTO_YAML]]);
+    const plan = planBrainUpgrade(b, 3, withHowtoField('string'));
+    if (!plan.ok) throw new Error('collision');
+    const text = plan.writes.get('types/howto.yaml')!;
+    expect(text).not.toContain('estimated_time');
+    expect(text).toContain('# who runs it');
+    expect(text).toContain('owner_team');
+    expect(plan.writes.get('brain.yaml')).toContain('schema: 3');
+  });
+
+  it('deletes the file when that was its only field', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    b.manifest = { ...b.manifest!, schema: 2 };
+    b.typeFiles = new Map([['types/howto.yaml', 'fields:\n  estimated_time:\n    kind: string\n']]);
+    const plan = planBrainUpgrade(b, 3, withHowtoField('string'));
+    if (!plan.ok) throw new Error('collision');
+    expect(plan.writes.get('types/howto.yaml')).toBeNull();
+    expect(plan.writes.has('types/howto.yaml')).toBe(true);
+  });
+
+  it('a field with another kind than the core is a collision', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    b.manifest = { ...b.manifest!, schema: 2 };
+    b.typeFiles = new Map([['types/howto.yaml', HOWTO_YAML]]);
+    const plan = planBrainUpgrade(b, 3, withHowtoField('number'));
+    expect(plan).toEqual({ ok: false, collisions: ['types/howto.yaml: estimated_time is now a core field of kind number'] });
+  });
+});
+
+describe('upgradeBrainOnDisk', () => {
+  it('writes the manifest, README and types block, and doctor stays clean', async () => {
+    const root = await fullWorkspace();
+    const r = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    expect(r.from).toBe(1);
+    expect(r.to).toBe(2);
+    expect(r.files).toEqual(['AGENTS.md', 'brain.yaml', 'types/README.md']);
+    const dir = join(root, 'brains', 'brain-team-platform');
+    expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('<!-- brain-mesh:types -->');
+    expect(await readFile(join(dir, 'types', 'README.md'), 'utf8')).toBe(README);
+    expect(await readFile(join(dir, 'brain.yaml'), 'utf8')).toMatch(/^schema: 2$/m);
+    const d = await run(['doctor', 'brain-team-platform', '--json'], root);
+    expect(d.json().data.findings.filter((f: { severity: string }) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('a dry run lists the same files as the real run and writes nothing', async () => {
+    const root = await fullWorkspace();
+    const before = await readFile(join(root, 'brains', 'brain-team-platform', 'brain.yaml'), 'utf8');
+    const dry = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: false });
+    expect(await readFile(join(root, 'brains', 'brain-team-platform', 'brain.yaml'), 'utf8')).toBe(before);
+    expect((await loadWorkspace(root)).paths.has('brains/brain-team-platform/types/README.md')).toBe(false);
+    const real = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    expect(dry.files).toEqual(real.files);
+  });
+
+  it('is a no-op on a brain already on the target schema', async () => {
+    const root = await fullWorkspace();
+    await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    expect(await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true })).toEqual({ from: 2, to: 2, files: [] });
+  });
+
+  it('rejects an unknown brain, a missing manifest, a newer brain and a target above support', async () => {
+    const root = await fullWorkspace();
+    await expect(upgradeBrainOnDisk(root, 'nope', 2, { write: false })).rejects.toMatchObject({ code: ErrorCode.UnknownBrain });
+    await writeFiles(root, { 'brains/brain-ideas/brain.yaml': 'not: a manifest\n' });
+    await expect(upgradeBrainOnDisk(root, 'brain-ideas', 2, { write: false })).rejects.toMatchObject({ code: ErrorCode.NotABrain });
+    await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
+    await expect(upgradeBrainOnDisk(root, 'brain-team-platform', 1, { write: false })).rejects.toMatchObject({
+      code: ErrorCode.Usage,
+      message: 'brain brain-team-platform is on schema 2, newer than 1',
+    });
+    await expect(upgradeBrainOnDisk(root, 'brain-team-platform', 9, { write: false })).rejects.toMatchObject({
+      code: ErrorCode.Usage,
+      message: 'this core supports brain schema up to 2',
+    });
+  });
+});

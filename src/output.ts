@@ -30,6 +30,7 @@ export const ErrorCode = {
   RepoName: 'E_REPO_NAME',
   AlreadyPublished: 'E_ALREADY_PUBLISHED',
   ReadOnly: 'E_READ_ONLY',
+  TypeCollision: 'E_TYPE_COLLISION',
   DoctorErrors: 'E_DOCTOR_ERRORS',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

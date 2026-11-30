@@ -21,7 +21,7 @@ const doctorErrors = async (root: string) => {
   const d = await run(['doctor', '--json'], root);
   return [d.json().data.counts.errors, d.out] as const;
 };
-const SHARED_FILES = ['AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', 'areas/.gitkeep', 'brain.yaml', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep'];
+const SHARED_FILES = ['AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', 'areas/.gitkeep', 'brain.yaml', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep', 'types/README.md'];
 
 describe('brain new', () => {
   it('brain new <url>', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { brainFiles, manifestYaml, personalManifest } from '../../../src/render/brain.js';
+import { brainFiles, manifestYaml, personalManifest, sharedManifest } from '../../../src/render/brain.js';
 import { SharedBrainManifestSchema, type BrainManifest } from '../../../src/schemas/brain.js';
 import { read, run, write } from '../../helpers/cli.js';
 import { fullWorkspace, removePath, writeFiles } from '../../helpers/workspace.js';
@@ -52,10 +52,26 @@ describe('brainFiles', () => {
 
   it('personal brain files', () => {
     const files = brainFiles(personalManifest('octo-user'));
-    expect([...files.keys()]).toEqual(['AGENTS.md', 'CLAUDE.md', 'areas/.gitkeep', 'brain.yaml', 'daily/.gitkeep', 'inbox/.gitkeep', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep']);
+    expect([...files.keys()]).toEqual(['AGENTS.md', 'CLAUDE.md', 'areas/.gitkeep', 'brain.yaml', 'daily/.gitkeep', 'inbox/.gitkeep', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep', 'types/README.md']);
     expect(files.get('AGENTS.md')).toContain('`inbox/` holds unprocessed captures');
     expect(files.get('AGENTS.md')).toContain('\n<!-- /brain-mesh:agents -->\n\n## Brain-specific notes\n');
     expect(files.get('CLAUDE.md')).toBe('@AGENTS.md\n');
+  });
+
+  it('a new shared brain is on schema 2 with types/README.md', async () => {
+    const m = sharedManifest({ id: 'brain-sre', name: 'SRE', description: 'Reliability.', owner: '@acme/sre' });
+    expect(m.schema).toBe(2);
+    expect(personalManifest('octo').schema).toBe(2);
+    const files = brainFiles(m);
+    expect([...files.keys()]).toContain('types/README.md');
+    expect([...files.keys()]).not.toContain('types/.gitkeep');
+    expect(files.get('brain.yaml')).toContain('\nschema: 2\n');
+    expect(files.get('AGENTS.md')).toContain('<!-- brain-mesh:types -->');
+    const root = await fullWorkspace();
+    await writeBrain(root, 'brain-sre', files);
+    await write(root, 'mesh.yaml', (await read(root, 'mesh.yaml')) + '  - id: brain-sre\n    mode: contribute\n');
+    const r = await run(['doctor', 'brain-sre', '--json'], root);
+    expect(r.json().data.findings.filter((f: { severity: string }) => f.severity === 'error')).toEqual([]);
   });
 
   it('a new shared brain passes doctor', async () => {
