@@ -54,14 +54,42 @@ _Avoid_: Draft brain, local brain
 The file in every brain that states its id, type, scope, owner and policies; the registry and lookup routing read it.
 _Avoid_: Config, metadata file
 
+**Schema version**:
+The version of the brain rules a brain follows, recorded in its manifest; it fixes the built-in types and everything generated inside the brain, and only changes when the brain is upgraded.
+_Avoid_: Core version, brain version
+
 **Registry**:
 The list of shared brains that can be discovered and mounted by id.
 _Avoid_: Catalogue, directory
 
 ## Notes and structure
 
+**Note type**:
+The kind of note a note declares itself to be; it decides which frontmatter the note must carry and where it may live.
+_Avoid_: Category, kind, template
+
+**Built-in type**:
+A note type the core defines for a given brain schema version: note, decision, howto, person and the structural types.
+_Avoid_: Default type, standard type
+
+**Structural type**:
+A built-in type that gives a brain its shape (area, map, project, source); each is tied to its own folder and cannot be extended.
+_Avoid_: System type, core type
+
+**Custom type**:
+A knowledge note type a brain defines for itself, such as recipe; it is part of the brain and travels with it.
+_Avoid_: Local type, user type, brain type
+
+**Type extension**:
+Fields a brain adds to a built-in knowledge type, or optional fields it makes required; it never removes or changes what the core defines.
+_Avoid_: Override, custom type (when meaning an extended built-in)
+
+**Type definition**:
+A brain's declaration of one custom type or one type extension.
+_Avoid_: Type config, schema (when meaning one type)
+
 **Knowledge note**:
-A note of type note, decision, howto or person; it lives in exactly one area or in the general notes folder.
+A note of type note, decision, howto, person or a custom type; it lives in exactly one area or in the general notes folder.
 _Avoid_: Page, document, article
 
 **Area**:

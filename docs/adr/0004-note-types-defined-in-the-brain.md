@@ -1,0 +1,10 @@
+# Note types are defined in the brain; built-in types are frozen per schema version
+
+A brain defines its own custom types and additive extensions of the built-in knowledge types in a `types/` folder, one YAML file per type definition. The built-in types themselves are not copied into brains: they are implied by the brain's schema version, and they never change within a schema version. We chose the brain over the workspace because the brain holds the notes, so it must also hold their shape: a brain read on github.com, in Obsidian or by a user with a different workspace still knows what a `recipe` is, and a note is always checked against the brain it is written to. We rejected copying the built-ins into each brain at creation (fully self-describing, but every core improvement would need a migration of every brain), and versioning built-ins with optional changes inside a schema version and breaking ones across versions (two cores with the same schema would then generate different `AGENTS.md` blocks, which breaks the determinism ADR 0001 relies on). Structural types (area, map, project, source) stay fixed in the core because folders, MOCs and the person-note privacy rule depend on them.
+
+## Consequences
+
+- Reading a brain alone shows only its additions; the generated types block in its `AGENTS.md` lists every type that applies, so readers and agents still see the full set.
+- Any change to a built-in type, however small, needs a new schema version and a brain upgrade, which for shared brains is a PR that forces every contributor onto a newer core. Built-in type changes should therefore be batched and rare.
+- Type extensions may only add fields or make optional ones required, so a core upgrade can always re-apply them on top; the only possible conflict, a field name the core later adds with a different kind, is detected by the brain upgrade before `schema` changes.
+- Brains on schema 1 keep working without `types/`; only brains that want type definitions need the upgrade.

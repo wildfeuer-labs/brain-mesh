@@ -1,8 +1,8 @@
 # brain-mesh — Specification
 
-Draft v0.2 · 2026-11-22 · Ramon
+Draft v0.3 · 2026-11-30 · Ramon
 
-v0.2 folds in the grilling session of 2026-11-22. Terms are defined in [GLOSSARY.md](../GLOSSARY.md); decisions that are hard to reverse are recorded in [adr/](adr/). The build order is in [plan/v0-breakdown.md](plan/v0-breakdown.md).
+v0.2 folds in the grilling session of 2026-11-22; v0.3 adds note types defined in brains (5.9) from the grilling session of 2026-11-30. Terms are defined in [GLOSSARY.md](../GLOSSARY.md); decisions that are hard to reverse are recorded in [adr/](adr/). The build order is in [plan/v0-breakdown.md](plan/v0-breakdown.md).
 
 ## 1. Purpose
 
@@ -47,7 +47,9 @@ A workspace holds tooling and the personal brain; a shared brain holds knowledge
 | Area | A folder for an ongoing responsibility or sub-team topic, holding its knowledge notes plus a README as its MOC. |
 | MOC | A map of content: curated part plus generated list. Kinds: root index, area README, notes README, map, project note. |
 | Map | A MOC for a cross-cutting topic; notes join it through their `maps` frontmatter. |
-| Knowledge note | A note of type note, decision, howto or person; lives in one area or in `notes/`. |
+| Knowledge note | A note of type note, decision, howto, person or a custom type; lives in one area or in `notes/`. |
+| Note type | What a note declares in `type`. Built-in types come from the core per schema version; custom types and type extensions are defined in the brain's `types/` (5.9). |
+| Schema version | `schema` in `brain.yaml`; fixes the built-in types and everything generated inside the brain. Changes only through a brain upgrade. |
 | Owner | The team (or, for the personal brain, the user) accountable for a brain or area. Not the author. |
 | Contributor | Has push rights on a shared brain's repo. |
 | Maintainer | Has the maintain or admin role on a brain's repo; needed to register it. |
@@ -58,7 +60,7 @@ A workspace holds tooling and the personal brain; a shared brain holds knowledge
 | --- | --- | --- | --- |
 | brain-mesh core | the product | one repo, npm package (Apache 2.0) | CLI with all deterministic logic, workspace and brain templates, shared skills, agents and tools; released together. |
 | Workspace | each user | git repo in the user's own namespace, rendered by `init` | Personal brain, instructions for Claude and Copilot, skills, own tools, `mesh.yaml`, Obsidian settings. |
-| Shared brain | a team | git repo, rendered by `brain new` | Folder structure, `brain.yaml`, `AGENTS.md`, root `index.md`, note templates. |
+| Shared brain | a team | git repo, rendered by `brain new` | Folder structure, `brain.yaml`, `AGENTS.md`, root `index.md`, its own type definitions and their templates (5.9). Built-in note templates come from the core, not the brain. |
 
 **One core, upgraded by everyone.** There is a single template that keeps evolving. New skills, tools and template features ship as new core versions and reach users through `upgrade`. A per-company preset layer is parked (10).
 
@@ -120,7 +122,8 @@ Nothing the core ships is edited in place; it is extended or overridden by the u
 
 | What | Core ships | User can |
 | --- | --- | --- |
-| Defaults for new shared brains | `people: accountability` policy, folder structure, note templates | — |
+| Defaults for new shared brains | `people: accountability` policy, folder structure | — |
+| Note types | built-in types and their body templates, fixed per schema version | add custom types and type extensions in a brain's `types/` (5.9); they apply to everyone writing to that brain |
 | Instructions (`AGENTS.md`) | base conventions | append personal sections in `.local/` |
 | Skills and agents | shared skills and agents | add own; override a core one by using the same name |
 | Tools | core tools in `.mesh/tools/` | add own in `tools/`, with or without a skill |
@@ -160,14 +163,19 @@ brain/
 │   └── README.md  # MOC for notes/
 ├── maps/          # type: map, one note per cross-cutting topic
 ├── projects/      # type: project, one hub note per finite piece of work
-└── sources/       # type: source — books, talks, articles, kept captures
+├── sources/       # type: source — books, talks, articles, kept captures
+└── types/         # schema 2+: type definitions and their templates (5.9), not notes
+    ├── README.md
+    ├── recipe.yaml
+    └── recipe.md
 ```
 
 | Folder | Holds types | Owned by |
 | --- | --- | --- |
-| `areas/<area>/` | note, decision, howto, person; `README.md` is `area` | the area's `owner`, else the brain's |
-| `notes/` | note, decision, howto, person | brain owner |
+| `areas/<area>/` | knowledge types (note, decision, howto, person, custom types); `README.md` is `area` | the area's `owner`, else the brain's |
+| `notes/` | knowledge types | brain owner |
 | `maps/`, `projects/`, `sources/` | map, project, source respectively | brain owner |
+| `types/` | no notes: type definitions and body templates | brain owner |
 
 `doctor` checks that each note's type matches its folder. A note that matters to several areas stays in the area that owns it and joins a map (5.4). No `archive/`: outdated notes are deleted (5.5).
 
@@ -197,7 +205,7 @@ links_to: [brain-handbook]   # generated by doctor from outgoing links
 - File names: lowercase kebab-case only (Windows and macOS ignore case, Linux doesn't). Every file stem is unique within the brain, except `README.md` and `index.md`. A map's name is its file stem in `maps/`, a project's name its stem in `projects/`.
 - The title states the claim or question, not just the topic: "Layer caching beats artifact caching for our runners".
 - One concept per note. Search before creating; extend an existing note rather than adding a near-duplicate.
-- Required frontmatter: `type`, `summary` (one sentence), `updated` (set by the agent on every write; `doctor` checks the format only). Types: note, decision, howto, source, person, area, map, project.
+- Required frontmatter: `type`, `summary` (one sentence), `updated` (set by the agent on every write; `doctor` checks the format only). Built-in types: note, decision, howto, source, person, area, map, project; a brain can add custom types and extend built-in knowledge types (5.9).
 - Optional frontmatter: `maps` (list of map names), `project`, `sources`. There is no `area` field: the folder is the area.
 - `summary` is written for routing: specific and self-contained. It appears next to each note in generated MOC lists, so a lookup can scan MOCs before opening notes.
 - A *Related* section lists links with the reason for each: `[Runner pools](../ci/runner-pools.md): the pools this assumes`.
@@ -255,7 +263,7 @@ Generated lists are plain relative links, so they work in Obsidian, VS Code, on 
 | Not allowed | — | Any judgement of people: opinions, assessments, performance, behaviour, private life |
 | Enforcement | none | `policies.people: accountability` in `brain.yaml`, the people-policy check, PR review |
 
-**Person notes in shared brains** may only use the frontmatter keys `type`, `summary`, `updated`, `name`, `role`, `team`, `responsibilities`, `contact`. A body is allowed and is checked by the reviewer agent.
+**Person notes in shared brains** may only use the frontmatter keys `type`, `summary`, `updated`, `name`, `role`, `team`, `responsibilities`, `contact`. A body is allowed and is checked by the reviewer agent. A shared brain cannot extend `person` (5.9); the personal brain can.
 
 **People-policy check.** Runs in the `contribute` skill on the changed files before a PR is opened (and in CI later):
 
@@ -275,6 +283,82 @@ Flags must be fixed before the PR is opened. A false positive can be overridden 
 ### 5.8 Sources and transcripts
 
 Raw meeting transcripts and other raw captures stay in the personal brain. Only reviewed knowledge extracted from them goes into shared brains. Because shared → personal links aren't allowed, the shared note names its source in words.
+
+### 5.9 Note types
+
+Every note declares its note type in `type`. Built-in types come from the core and are fixed per schema version; a brain adds custom types and extends built-in knowledge types in its `types/` folder (ADR [0004](adr/0004-note-types-defined-in-the-brain.md)). The types that apply to a brain are the built-ins of its schema version plus its own type definitions, so a brain describes the shape of its own notes and keeps it wherever it is cloned or mounted.
+
+| Types | Defined by | A brain can |
+| --- | --- | --- |
+| Structural: area, map, project, source | core | nothing; each is tied to its folder (5.1) and to the MOCs (5.4) |
+| Built-in knowledge: note, decision, howto | core | extend them |
+| person | core | extend it in the personal brain only; in shared brains its keys are fixed (5.6) |
+| Custom | the brain | define them |
+
+**Type definitions.** One YAML file per definition in `types/`, named after the type. A file named after a built-in knowledge type is a type extension; any other file is a custom type.
+
+```
+# types/recipe.yaml — a custom type
+description: A cooking recipe: what you need and how to make it.
+fields:
+  servings:    { kind: number, required: true }
+  ingredients: { kind: list,   required: true }
+  cuisine:     { kind: enum, values: [italian, japanese, german, other] }
+  source_url:  { kind: string }
+```
+
+```
+# types/howto.yaml — a type extension
+fields:
+  estimated_time: { kind: string }
+  owner:          { required: true }    # base field made required
+```
+
+- `description` is required for a custom type and not allowed in an extension. It says in one sentence when to use the type; agents and the define-type skill choose types by it.
+- `fields` maps a field name to `kind`, `required` (default `false`) and, for `kind: enum` only, `values`.
+- Kinds: `string`, `number`, `boolean`, `date` (`YYYY-MM-DD`), `list` (of strings), `enum` (one of `values`), `link` (a relative path to a note, checked like any link, 6).
+- Type names are lowercase kebab-case, unique in the brain, and never the name of a built-in type.
+- Every custom type has the base fields of 5.3: required `type`, `summary`, `updated`; optional `maps`, `project`, `sources`, `owner`. A custom type cannot declare or redefine them.
+- An extension may add fields and may set `required: true` on a field the built-in type (or the base) keeps optional, naming it without `kind`. It cannot remove a field, change a field's kind, or make a required field optional.
+- Custom-type notes are knowledge notes: they live in an area or in `notes/`, never in their own folder.
+- Frontmatter keys that no definition declares stay allowed, as for built-in types; person notes in shared brains keep their fixed key set (5.6).
+- Type definitions say nothing about the note body; the template shapes it and the reviewer agent checks it.
+
+**Templates.** Templates hold the body only. The frontmatter an agent starts from is generated from the type's full set of fields (base, built-in, extension), so a template never drifts from its type. Built-in body templates are core templates in `.mesh/templates/notes/<type>.md`; a custom type's body template is `types/<name>.md`, and a custom type without one starts with an empty body. A brain can replace the body template of a built-in knowledge type (note, decision, howto, person) with its own `types/<type>.md`, with or without an extension for that type, so a team gets one shape for its howtos; structural types keep the core's templates. The types block in `AGENTS.md` names whichever template applies.
+
+**Agents learn the types from `AGENTS.md`.** Each brain's generated `AGENTS.md` gets a `brain-mesh:types` block listing every type that applies in that brain, built-in and custom: name, description, a frontmatter skeleton with required and optional fields and their kinds, and the template path. Skills read this block instead of a fixed template path. Like all generated content it depends only on the schema version and the brain's own files (ADR 0001), and `doctor --fix` regenerates it.
+
+**Ownership.** The generated `CODEOWNERS` maps `/types/` to the brain owner: a type is a convention for the whole brain, not for one area.
+
+**Schema versions.** Type definitions need `schema: 2`; schema 2's built-in types are the same as schema 1's. A brain on schema 1 is valid without `types/` and keeps working unchanged. Built-in types are frozen per schema version: any change to one, even a new optional field, ships as a new schema version, so two cores with the same schema version never generate different content.
+
+**Brain upgrade.** Moves a brain to a newer schema version:
+
+1. Check the brain's type extensions against the new built-ins; refuse, listing each collision, if a field the brain adds now also exists in the core with a different kind. A collision with the same kind is resolved by dropping the brain's field.
+2. Set `schema` in `brain.yaml`.
+3. On reaching schema 2, write `types/README.md` as a seed file: what type definitions are, and a pointer to the define-type skill.
+4. Regenerate the types block in `AGENTS.md` and `CODEOWNERS`.
+
+No files are written for built-in types; they are implied by the schema version. The personal brain is upgraded by `upgrade` together with the workspace, because it has a single writer. A shared brain is only upgraded by `brain upgrade <id>`, which opens a PR (unpublished: a direct commit), because the new schema forces every contributor onto a newer core; this is the owners' decision, never a side effect of one user's `upgrade`. `doctor` reports a shared brain that could be upgraded as info.
+
+**Writing a note into a brain.** Whenever a note is written to a brain (ingest, contribute, later `promote`), it is checked against the target brain's full type, never by name alone:
+
+- The target has the type and the note fits: write it.
+- The target's type requires more (e.g. a required `cuisine`): the skill asks for the missing values.
+- The target has no such type. The user picks one of: publish the type definition together with the note in one PR; map the note to a type the target has, with the skill showing what happens to each field (fields the target doesn't declare can be kept or dropped); or cancel. Nothing is mapped silently.
+- The target is on schema 1: it cannot receive a custom-type note. The skill says so and offers mapping, or suggests the owners upgrade the brain.
+
+Sharing a note copies it by default; a move deletes the source, and the skill says so before doing it.
+
+**define-type skill.** Helps a user decide whether they need a type, and writes one:
+
+1. Asks what the notes are, with one or two examples.
+2. Challenges first: would a map, an existing type or a type extension do? It ends without a new type when that is the better answer.
+3. Drafts `types/<name>.yaml` and the body template and shows both.
+4. Writes them into the chosen brain; for a shared brain through the contribute flow as a PR.
+5. If the brain is on schema 1, offers its brain upgrade first.
+
+**Not in v1:** renaming or migrating a type (an agent rewrites `type:` across notes; deleting a definition still in use makes `doctor` fail on those notes), JSON Schemas for custom types, checks on the note body.
 
 ## 6. Linking
 
@@ -369,6 +453,7 @@ Embeddings later replace only the inside of `brain-mesh search`, so skills don't
 | contribute | skill | Run `doctor` and the people-policy check, then branch, commit and open a PR. |
 | consistency-reviewer | agent | Finds contradictions and duplicates in a brain's content; reports, doesn't edit. |
 | people-policy-reviewer | agent | Flags passages about people that aren't responsibilities, decisions or outcomes (5.6). |
+| define-type | skill (v1) | Decide whether a new note type is needed and write its definition and template (5.9). |
 
 Skills and agents are written once in `.mesh/` (and `.local/`) and rendered into each client's format (9.2).
 
@@ -389,9 +474,9 @@ The CLI holds all deterministic logic so Claude and Copilot call the same comman
 | `brain new <git-url>` | Default: render the shared template into an existing empty repo, push the first commit, mount as `contribute`. | v0 |
 | `brain new <id>` | Without URL: create an unpublished shared brain locally. | v0 |
 | `brain publish <id> <git-url>` | Add the remote, push, record the URL, switch to PR-only. Refuses if repo name ≠ id. | v0 |
-| `upgrade [--to <version>]` | Bump the pin, re-render managed files; user files untouched, hand-edited template files and overridden skills shown as a diff. | v0 |
+| `upgrade [--to <version>]` | Bump the pin, re-render managed files; user files untouched, hand-edited template files and overridden skills shown as a diff. From v1 also upgrades the personal brain to the newest schema the core supports (5.9). | v0 |
 | `mount <id>` | Mount by registry id. | v1 |
-| `brain migrate <id>` | Migrate a brain to a newer `schema` via PR. | v1 |
+| `brain upgrade <id> [--to <schema>]` | Upgrade a shared brain to a newer schema version (5.9): check type extensions for collisions, bump `schema`, seed `types/`, regenerate; opens a PR (unpublished: direct commit). | v1 |
 | `register` / `registry list` | `register` checks that the caller maintains the brain repo and opens a PR to the registry; `registry list` shows registered brains. | v1 |
 
 Supplying a remote URL to `brain new` is the documented default; the local-only form is for trying an idea before a repo exists.
@@ -404,6 +489,8 @@ Supplying a remote URL to `brain new` is the documented default; the local-only 
 - Note type doesn't match its folder; knowledge notes outside `notes/` or an area; area folders nested deeper than one level; areas without a README.
 - File names that aren't lowercase kebab-case; duplicate file stems inside a brain (except `README.md`, `index.md`); shared brain id that differs from the repo name; id collisions across mounts or with `personal`.
 - Shared brains: person-note frontmatter keys outside the allowed set (5.6).
+- Note types (v1, 5.9): a note's `type` that is neither a built-in type nor defined in `types/`; a required field missing, or a field value of the wrong kind or outside its `enum` values; a type definition that doesn't parse or breaks the rules of 5.9 (bad name, name of a built-in type, missing `description`, extension of a structural type or, in a shared brain, of `person`, removing or changing a core field, declaring a base field); a template in `types/` that belongs to neither a definition nor a built-in knowledge type (warning); `types/` in a brain on schema 1; files in `types/` are never checked as notes.
+- A shared brain on an older schema than the core supports (info: `brain upgrade` is available). This adds an `info` severity next to `error` and `warning`; info findings never change the exit code.
 - Generated MOC lists, `CODEOWNERS` and `links_to` out of date (`--fix` regenerates them, also inside conflict markers); area owners that aren't valid.
 - Executable files inside a brain (warning); client skill or agent folders inside a brain — `.claude/`, `.github/skills/`, `.github/agents/`, `.agents/` (error: clients auto-load them); a brain `CLAUDE.md` other than the generated `@AGENTS.md` line (error); `.github/CODEOWNERS` in a brain (error: it shadows the generated root file); `docs/CODEOWNERS` (warning: redundant).
 - Uncommitted changes in a `read` mount.
@@ -481,7 +568,7 @@ Shared brain repos are created by the user, not by brain-mesh, so no org setting
 v0 proves the loop with one personal brain and one shared brain in a single team; everything company-wide comes after.
 
 1. **v0: one team.** `init` (new and restore), `mount` by URL, `unmount`, `mounts`, `sync`, `doctor` (incl. MOC, `CODEOWNERS` and `links_to` generation), `search`, `brain new`, `brain publish`, `upgrade`; workspace and brain templates; `tools/` scaffold and mixed-commit hook; skills capture, ingest, ask, contribute; consistency-reviewer and people-policy-reviewer agents; github.com host adapter; Claude Code as reference client, Copilot rendered. *Done when:* one team has used a shared brain for a month and lookups answer real questions.
-2. **v1: company rollout.** Registry (register via PR, mount by id), `links_to` auto-mount offer, `brain migrate`, Copilot parity, CI checks for shared brains. *Done when:* a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist.
+2. **v1: company rollout.** Registry (register via PR, mount by id), `links_to` auto-mount offer, note types defined in brains with schema 2, `brain upgrade` and the define-type skill (5.9), Copilot parity, CI checks for shared brains. *Done when:* a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist.
 
 ### Later (parked ideas)
 
@@ -489,7 +576,7 @@ v0 proves the loop with one personal brain and one shared brain in a single team
 | --- | --- |
 | Company presets | A per-company layer between core and user: org defaults, extra instructions and skills. |
 | App launcher | Users create small web apps in the workspace for repeatable tasks and views. |
-| `promote` command | Move a personal note into a shared brain via PR and rewrite personal links. |
+| `promote` command | Move a personal note into a shared brain via PR and rewrite personal links; follows the type rules for writing into a brain (5.9). |
 | Embeddings | Each brain's CI embeds summaries only; vectors published with the brain; plugs in behind `search`. |
 | Remote reading | Read notes of unmounted brains via the GitHub API with the user's own credentials. |
 | Mesh MCP server | One local MCP server over all mounted brains, shared by Claude and Copilot. |
@@ -526,6 +613,14 @@ Hard-to-reverse decisions are ADRs in [docs/adr/](adr/). Works-council consultat
 - **Auth** via an installed, logged-in `gh`.
 - **Tech stack:** TypeScript (ESM) on Node 22+, Vitest.
 - **Shared brains** are created into an existing repo by default; local unpublished brains are possible and published later.
+
+### Decided (2026-11-30)
+
+- **Note types** are defined in the brain, in `types/`: custom types and additive type extensions of built-in knowledge types; structural types are fixed and `person` can't be extended in shared brains (ADR 0004).
+- **Built-in types** are implied by the schema version, not copied into brains, and frozen per schema version; any change to them is a new schema version.
+- **Type definitions** need schema 2. Brains reach it through a brain upgrade: automatically for the personal brain in `upgrade`, by PR through `brain upgrade <id>` for shared brains (replaces the planned `brain migrate`).
+- **Templates** hold the body only; frontmatter comes from the type definition. A brain can replace the body template of a built-in knowledge type with its own `types/<type>.md`.
+- **Writing a note into a brain** checks it against the target brain's types; nothing is mapped to another type without the user choosing it.
 
 ### Still open
 
