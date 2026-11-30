@@ -2,14 +2,14 @@ import { posix } from 'node:path';
 import { KNOWLEDGE_TYPES } from '../schemas/note.js';
 
 /** Top-level folders whose names doctor checks for kebab-case. */
-export const CONTENT_FOLDERS = ['areas', 'notes', 'maps', 'projects', 'sources', 'daily'] as const;
+export const CONTENT_FOLDERS = ['areas', 'notes', 'maps', 'projects', 'sources', 'daily', 'types'] as const;
 
 /** Markdown files at a brain's root that are not notes. */
 const ROOT_FILES = new Set(['index.md', 'AGENTS.md', 'CLAUDE.md', 'README.md']);
 
 /** Where a brain-relative markdown path sits, which decides the checks it gets. */
 export type Place =
-  /** `inbox/**` or anything under a dot folder: only safety checks. */
+  /** `inbox/**`, `types/**` (definitions and templates, not notes) or anything under a dot folder: only safety checks. */
   | { kind: 'ignored' }
   /** Root files, `notes/README.md`, `daily/**`: no frontmatter or type checks. */
   | { kind: 'exempt' }
@@ -25,7 +25,7 @@ export function hasDotSegment(path: string): boolean {
 export function placeOf(path: string): Place {
   const parts = path.split('/');
   const top = parts[0]!;
-  if (top === 'inbox' || hasDotSegment(path)) return { kind: 'ignored' };
+  if (top === 'inbox' || top === 'types' || hasDotSegment(path)) return { kind: 'ignored' };
   const name = parts[parts.length - 1]!;
   if (name === 'AGENTS.md' || name === 'CLAUDE.md') return { kind: 'exempt' };
   if (parts.length === 1) return ROOT_FILES.has(top) ? { kind: 'exempt' } : { kind: 'misplaced' };

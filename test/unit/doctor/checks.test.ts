@@ -19,6 +19,8 @@ async function edit(root: string, rel: string, fn: (text: string) => string): Pr
   await writeFile(file, fn(await readFile(file, 'utf8')), 'utf8');
 }
 
+const toSchema2 = (root: string) => edit(root, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 2'));
+
 interface Case {
   name: string;
   code: CheckCode | null;
@@ -218,6 +220,49 @@ const CASES: Case[] = [
   {
     name: 'schema-unsupported', code: 'schema-unsupported', at: `${P}/brain.yaml`,
     patch: (r) => edit(r, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 3')),
+  },
+  {
+    name: 'type-definition-invalid', code: 'type-definition-invalid', at: `${P}/types/recipe.yaml`,
+    patch: async (r) => {
+      await toSchema2(r);
+      await writeFiles(r, { [`${P}/types/recipe.yaml`]: 'fields: [\n' });
+    },
+  },
+  {
+    name: 'type-definition-invalid (a subfolder is one finding)', code: 'type-definition-invalid', at: `${P}/types/sub`,
+    patch: async (r) => {
+      await toSchema2(r);
+      await writeFiles(r, { [`${P}/types/sub/recipe.yaml`]: 'description: A recipe.\n', [`${P}/types/sub/recipe.md`]: '# Recipe\n' });
+    },
+  },
+  {
+    name: 'type-template-orphan', code: 'type-template-orphan', at: `${P}/types/ghost.md`,
+    patch: async (r) => {
+      await toSchema2(r);
+      await writeFiles(r, { [`${P}/types/ghost.md`]: '# Ghost\n' });
+    },
+  },
+  {
+    name: 'types-schema-too-old', code: 'types-schema-too-old', at: `${P}/types`,
+    patch: (r) => writeFiles(r, { [`${P}/types/recipe.yaml`]: 'description: A recipe.\n' }),
+  },
+  {
+    name: 'a type template is not a note', code: null,
+    patch: async (r) => {
+      await toSchema2(r);
+      await writeFiles(r, {
+        [`${P}/types/recipe.yaml`]: 'description: A recipe.\n',
+        [`${P}/types/recipe.md`]: '# Recipe\n\n[x](nope.md)\n',
+        [`${P}/notes/recipe.md`]: note('note'),
+      });
+    },
+  },
+  {
+    name: 'types/ names are checked for kebab-case', code: 'filename-not-kebab', at: `${P}/types/Recipe.yaml`, also: ['type-definition-invalid'],
+    patch: async (r) => {
+      await toSchema2(r);
+      await writeFiles(r, { [`${P}/types/Recipe.yaml`]: 'description: A recipe.\n' });
+    },
   },
 ];
 

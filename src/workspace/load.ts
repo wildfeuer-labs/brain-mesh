@@ -35,6 +35,8 @@ export interface BrainModel {
   codeownersText: string | null;
   /** Brain-relative POSIX paths, sorted; no `.git/**`, no symlinks. */
   files: string[];
+  /** `types/*.yaml` (brain-relative path → text), sorted; unreadable files are left out with a warning. */
+  typeFiles: Map<string, string>;
   dirs: string[];
   /** Brain-relative symbolic links; never followed, never written through. */
   symlinks: string[];
@@ -221,6 +223,20 @@ export async function loadWorkspace(root: string, overrides: Partial<LoadDeps> =
       notes.push({ path, text: r.text, ...parseNote(r.text, { links: deps.parseLinks }) });
     });
 
+    const typeFiles = new Map<string, string>();
+    const yamlPaths = files.filter((f) => /^types\/[^/]+\.yaml$/.test(f));
+    const yamlTexts = await mapLimit(yamlPaths, READ_CONCURRENCY, (path) =>
+      deps.readText(join(brainDir, ...path.split('/'))).then(
+        (text) => ({ ok: true as const, text }),
+        (err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message.split('\n')[0]! : String(err) }),
+      ),
+    );
+    yamlPaths.forEach((path, i) => {
+      const r = yamlTexts[i]!;
+      if (r.ok) typeFiles.set(path, r.text);
+      else warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${path}: ${r.reason}` });
+    });
+
     const shebangs: string[] = [];
     for (const path of files.filter((f) => !f.endsWith('.md'))) {
       if (await startsWithShebang(join(brainDir, ...path.split('/')))) shebangs.push(path);
@@ -260,6 +276,7 @@ export async function loadWorkspace(root: string, overrides: Partial<LoadDeps> =
       manifestText,
       codeownersText,
       files,
+      typeFiles,
       dirs,
       symlinks,
       notes,

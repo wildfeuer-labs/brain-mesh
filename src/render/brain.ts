@@ -78,6 +78,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
     manifestText,
     codeownersText: null,
     files: ['AGENTS.md', 'brain.yaml'],
+    typeFiles: new Map(),
     dirs: [],
     symlinks: [],
     notes: [{ path: 'AGENTS.md', text: brainPart, ...parseNote(brainPart) }],
