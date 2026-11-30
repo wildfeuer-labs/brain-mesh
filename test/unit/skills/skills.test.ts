@@ -10,13 +10,13 @@ import { read } from '../../helpers/cli.js';
 import { cliCallError } from '../../helpers/cli-lint.js';
 import { tempDir } from '../../helpers/fixtures.js';
 
-const NAMES = ['ask', 'capture', 'contribute', 'ingest'];
+const NAMES = ['ask', 'capture', 'contribute', 'define-type', 'ingest'];
 
 const skill = (name: string) => readFile(join(packageCore().skillsDir, name, 'SKILL.md'), 'utf8');
 const frontmatter = async (name: string) => parse(splitFrontmatter(await skill(name)).yaml ?? '') as Record<string, unknown>;
 
 describe('core skills', () => {
-  it('the core ships capture, ingest, ask and contribute', async () => {
+  it('the core ships capture, ingest, ask, contribute and define-type', async () => {
     const r = await readSkills(packageCore().skillsDir, 'core');
     expect(r.problems).toEqual([]);
     expect(r.skills.map((s) => s.name)).toEqual(NAMES);
@@ -34,7 +34,7 @@ describe('core skills', () => {
     const commands = new Set(defaultCommands.map((c) => c.name));
     for (const n of NAMES) {
       const text = await skill(n);
-      const calls = [...text.matchAll(/\{\{cli\}\} ([a-z-]+)/g)];
+      const calls = [...text.matchAll(/\{\{cli\}\} ([a-z-]+(?: (?:new|publish|upgrade))?)/g)];
       expect(calls.length, n).toBeGreaterThan(0);
       for (const c of calls) expect(commands, `${n}: ${c[0]}`).toContain(c[1]);
       for (const line of text.split('\n').filter((l) => l.includes('{{cli}} '))) expect(line, n).toContain('--json');

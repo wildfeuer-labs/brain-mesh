@@ -1,0 +1,68 @@
+---
+name: define-type
+description: Decide with the user whether a new note type is needed in a brain, and write its type definition and body template (spec 5.9). Use when the user wants a new kind of note (recipes, meeting notes, books), asks to add fields to howto, decision, note or person notes, or a note can't be shared because the target brain lacks its type.
+---
+# Define a type
+
+A type is a promise about frontmatter: which fields a note carries and which are required. Define one only when that promise is worth keeping. Show the user everything before you write it.
+
+## 1. Ask what the notes are
+
+Ask what kind of notes these are, and for one or two examples. Ask which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type).
+
+## 2. Challenge first
+
+Before you draft anything, check whether something simpler does the job:
+
+- **A map:** a `type: map` note that links the notes together, when the user only wants to find them as a group.
+- **An existing type:** `note`, `decision`, `howto` or `person` as they are, or a type the brain already defines (read the `Note types` section of `brains/<id>/AGENTS.md`).
+- **A type extension:** extra fields on `note`, `decision`, `howto` or `person`. An extension may only add fields, or set `required: true` on a field that is optional. It has no `description`.
+
+When one of these fits, say so, show how, and end here without a new type. Add a new type only when none does.
+
+## 3. Draft the definition and the template
+
+Show both files and wait for the user's reply. Change them as the user asks.
+
+`types/<name>.yaml`: `<name>` is lowercase kebab-case.
+
+```yaml
+description: A recipe we cook from, with its cuisine and how long it takes.
+fields:
+  cuisine: { kind: string, required: true }
+  servings: { kind: number }
+  difficulty: { kind: enum, values: [easy, medium, hard] }
+```
+
+- `description` is required for a custom type, says in one sentence when to use it, and is quoted when it contains `: `. An extension (a type named `note`, `decision`, `howto` or `person`) has no `description`.
+- `kind` is one of `string`, `number`, `boolean`, `date`, `list`, `enum`, `link`. An `enum` has `values`. A field is optional unless it says `required: true`.
+- Keep the fields few. Require only what every note of the type has.
+
+`types/<name>.md`: the body-only template: the headings and prompts a new note starts from, with no frontmatter.
+
+## 4. Write it
+
+Only when the user approves the draft:
+
+1. Check the brain's schema. A `Note types` section in `brains/<id>/AGENTS.md` means schema 2. Without it the brain is on schema 1, which cannot hold a type: go to step 5 first.
+2. Write `types/<name>.yaml` and `types/<name>.md` in `brains/<id>/`.
+3. Check and regenerate the lists, and fix what it reports with the user:
+
+   `{{cli}} doctor <id> --fix --json`
+
+4. Personal brain: commit and push, with a message that says why the type exists:
+
+   `{{cli}} commit -m "<why>" --json`
+
+   Shared brain: do not commit. Run the `contribute` skill for `<id>`, so the definition reaches the team as a pull request (an unpublished brain gets a direct commit).
+
+Report the files written. The `Note types` section of `AGENTS.md` now lists the new type with its frontmatter and template.
+
+## 5. When the brain is on schema 1
+
+Say that the brain cannot hold a type yet, and offer the upgrade first:
+
+- Shared brain: `{{cli}} brain upgrade <id> --json`. It opens a pull request (an unpublished brain gets a direct commit). It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it.
+- Personal brain: `{{cli}} upgrade --json`. The personal brain moves with the workspace.
+
+Go on to step 4 once the brain is on schema 2.

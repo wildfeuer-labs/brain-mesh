@@ -4,7 +4,7 @@ description: Bring approved changes in a shared brain to its team. Check the gen
 ---
 # Contribute
 
-Run this only after the user approved the content. Shared brains change only through this skill: never commit, branch or push in `brains/<id>/` by hand (the one exception is resolving a conflict, step 6).
+Run this only after the user approved the content. Shared brains change only through this skill: never commit, branch or push in `brains/<id>/` by hand (the one exception is resolving a conflict, step 7).
 
 ## 1. Check the mode
 
@@ -16,19 +16,33 @@ Find the brain in `data`:
 - `mode: "contribute"` with `published: true`: the change becomes a pull request.
 - `mode: "contribute"` with `published: false`: the brain has no remote yet; the same steps end in a direct commit, and nothing is pushed.
 
-## 2. Bring the generated lists up to date
+## 2. Check the note types
+
+Applies to a note written for this brain that came from elsewhere (the personal brain, another brain, or a draft). Compare its frontmatter with the target brain's `Note types` section in `brains/<id>/AGENTS.md`: the whole type (its fields and which are required), never the name alone. Brains without that section are on schema 1.
+
+- The target has the type and the note fits: go on.
+- The target's type requires more (a required `cuisine`, say): ask the user for the missing values and add them.
+- The target has no such type. The user picks one of three, and nothing is mapped silently:
+  - publish the type definition together with the note, in one pull request: run the `define-type` skill for `<id>`, then write the note;
+  - map the note to a type the target has: show what happens to each field first. A field the target doesn't declare is kept or dropped, as the user chooses for each;
+  - cancel.
+- The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain (`{{cli}} brain upgrade <id> --json`).
+
+Never map a note to another type unless the user chose to. Sharing a note copies it: the source stays where it is. Delete the source only when the user asks for a move, and say that you will before you do it.
+
+## 3. Bring the generated lists up to date
 
 `{{cli}} doctor <id> --fix --json`
 
 Fix what it still reports (a broken link, a missing `summary`) with the user, and run it again until it reports no errors.
 
-## 3. List the files
+## 4. List the files
 
 `{{cli}} commit <id> --dry-run -m "<title>" --json`
 
 `<title>` is one line that says what changes and why ("Runner cache: decide on layer caching"). The result's `files` are the brain-relative paths in the change, and `branch` is the PR branch it will use.
 
-## 4. Review the people passages
+## 5. Review the people passages
 
 Read `brains/<id>/brain.yaml`. When its `policies.people` is `accountability`, hand the brain id and the `files` to the `people-policy-reviewer` agent.
 
@@ -41,24 +55,24 @@ Read `brains/<id>/brain.yaml`. When its `policies.people` is `accountability`, h
   - areas/ci/runner-cache-strategy.md:12 — "Maria decided against S3" — a decision, not a judgment
   ```
 
-After a fix, run steps 2 and 3 again.
+After a fix, run steps 3 and 4 again.
 
-## 5. Show the proposal
+## 6. Show the proposal
 
 Show the user:
 
 - the title;
 - the body: why the change is made, what it covers, and the people-policy overrides if any;
-- the files from step 3.
+- the files from step 4.
 
 Ask before you open the pull request (or make the direct commit). Change the title or body as the user asks.
 
-## 6. Open it
+## 7. Open it
 
 `{{cli}} commit <id> -m "<title>" --body "<why>" --json`
 
 - PR route: report `data.pr.url` (the PR URL) and the branch. The clone is back on the default branch, without the change: the change is in the PR until it is merged.
 - Direct route: report the commit.
 - On an error, tell the user what the message says. When it names a compare URL, the branch is pushed and the user can open the pull request there. When it says the changes are back, nothing was lost and the change can be committed again after the fix. When it says they are kept in git stash, tell the user to run `git stash pop` in `brains/<id>/`.
-- `E_DOCTOR_ERRORS`: the brain has errors (sometimes from newer notes on `origin`). Run step 2 again, fix what it lists with the user, then step 6.
-- `E_SYNC_CONFLICT`: someone changed the same notes on `origin`. The clone is as it was. With the user's agreement, run the git commands the message names in `brains/<id>/` (this is the one time you run git there yourself), resolve the conflicts with the user, then go back to step 2.
+- `E_DOCTOR_ERRORS`: the brain has errors (sometimes from newer notes on `origin`). Run step 3 again, fix what it lists with the user, then step 7.
+- `E_SYNC_CONFLICT`: someone changed the same notes on `origin`. The clone is as it was. With the user's agreement, run the git commands the message names in `brains/<id>/` (this is the one time you run git there yourself), resolve the conflicts with the user, then go back to step 3.

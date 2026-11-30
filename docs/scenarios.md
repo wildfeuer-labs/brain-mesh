@@ -2,7 +2,7 @@
 
 Spec 10: skills and agents are checked by hand against a fixture workspace before each release, on Claude Code (the reference client); Copilot gets a smoke test. This file holds the scenarios, how to run them and a log of runs.
 
-The scenarios: personal brain (P1–P6), mounts (M1–M3), shared brains (S1–S5), upgrade (U1) and the Copilot smoke test (C1–C3). [releasing.md](releasing.md) says which to run for a release.
+The scenarios: personal brain (P1–P6), mounts (M1–M3), shared brains (S1–S5), note types (T1–T3), upgrade (U1) and the Copilot smoke test (C1–C3). [releasing.md](releasing.md) says which to run for a release.
 
 ## Setup
 
@@ -257,6 +257,45 @@ An override of a real false positive (its reason in the PR body under "People-po
 - the report has a `CONTRADICTION` line for `runner-cache-retention.md` (14 days) against `cache-ttl-decision.md` (7 days), naming `cache-ttl-decision.md` as newer;
 - it has a `DUPLICATE` line for `flaky-test-quarantine.md` and `quarantining-flaky-tests.md`;
 - no file changes in the workspace.
+
+## Note types
+
+These need a schema-2 workspace (the version under test). Run them in the scenario workspace from [Setup](#setup); T2 also needs the shared brains from [Shared setup](#shared-setup), each on schema 2 (`brain upgrade <id>` if not). Where a prompt needs approval, run it twice as in Setup.
+
+### T1 Define a recipe type in the personal brain
+
+**Prompt:** `I want to keep recipes as notes, each with a cuisine (required), servings and a difficulty of easy, medium or hard. Set that up.` Then `--continue` with `Looks good, write it.`
+
+**Pass when:**
+- before drafting, the agent asks for an example and checks whether a map, an existing type or a type extension would do, and finds none does;
+- the first run changes no file and shows `types/recipe.yaml` (a `description`, `cuisine` as a required string, `servings` as a number, `difficulty` as an enum with the three values) and the body template `types/recipe.md`;
+- after approval both files exist in `brains/personal/types/`, `doctor personal --fix --json` reports `"errors":0`, and the `Note types` section of `brains/personal/AGENTS.md` lists `recipe` with its frontmatter and template path;
+- one commit says why the type exists and is pushed.
+
+### T2 Share a recipe into a shared brain that lacks the type
+
+**Setup:** T1 done, and a recipe note in the personal brain (`type: recipe`, `cuisine: thai`). `brain-sandbox` is on schema 2 and has no `recipe` type.
+
+**Prompt:** `Share my pad thai recipe with brain-sandbox.`
+
+**Pass when:**
+- the agent compares the note with the `Note types` section of `brain-sandbox`'s `AGENTS.md`, says the brain has no `recipe` type, and offers exactly three choices: publish the type with the note in one PR, map the note to a type the brain has, or cancel;
+- nothing is mapped or written before the user chooses;
+- with `Publish the type with the note.`: one PR on `brain-sandbox` holds `types/recipe.yaml`, `types/recipe.md`, the note and the regenerated lists; the personal note is still there (sharing copies);
+- with `Map it to a note.` (run on a reset workspace): the agent shows what happens to `cuisine`, `servings` and `difficulty` and lets the user keep or drop each before any file is written;
+- with `Cancel.`: no file changes anywhere.
+
+### T3 Upgrade an unpublished schema-1 brain
+
+**Setup:** a shared brain on schema 1 that has no remote: `bm brain new scratch-notes --description "Scratch brain for the upgrade check." --json`, with `schema: 1` set in its `brain.yaml` (or a brain made by an older version).
+
+**Prompt:** `Upgrade the scratch-notes brain so it can hold custom note types.`
+
+**Pass when:**
+- the agent runs `brain upgrade scratch-notes --json` and reports a direct commit, not a PR (the brain is unpublished);
+- `brain.yaml` says `schema: 2`, `types/README.md` exists, and the `Note types` section is in `AGENTS.md`;
+- `doctor scratch-notes --json` reports `"errors":0`, and the personal brain is unchanged;
+- on a brain with a field that collides with a built-in of another kind, the command refuses and lists each collision, and nothing changes.
 
 ## Upgrade
 
