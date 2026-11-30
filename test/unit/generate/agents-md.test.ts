@@ -145,3 +145,11 @@ describe('schema 2 rules and types block', () => {
     expect(f1.next).not.toContain('brain-mesh:types');
   });
 });
+
+describe('typesBlock description', () => {
+  it('adds a period and collapses newlines', async () => {
+    const { b } = await schema2({ 'types/recipe.yaml': 'description: |\n  A recipe\n  with steps\nfields:\n  servings:\n    kind: number\n' });
+    expect(typesOf(b).problems).toEqual([]);
+    expect(typesBlock(b.manifest!, typesOf(b))).toContain('### recipe\nA recipe with steps. Lives in');
+  });
+});

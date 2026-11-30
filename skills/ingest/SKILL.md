@@ -42,7 +42,7 @@ Then ask what to keep: the user can accept, edit or reject each item, and say wh
 Placement and format (`brains/<target>/` is `brains/personal/` or the shared target):
 
 - A note goes into an existing area (`brains/<target>/areas/<area>/`) when one fits, else into `notes/`. Create a new area only when the user agrees; it gets a `README.md` with `type: area`.
-- Start new notes from the `Note types` section of the brain's `AGENTS.md`: its frontmatter for the type and the template it names. A brain without that section uses `.mesh/templates/notes/<type>.md` and the frontmatter `type`, `summary`, `updated`.
+- Start new notes from the `Note types` section of the brain's `AGENTS.md`: its frontmatter for the type and the template it names. A brain without that section uses `.mesh/templates/notes/<type>.md` and the frontmatter `type`, `summary`, `updated`. An area README also needs `owner` (`@org/team`; in a personal brain `@<login>` or none); a person note may use `name`, `role`, `team`, `responsibilities` and `contact`.
 - File names are lowercase kebab-case and unique in the brain. The title states the claim or question ("Layer caching beats artifact caching for our runners"), not just the topic.
 - Add a *Related* section with relative markdown links and a reason for each: `[Runner pools](../ci/runner-pools.md): the pools this assumes`. No wikilinks.
 - When you edit an existing note, set its `updated` to today.

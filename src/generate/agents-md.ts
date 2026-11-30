@@ -33,13 +33,13 @@ export function agentsBlock(m: BrainManifest): string {
   return lines.join('\n') + '\n';
 }
 
-const KIND_COMMENT: Record<string, string> = { string: 'string', number: 'number', boolean: 'boolean', date: 'date', list: 'list', link: 'link' };
+const KIND_COMMENT: Record<Exclude<FieldSpec['kind'], 'enum' | 'any'>, string> = { string: 'string', number: 'number', boolean: 'boolean', date: 'date', list: 'list', link: 'link' };
 
 function comment(name: string, f: FieldSpec): string {
   let kind: string;
   if (f.kind === 'enum') kind = `enum: ${(f.values ?? []).join(', ')}`;
   else if (f.kind === 'any') kind = name === 'owner' ? '@user or @org/team' : 'any value';
-  else kind = KIND_COMMENT[f.kind]!;
+  else kind = KIND_COMMENT[f.kind];
   return (f.required ? 'required, ' : '') + kind;
 }
 
@@ -69,7 +69,8 @@ export function typesBlock(m: BrainManifest, set: TypeSet): string {
     "Start a note with its type's frontmatter and the body of its template. Every type may also set `maps`, `project`, `sources` and `owner`.",
   ];
   for (const t of [...set.types.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-    const intro = [t.description, `Lives in ${t.home}.`, templateText(t, m.id)].filter((x) => x !== '').join(' ');
+    const description = t.description.replace(/\s*\n\s*/g, ' ').trim();
+    const intro = [/[.!?]$/.test(description) || description === '' ? description : description + '.', `Lives in ${t.home}.`, templateText(t, m.id)].filter((x) => x !== '').join(' ');
     lines.push('', `### ${t.name}`, intro, '```yaml', ...skeleton(t), '```');
   }
   return lines.join('\n') + '\n';
