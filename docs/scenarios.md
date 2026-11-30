@@ -300,9 +300,7 @@ These need a schema-2 workspace (the version under test). Run them in the scenar
 - `brain.yaml` says `schema: 2`, `types/README.md` exists, and the `Note types` section is in `AGENTS.md`;
 - `doctor scratch-notes --json` reports `"errors":0`, and the personal brain is unchanged.
 
-**Collision variant:** repeat the setup, then before the commit in step 3 add `types/note.yaml` with `fields: { summary: { kind: number } }` (the built-in `summary` is a string). Run `bm brain upgrade scratch-notes --json`.
-
-**Pass when:** the command refuses, lists the `summary` collision, and nothing changes (`brain.yaml` still says `schema: 1`).
+Field collisions (`E_TYPE_COLLISION`) cannot happen between schemas 1 and 2, whose built-in fields are the same; they appear only once a later schema adds core fields. The unit tests of `planBrainUpgrade` cover them with a synthetic built-ins table.
 
 ## Upgrade
 

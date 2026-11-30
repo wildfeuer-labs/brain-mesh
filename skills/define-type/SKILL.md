@@ -60,7 +60,7 @@ Only when the user approves the draft:
 
    `{{cli}} commit -m "<why>" --json`
 
-   Shared brain: do not commit. Run the `contribute` skill for `<id>`, so the definition reaches the team as a pull request (an unpublished brain gets a direct commit).
+   Shared brain, no note: do not commit. Hand to the `contribute` skill for `<id>` with just the type files and no note: it starts at its step 1 and skips step 2 (no note to check), and its steps 3 to 7 commit them and open the pull request (an unpublished brain gets a direct commit).
 
 Report the files written. The `Note types` section of `AGENTS.md` now lists the new type with its frontmatter and template.
 
