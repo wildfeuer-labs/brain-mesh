@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import type { FieldSpec, NoteType } from '../../../src/types/model.js';
+import { checkFields, linkFields } from '../../../src/types/validate.js';
+
+function type(fields: Record<string, FieldSpec>): NoteType {
+  return { name: 'recipe', origin: 'custom', structural: false, description: 'x', home: 'an area or `notes/`', fields: new Map(Object.entries(fields)), template: null };
+}
+const one = (spec: FieldSpec, value: unknown) => checkFields({ f: value }, type({ f: spec }));
+
+describe('checkFields', () => {
+  it('number rejects a string', () => {
+    expect(one({ kind: 'number', required: false }, '4')).toMatchObject([{ code: 'field-invalid', field: 'f' }]);
+    expect(one({ kind: 'number', required: false }, 4)).toEqual([]);
+  });
+
+  it('boolean rejects "yes"', () => {
+    expect(one({ kind: 'boolean', required: false }, 'yes')).toMatchObject([{ code: 'field-invalid', field: 'f' }]);
+    expect(one({ kind: 'boolean', required: false }, true)).toEqual([]);
+  });
+
+  it('date rejects 2026-02-30 and accepts a real date string', () => {
+    expect(one({ kind: 'date', required: false }, '2026-02-30')).toMatchObject([{ code: 'field-invalid', field: 'f' }]);
+    expect(one({ kind: 'date', required: false }, '2026-02-28')).toEqual([]);
+  });
+
+  it('list rejects [1] and "a"', () => {
+    expect(one({ kind: 'list', required: false }, [1])).toMatchObject([{ code: 'field-invalid' }]);
+    expect(one({ kind: 'list', required: false }, 'a')).toMatchObject([{ code: 'field-invalid' }]);
+    expect(one({ kind: 'list', required: false }, ['a', 'b'])).toEqual([]);
+  });
+
+  it('enum accepts a listed value and rejects another, naming the allowed ones', () => {
+    const spec: FieldSpec = { kind: 'enum', required: false, values: ['italian', 'japanese'] };
+    expect(one(spec, 'italian')).toEqual([]);
+    const [f] = one(spec, 'french');
+    expect(f).toMatchObject({ code: 'field-invalid', field: 'f' });
+    expect(f!.message).toContain('italian, japanese');
+  });
+
+  it('string and link accept a string only', () => {
+    expect(one({ kind: 'string', required: false }, 'x')).toEqual([]);
+    expect(one({ kind: 'string', required: false }, 3)).toMatchObject([{ code: 'field-invalid' }]);
+    expect(one({ kind: 'link', required: false }, 3)).toMatchObject([{ code: 'field-invalid' }]);
+  });
+
+  it('any accepts a string and a list', () => {
+    expect(one({ kind: 'any', required: false }, 'a')).toEqual([]);
+    expect(one({ kind: 'any', required: false }, ['a'])).toEqual([]);
+  });
+
+  it('a missing required field is field-missing, naming the field', () => {
+    expect(checkFields({}, type({ servings: { kind: 'number', required: true } }))).toMatchObject([{ code: 'field-missing', field: 'servings' }]);
+    expect(checkFields({}, type({ servings: { kind: 'any', required: true } }))).toMatchObject([{ code: 'field-missing', field: 'servings' }]);
+    expect(checkFields({}, type({ servings: { kind: 'number', required: false } }))).toEqual([]);
+  });
+
+  it('a key nobody declared gives nothing', () => {
+    expect(checkFields({ extra: 1 }, type({}))).toEqual([]);
+  });
+});
+
+describe('linkFields', () => {
+  it('returns the string values of link fields only', () => {
+    const t = type({ a: { kind: 'link', required: false }, b: { kind: 'string', required: false }, c: { kind: 'link', required: false }, d: { kind: 'link', required: false } });
+    expect(linkFields({ a: '../x.md', b: 'y.md', c: 3 }, t)).toEqual([{ field: 'a', value: '../x.md' }]);
+  });
+});

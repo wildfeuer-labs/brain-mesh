@@ -30,6 +30,9 @@ Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --
 | `type-definition-invalid` | error |  | A file in a brain's `types/` does not parse or breaks the rules of a type definition (spec 5.9), or is not a definition, template or `README.md`. |
 | `type-template-orphan` | warning |  | A template in `types/` belongs to neither a type definition nor a built-in knowledge type. |
 | `types-schema-too-old` | error |  | A brain on schema 1 has a `types/` folder; type definitions need schema 2. |
+| `type-unknown` | error |  | A note's `type` is not a type its brain knows: a built-in type or one defined in the brain's `types/`. |
+| `field-missing` | error |  | A note lacks a field that its type requires. |
+| `field-invalid` | error |  | A field's value does not match the kind its type declares for it. |
 | `obsidian-link-settings` | error |  | `brains/.obsidian/app.json` does not set markdown links, the relative link format and automatic link updates. |
 | `executable-file` | warning |  | A brain contains a script or program (by extension or a `#!` first line). |
 | `client-folder` | error |  | A brain contains `.claude/`, `.github/skills/`, `.github/agents/` or `.agents/`, which clients load automatically. |

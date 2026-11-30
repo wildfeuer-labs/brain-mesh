@@ -1,5 +1,4 @@
 import { posix } from 'node:path';
-import { KNOWLEDGE_TYPES } from '../schemas/note.js';
 
 /** Top-level folders whose names doctor checks for kebab-case. */
 export const CONTENT_FOLDERS = ['areas', 'notes', 'maps', 'projects', 'sources', 'daily', 'types'] as const;
@@ -16,7 +15,8 @@ export type Place =
   | { kind: 'misplaced' }
   /** Inside a subfolder of an area; `folder` is that subfolder. */
   | { kind: 'nested-area'; folder: string }
-  | { kind: 'note'; allowed: readonly string[] };
+  /** `allowed` is a list of type names, or `'knowledge'` for the knowledge types of the brain (built-in plus custom). */
+  | { kind: 'note'; allowed: readonly string[] | 'knowledge' };
 
 export function hasDotSegment(path: string): boolean {
   return path.split('/').some((s) => s.startsWith('.'));
@@ -33,10 +33,10 @@ export function placeOf(path: string): Place {
   if (top === 'areas') {
     if (parts.length === 2) return { kind: 'misplaced' };
     if (parts.length > 3) return { kind: 'nested-area', folder: parts.slice(0, 3).join('/') };
-    return parts[2] === 'README.md' ? { kind: 'note', allowed: ['area'] } : { kind: 'note', allowed: KNOWLEDGE_TYPES };
+    return parts[2] === 'README.md' ? { kind: 'note', allowed: ['area'] } : { kind: 'note', allowed: 'knowledge' };
   }
-  const flat: Record<string, readonly string[]> = {
-    notes: KNOWLEDGE_TYPES,
+  const flat: Record<string, readonly string[] | 'knowledge'> = {
+    notes: 'knowledge',
     maps: ['map'],
     projects: ['project'],
     sources: ['source'],

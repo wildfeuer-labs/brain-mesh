@@ -21,6 +21,63 @@ async function edit(root: string, rel: string, fn: (text: string) => string): Pr
 
 const toSchema2 = (root: string) => edit(root, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 2'));
 
+const RECIPE_YAML = [
+  'description: "A cooking recipe: what you need and how to make it."',
+  'fields:',
+  '  servings:    { kind: number, required: true }',
+  '  ingredients: { kind: list,   required: true }',
+  '  cuisine:     { kind: enum, values: [italian, japanese, german, other] }',
+  '  related:     { kind: link }',
+  '',
+].join('\n');
+const recipe = (extra = '') => note('recipe', `servings: 4\ningredients: [pasta]\n${extra}`);
+const withRecipe = async (r: string, files: Record<string, string>) => {
+  await toSchema2(r);
+  await writeFiles(r, { [`${P}/types/recipe.yaml`]: RECIPE_YAML, ...files });
+};
+
+function typeCases(): Case[] {
+  return [
+    { name: 'a recipe in notes/ is fine', code: null, patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe() }) },
+    { name: 'a recipe in an area is fine', code: null, patch: (r) => withRecipe(r, { [`${P}/areas/ci/pasta.md`]: recipe() }) },
+    {
+      name: 'field-missing', code: 'field-missing', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: note('recipe', 'ingredients: [pasta]\n') }),
+    },
+    {
+      name: 'field-invalid', code: 'field-invalid', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: note('recipe', 'servings: four\ningredients: [pasta]\n') }),
+    },
+    {
+      name: 'field-invalid (enum)', code: 'field-invalid', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe('cuisine: french\n') }),
+    },
+    {
+      name: 'type-unknown', code: 'type-unknown', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: note('Recipe', 'servings: 4\n') }),
+    },
+    {
+      name: 'type-unknown (schema 1 knows the built-ins only)', code: 'type-unknown', at: `${P}/notes/pasta.md`,
+      patch: (r) => writeFiles(r, { [`${P}/notes/pasta.md`]: recipe() }),
+    },
+    {
+      name: 'type-folder-mismatch (custom type in maps/)', code: 'type-folder-mismatch', at: `${P}/maps/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/maps/pasta.md`]: recipe() }),
+    },
+    {
+      name: 'link field to a missing note', code: 'link-broken', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe('related: ./gone.md\n') }),
+    },
+    { name: 'link field to an existing note', code: null, patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe('related: ./build-glossary.md\n') }) },
+    {
+      name: 'link field into the personal brain', code: 'link-shared-to-personal', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRecipe(r, { [`${P}/notes/pasta.md`]: recipe('related: ../../personal/notes/x.md\n') }),
+    },
+    { name: 'person responsibilities as a string', code: null, patch: (r) => writeFiles(r, { [`${H}/notes/jane.md`]: note('person', 'responsibilities: CI\n') }) },
+    { name: 'person responsibilities as a list', code: null, patch: (r) => writeFiles(r, { [`${H}/notes/jane.md`]: note('person', 'responsibilities: [CI, builds]\n') }) },
+  ];
+}
+
 interface Case {
   name: string;
   code: CheckCode | null;
@@ -264,6 +321,7 @@ const CASES: Case[] = [
       await writeFiles(r, { [`${P}/types/Recipe.yaml`]: 'description: A recipe.\n' });
     },
   },
+  ...typeCases(),
 ];
 
 describe('resolveLink', () => {
@@ -293,5 +351,14 @@ describe('runChecks', () => {
       expect(f.path).toBe(c.at);
       if (c.line !== undefined) expect(f.line).toBe(c.line);
     }
+  });
+});
+
+describe('type-unknown message', () => {
+  it('lists every type the brain knows, sorted', async () => {
+    const root = await fullWorkspace();
+    await withRecipe(root, { [`${P}/notes/pasta.md`]: note('Recipe', 'servings: 4\n') });
+    const f = runChecks(await loadWorkspace(root)).find((x) => x.code === 'type-unknown')!;
+    expect(f.message).toBe('unknown type Recipe; this brain knows: area, decision, howto, map, note, person, project, recipe, source');
   });
 });

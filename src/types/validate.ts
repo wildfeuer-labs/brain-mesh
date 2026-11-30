@@ -1,0 +1,54 @@
+import { isIsoDate } from '../schemas/note.js';
+import type { FieldSpec, NoteType } from './model.js';
+
+export interface FieldProblem {
+  code: 'field-missing' | 'field-invalid';
+  field: string;
+  message: string;
+}
+
+/** What is wrong with `value` for `spec`, or null. Kind `any` accepts everything. */
+function wrong(spec: FieldSpec, value: unknown): string | null {
+  switch (spec.kind) {
+    case 'any':
+      return null;
+    case 'string':
+    case 'link':
+      return typeof value === 'string' ? null : `must be a string`;
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value) ? null : 'must be a number';
+    case 'boolean':
+      return typeof value === 'boolean' ? null : 'must be true or false';
+    case 'date':
+      return typeof value === 'string' && isIsoDate(value) ? null : 'must be a date as YYYY-MM-DD';
+    case 'list':
+      return Array.isArray(value) && value.every((v) => typeof v === 'string') ? null : 'must be a list of strings';
+    case 'enum':
+      return typeof value === 'string' && (spec.values ?? []).includes(value) ? null : `must be one of: ${(spec.values ?? []).join(', ')}`;
+  }
+}
+
+/** Checks a note's frontmatter against the fields its type declares. Undeclared keys are not looked at. */
+export function checkFields(fm: Record<string, unknown>, t: NoteType): FieldProblem[] {
+  const out: FieldProblem[] = [];
+  for (const [field, spec] of t.fields) {
+    const value = fm[field];
+    if (value === undefined || value === null) {
+      if (spec.required) out.push({ code: 'field-missing', field, message: `${field} is required for type ${t.name}` });
+      continue;
+    }
+    const why = wrong(spec, value);
+    if (why !== null) out.push({ code: 'field-invalid', field, message: `${field} ${why}` });
+  }
+  return out;
+}
+
+/** The values of the note's `link` fields, which doctor checks like links in the text. */
+export function linkFields(fm: Record<string, unknown>, t: NoteType): { field: string; value: string }[] {
+  const out: { field: string; value: string }[] = [];
+  for (const [field, spec] of t.fields) {
+    const value = fm[field];
+    if (spec.kind === 'link' && typeof value === 'string') out.push({ field, value });
+  }
+  return out;
+}

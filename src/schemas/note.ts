@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { BrainId, Owner } from './common.js';
 
-export const NOTE_TYPES = ['note', 'decision', 'howto', 'source', 'person', 'area', 'map', 'project'] as const;
 export const KNOWLEDGE_TYPES = ['note', 'decision', 'howto', 'person'] as const;
 export const PERSON_KEYS = ['type', 'summary', 'updated', 'name', 'role', 'team', 'responsibilities', 'contact'] as const;
 
@@ -16,7 +15,7 @@ export function isIsoDate(s: string): boolean {
 
 /** Note frontmatter (spec 5.3). Unknown keys are kept; person-note keys are checked by doctor. */
 export const NoteFrontmatterSchema = z.looseObject({
-  type: z.enum(NOTE_TYPES),
+  type: z.string().min(1),
   summary: z.string().min(1),
   updated: z.string().refine(isIsoDate, 'must be a date as YYYY-MM-DD'),
   maps: z.array(BrainId).optional(),

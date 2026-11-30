@@ -11,7 +11,7 @@ describe('NoteFrontmatterSchema', () => {
   it.each([
     ['missing summary', { ...valid, summary: undefined }],
     ['empty summary', { ...valid, summary: '' }],
-    ['unknown type', { ...valid, type: 'meeting' }],
+    ['empty type', { ...valid, type: '' }],
     ['impossible date', { ...valid, updated: '2026-02-30' }],
     ['german date', { ...valid, updated: '21.11.2026' }],
     ['datetime', { ...valid, updated: '2026-11-21T10:00' }],
