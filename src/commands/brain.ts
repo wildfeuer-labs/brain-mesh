@@ -173,7 +173,7 @@ export interface BrainUpgradeData {
 async function undoUpgrade(dir: string, paths: string[]): Promise<void> {
   if (paths.length === 0) return;
   await git(dir, ['reset', '-q', '--', ...paths]);
-  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(' ').filter((f) => f !== ''));
+  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(String.fromCharCode(0)).filter((f) => f !== ''));
   if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
   for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
 }
@@ -236,10 +236,8 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       }
 
       // The tree was clean before the write, so every change in it from here on is the upgrade's; a failure puts those paths back.
-      let written = false;
       try {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: true });
-        written = true;
         const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
         if (files.length === 0) return { data, text: upgradeText(data, null) };
         await assertGate(root, id);
@@ -255,7 +253,7 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       } catch (err) {
         const touched = await brainChanges(dir).catch(() => [] as string[]);
         await undoUpgrade(dir, touched).catch(() => undefined);
-        if (err instanceof CliError && (written || touched.length > 0)) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
+        if (err instanceof CliError && touched.length > 0) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
         throw err;
       }
     },
