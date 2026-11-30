@@ -1,4 +1,4 @@
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
@@ -6,8 +6,8 @@ import { contributePr } from '../contribute/pr.js';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
-import { assertFreeId, brainIdOf, removeFolder } from '../mount/clone.js';
 import { packageVersion } from '../meta.js';
+import { assertFreeId, brainIdOf, removeFolder } from '../mount/clone.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { brainFiles, sharedManifest } from '../render/brain.js';
@@ -169,12 +169,23 @@ export interface BrainUpgradeData {
   dryRun: boolean;
 }
 
+/** Puts back only the `files` the upgrade touched: tracked ones from HEAD, new ones deleted. */
+async function undoUpgrade(dir: string, files: string[]): Promise<void> {
+  if (files.length === 0) return;
+  await git(dir, ['reset', '-q', '--', ...files]);
+  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...files])).stdout.split('\0').filter((f) => f !== ''));
+  if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
+  for (const f of files) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
+}
+const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade again';
+
 const exists = (p: string) => stat(p).then(() => true, () => false);
 
 function upgradeText(d: BrainUpgradeData, commit: string | null): string {
   if (!d.upgraded) return `${d.id} is already on schema ${d.to}.`;
   if (d.dryRun) return `Would upgrade ${d.id} from schema ${d.from} to ${d.to}: ${d.files.length} file${d.files.length === 1 ? '' : 's'} (${d.route}).`;
-  return `Upgraded ${d.id} from schema ${d.from} to ${d.to}: ${d.pr !== null ? d.pr.url : commit!.slice(0, 7)}.`;
+  const sha = commit === null ? 'no commit' : commit.slice(0, 7);
+  return `Upgraded ${d.id} from schema ${d.from} to ${d.to}: ${d.pr !== null ? d.pr.url : sha}.`;
 }
 
 /** `brain upgrade <id>`: moves a shared brain to a newer schema and sends the change by its route of spec 7.2. */
@@ -207,6 +218,9 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       }
       const dir = join(root, 'brains', id);
       if (!(await exists(join(dir, '.git')))) throw new CliError(ErrorCode.Git, `brains/${id}/ is not a git clone; run brain-mesh sync`);
+      const dryRun = opts.dryRun === true;
+      if (to > SUPPORTED_SCHEMA) throw new CliError(ErrorCode.Usage, `this core supports brain schema up to ${SUPPORTED_SCHEMA}`, ExitCode.Usage);
+      if (!dryRun) await assertGitIdentity(dir);
       if ((await brainChanges(dir)).length > 0) {
         throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has uncommitted changes; run brain-mesh commit ${id} first, then upgrade`);
       }
@@ -214,23 +228,28 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has commits that are not on origin; run brain-mesh commit ${id} first, then upgrade`);
       }
 
-      const dryRun = opts.dryRun === true;
       const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: !dryRun });
       const route = mount.url === undefined ? 'direct' : 'pr';
       const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
       if (files.length === 0 || dryRun) return { data, text: upgradeText(data, null) };
 
-      await assertGitIdentity(dir);
-      await assertGate(root, id);
-      const message = `Upgrade brain schema from ${from} to ${target}`;
-      if (mount.url === undefined) {
-        const r = await commitDirect(dir, id, files, message, false);
-        return { data, text: upgradeText(data, r.commit) };
+      // The upgrade is written; any failure from here puts back exactly the files it touched.
+      try {
+        await assertGate(root, id);
+        const message = `Upgrade brain schema from ${from} to ${target}`;
+        if (mount.url === undefined) {
+          const r = await commitDirect(dir, id, files, message, false);
+          return { data, text: upgradeText(data, r.commit) };
+        }
+        const body = `Brains on schema ${target} need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`;
+        const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message, body, host: deps.host, dryRun: false });
+        const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
+        return { data: done, text: upgradeText(done, r.commit), warnings };
+      } catch (err) {
+        await undoUpgrade(dir, files).catch(() => undefined);
+        if (err instanceof CliError) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
+        throw err;
       }
-      const body = `Brains on schema ${target} need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`;
-      const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message, body, host: deps.host, dryRun: false });
-      const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
-      return { data: done, text: upgradeText(done, r.commit), warnings };
     },
   };
 }

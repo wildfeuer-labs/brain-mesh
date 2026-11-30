@@ -268,6 +268,40 @@ describe('brain upgrade', () => {
     expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
   });
 
+  it('a failed gate undoes the upgrade, and a rerun succeeds', async () => {
+    const { root, dir } = await schema1Brain();
+    await writeFile(join(dir, 'notes', 'broken.md'), '---\ntype: note\nupdated: 2026-11-27\n---\n# Broken\n', 'utf8');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'Add a broken note');
+    const r = await upgrade(root, 'brain-ideas');
+    expect(r.json().error.code).toBe('E_DOCTOR_ERRORS');
+    expect(r.json().error.message).toContain('the upgrade was undone; fix the problem and run brain upgrade again');
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 1$/m);
+    await git(dir, 'rm', '-q', 'notes/broken.md');
+    await git(dir, 'commit', '-q', '-m', 'Remove it');
+    const again = await upgrade(root, 'brain-ideas');
+    expect(again.code, again.out).toBe(0);
+    expect(again.json().data.upgraded).toBe(true);
+  });
+
+  it('a published brain with a local commit is refused', async () => {
+    const base = await tempDir('bm upgrade local ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    await sharedRemote(base, 'brain-sre', asSchema1(sharedBrainFiles('brain-sre')));
+    const commands = commandsFor(fakeHost());
+    expect((await run(['mount', 'https://github.com/acme/brain-sre.git', '--mode', 'contribute', '--json'], ws.root, commands)).code).toBe(0);
+    const dir = join(ws.root, 'brains', 'brain-sre');
+    await writeFile(join(dir, 'notes', 'x.md'), '# X\n', 'utf8');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'local');
+    const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commands);
+    expect(r.json().error.code).toBe('E_MOUNT_DIRTY');
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(ws.root, 'brains/brain-sre/brain.yaml')).toMatch(/^schema: 1$/m);
+  });
+
   it('--to is checked', async () => {
     const { root } = await schema1Brain();
     const high = await upgrade(root, 'brain-ideas', '--to', '3');
