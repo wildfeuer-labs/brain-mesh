@@ -2,9 +2,11 @@ import { join } from 'node:path';
 import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
+import { upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { packageCore, readAgents, readSkills, type CoreSource } from '../render/core.js';
 import { readRecord, renderWorkspace } from '../render/workspace.js';
+import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
 import { unifiedDiff } from '../upgrade/diff.js';
 import { overrideChanges, type OverrideChange } from '../upgrade/overrides.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
@@ -25,6 +27,8 @@ export interface UpgradeData {
   overwritten: { path: string; diff: string }[];
   seeds: { path: string; status: 'written' | 'updated' | 'accepted' | 'kept'; diff: string }[];
   overrides: OverrideChange[];
+  /** The personal brain's schema move (Decision 13); null when it was already current. */
+  brainUpgrade: { from: number; to: number } | null;
   commit: string | null;
   pushed: boolean;
   dryRun: boolean;
@@ -46,6 +50,9 @@ function text(d: UpgradeData): string {
     lines.push('', `${title}:`);
     for (const i of items) lines.push('', i.head, ...(i.diff === '' ? [] : [i.diff.trimEnd()]));
   };
+  if (d.brainUpgrade !== null) {
+    lines.push(`${d.dryRun ? 'Would upgrade' : 'Upgraded'} the personal brain from schema ${d.brainUpgrade.from} to ${d.brainUpgrade.to}.`);
+  }
   section('Overwritten hand edits (put your own text in .local/)', d.overwritten.map((o) => ({ head: o.path, diff: o.diff })));
   section(
     'Template files',
@@ -95,6 +102,8 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         { skills: (await readSkills(core.skillsDir, 'core')).skills, agents: (await readAgents(core.agentsDir, 'core')).agents },
         { skills: (await readSkills(join(root, '.local', 'skills'), 'local')).skills, agents: (await readAgents(join(root, '.local', 'agents'), 'local')).agents },
       );
+      // A dry run of the personal brain first: a type collision fails the command before anything is written.
+      const personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
       const r = await renderWorkspace(root, { core, pin: to, write: !dryRun, seeds: { accept: new Set(accept) } });
       const warnings: Warning[] = [...r.warnings];
       const overwritten: UpgradeData['overwritten'] = [];
@@ -113,12 +122,16 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         warnings.push({ code: 'W_OVERRIDE_UPSTREAM', message: `your .local ${o.kind} ${o.name} overrides a core ${o.kind} that ${o.status === 'new' ? 'is new in' : 'changed in'} ${to}; the diff shows the core change` });
       }
 
-      const data: UpgradeData = { from, to, upgraded: from !== to, written: r.written, removed: r.removed, overwritten, seeds, overrides, commit: null, pushed: false, dryRun };
+      const data: UpgradeData = { from, to, upgraded: from !== to, written: r.written, removed: r.removed, overwritten, seeds, overrides, brainUpgrade: personal.files.length > 0 ? { from: personal.from, to: personal.to } : null, commit: null, pushed: false, dryRun };
       if (!dryRun) {
         if (from !== to) await setPin(root, to);
         // Only the template files written now: a kept or Obsidian-rewritten app.json is the user's, not the team's.
         const seedsWritten = seeds.filter((s) => s.status !== 'kept' && r.written.includes(s.path)).map((s) => s.path);
         data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
+        if (personal.files.length > 0) {
+          const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
+          await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
+        }
         const sync = await pullPush(root);
         data.pushed = sync.pushed;
         warnings.push(...sync.warnings);

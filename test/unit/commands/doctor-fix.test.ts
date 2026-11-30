@@ -134,7 +134,7 @@ describe('doctor --fix: conflicts and write boundaries', () => {
 
   it('the fixture is fully generated', async () => {
     const r = await run(['doctor', '--json'], await fullWorkspace());
-    expect(r.json().data.findings).toEqual([]);
+    expect(r.json().data.findings.filter((f: { severity: string }) => f.severity !== 'info')).toEqual([]);
     expect(r.code).toBe(0);
   });
 });

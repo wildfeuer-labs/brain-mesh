@@ -79,7 +79,7 @@ describe('brainFiles', () => {
     await writeBrain(root, 'brain-sre', brainFiles(SRE));
     await write(root, 'mesh.yaml', (await read(root, 'mesh.yaml')) + '  - id: brain-sre\n    mode: contribute\n');
     const r = await run(['doctor', 'brain-sre', '--json'], root);
-    expect(r.json().data.findings).toEqual([]);
+    expect(r.json().data.findings.filter((f: { severity: string }) => f.severity !== 'info')).toEqual([]);
   });
 
   it('a new personal brain passes doctor', async () => {

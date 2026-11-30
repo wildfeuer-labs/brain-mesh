@@ -52,7 +52,7 @@ async function assertEmpty(root: string): Promise<boolean> {
 const doctorCounts = async (root: string) => {
   const findings = runChecks(await loadWorkspace(root));
   const errors = findings.filter((f) => f.severity === 'error').length;
-  return { errors, warnings: findings.length - errors };
+  return { errors, warnings: findings.filter((f) => f.severity === 'warning').length };
 };
 
 /**

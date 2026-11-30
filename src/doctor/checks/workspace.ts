@@ -54,6 +54,9 @@ export function workspaceChecks(ws: WorkspaceModel): Finding[] {
     if (m.schema > SUPPORTED_SCHEMA) {
       out.push(finding('schema-unsupported', { brain: b.id, path, message: `brain schema ${m.schema} is newer than this core supports (${SUPPORTED_SCHEMA})` }));
     }
+    if (b.type === 'shared' && b.mount?.mode === 'contribute' && m.schema < SUPPORTED_SCHEMA) {
+      out.push(finding('brain-upgrade-available', { brain: b.id, path, message: `brain ${b.id} is on schema ${m.schema}; brain-mesh brain upgrade ${b.id} moves it to ${SUPPORTED_SCHEMA}` }));
+    }
     if (ws.mesh !== null && m.requires !== undefined && !satisfies(ws.mesh.brain_mesh, m.requires, { includePrerelease: true })) {
       out.push(finding('requires-unmet', { brain: b.id, path, message: `brain requires brain-mesh ${m.requires}; the workspace pins ${ws.mesh.brain_mesh}` }));
     }

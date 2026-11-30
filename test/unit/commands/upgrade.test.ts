@@ -1,4 +1,4 @@
-import { cp, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { upgradeCommandFor } from '../../../src/commands/upgrade.js';
@@ -191,6 +191,53 @@ describe('upgrade', () => {
     expect(norecord.json().error).toMatchObject({ code: 'E_NO_RENDER_RECORD', message: expect.stringContaining('npx -y brain-mesh-ai-workspace@0.1.0 init') });
     const empty = await tempDir('bm no ws ');
     expect((await upgrade(empty)).json().error.code).toBe('E_NO_WORKSPACE');
+  });
+
+  describe('the personal brain', () => {
+    /** The personal brain as an older release made it: schema 1, no `types/`. */
+    const toSchema1 = async (root: string) => {
+      const file = join(root, 'brains', 'personal', 'brain.yaml');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 2', 'schema: 1'));
+      await rm(join(root, 'brains', 'personal', 'types'), { recursive: true, force: true });
+    };
+    const subjects = async (root: string) => (await git(root, 'log', '-2', '--format=%s')).trim().split('\n');
+
+    it('moves to the newest schema in a second commit', async () => {
+      const { root, remote } = await setup('0.1.0', toSchema1);
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(await subjects(root)).toEqual(['Upgrade personal brain schema from 1 to 2', 'Upgrade brain-mesh from 0.1.0 to 0.2.0']);
+      const files = (await git(root, 'show', '--name-only', '--format=', 'HEAD')).trim().split('\n');
+      expect(files).toContain('brains/personal/brain.yaml');
+      for (const f of files) expect(f.startsWith('brains/personal/'), f).toBe(true);
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 2');
+      expect(r.json().data.commit).toBe((await git(root, 'rev-parse', 'HEAD~1')).trim());
+      expect((await git(remote, 'rev-parse', 'main')).trim()).toBe(await head(root));
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
+      const text = await run(['upgrade'], (await setup('0.1.0', toSchema1)).root, [upgradeCommandFor({ version: '0.2.0' })]);
+      expect(text.out).toContain('Upgraded the personal brain from schema 1 to 2.');
+    });
+
+    it('dry run reports it and writes nothing', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      const before = await snapshot(root);
+      const sha = await head(root);
+      const r = await upgrade(root, '0.2.0', '--dry-run');
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(await snapshot(root)).toEqual(before);
+      expect(await head(root)).toBe(sha);
+    });
+
+    it('a second upgrade has nothing to do', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      expect((await upgrade(root)).code).toBe(0);
+      const sha = await head(root);
+      const again = await upgrade(root);
+      expect(again.json().data.brainUpgrade).toBeNull();
+      expect(await head(root)).toBe(sha);
+    });
   });
 
   it('prereleases', async () => {

@@ -32,7 +32,10 @@ describe('doctor', () => {
     expect(r.code).toBe(0);
     const e = json(r.out);
     expect(e).toMatchObject({ ok: true, command: 'doctor', warnings: [] });
-    expect(e.data.findings).toEqual([]);
+    expect(e.data.findings.map((f: { code: string; severity: string; brain: string }) => [f.code, f.severity, f.brain])).toEqual([
+      ['brain-upgrade-available', 'info', 'brain-ideas'],
+      ['brain-upgrade-available', 'info', 'brain-team-platform'],
+    ]);
     expect(e.data.brains).toHaveLength(4);
     expect(e.data.counts).toEqual({ errors: 0, warnings: 0 });
     expect(r.err).toBe('');
@@ -45,7 +48,7 @@ describe('doctor', () => {
     expect(r.code).toBe(1);
     const e = json(r.out);
     expect(e.ok).toBe(true);
-    expect(e.data.findings[0]).toMatchObject({
+    expect(e.data.findings.find((f: { code: string }) => f.code === 'link-broken')).toMatchObject({
       code: 'link-broken', severity: 'error', brain: 'brain-team-platform', path: `${P}/notes/build-glossary.md`,
     });
     expect(e.data.counts).toEqual({ errors: 1, warnings: 0 });
@@ -108,9 +111,29 @@ describe('doctor', () => {
     expect(r.out.endsWith('doctor: 1 error, 0 warnings in 4 brains\n')).toBe(true);
   });
 
-  it('human output, clean', async () => {
+  it('human output, info findings', async () => {
     const r = await run(['doctor'], await fullWorkspace());
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(`${P}/brain.yaml  info  brain-upgrade-available  brain brain-team-platform is on schema 1; brain-mesh brain upgrade brain-team-platform moves it to 2\n`);
+    expect(r.out.endsWith('doctor: 0 errors, 0 warnings in 4 brains\n')).toBe(true);
+  });
+
+  it('human output, clean', async () => {
+    const root = await fullWorkspace();
+    for (const id of ['brain-ideas', 'brain-team-platform']) {
+      const file = join(root, 'brains', id, 'brain.yaml');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 1', 'schema: 2'), 'utf8');
+    }
+    await run(['doctor', '--fix', '--offline'], root);
+    const r = await run(['doctor'], root);
     expect(r.out).toBe('doctor: no problems in 4 brains\n');
+  });
+
+  it('upgrade-available is only for contribute mounts', async () => {
+    const r = await run(['doctor', '--json'], await fullWorkspace());
+    const ids = json(r.out).data.findings.filter((f: { code: string }) => f.code === 'brain-upgrade-available').map((f: { brain: string }) => f.brain);
+    expect(ids).not.toContain('brain-handbook');
+    expect(ids).not.toContain('personal');
   });
 
   it('a filtered run still reports mesh.yaml problems', async () => {
@@ -134,7 +157,7 @@ describe('doctor and the host', () => {
     const readOnly = fakeHost({ permissions: { 'acme/brain-team-platform': 'read' } });
     const r = await runCli(['doctor', '--json'], root, [doctorCommand({ host: readOnly })]);
     expect(r.code).toBe(1);
-    expect(r.json().data.findings.map((f: { code: string }) => f.code)).toEqual(['push-rights-missing']);
+    expect(r.json().data.findings.map((f: { code: string }) => f.code)).toEqual(['brain-upgrade-available', 'brain-upgrade-available', 'push-rights-missing']);
     expect(r.json().data.counts).toEqual({ errors: 1, warnings: 0 });
   });
 });

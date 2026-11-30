@@ -1,6 +1,6 @@
 # doctor checks
 
-Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --json` reports every finding with one of these codes. An error makes `doctor` exit with 1.
+Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --json` reports every finding with one of these codes. An error makes `doctor` exit with 1; warnings and info never do.
 
 | Code | Severity | `--fix` | Checks |
 | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --
 | `brain-id-mismatch` | error |  | A brain's id differs from its folder name, or a shared brain's id differs from its repository name. |
 | `requires-unmet` | error |  | The pinned core version does not satisfy a brain's `requires` range. |
 | `schema-unsupported` | error |  | A brain's `schema` is newer than this core understands; upgrade brain-mesh. |
+| `brain-upgrade-available` | info |  | A shared brain you can contribute to is on an older schema than this core supports; `brain-mesh brain upgrade <id>` moves it. |
 | `folder-unexpected` | error |  | A shared brain has an `inbox/` or `daily/` folder, which belong to the personal brain only. |
 | `note-misplaced` | error |  | A markdown note sits outside `notes/`, an area, `maps/`, `projects/` or `sources/`, or in a subfolder of a flat folder. |
 | `area-nested` | error |  | An area folder contains a subfolder with notes; areas are one level deep. |

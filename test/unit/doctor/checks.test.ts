@@ -337,13 +337,19 @@ describe('resolveLink', () => {
 });
 
 describe('runChecks', () => {
-  it('workspace-full has no findings', async () => expect(runChecks(await loadWorkspace(await fullWorkspace()))).toEqual([]));
+  it('workspace-full has only info findings', async () => {
+    const findings = runChecks(await loadWorkspace(await fullWorkspace()));
+    expect(findings.map((f) => [f.code, f.severity, f.brain])).toEqual([
+      ['brain-upgrade-available', 'info', 'brain-ideas'],
+      ['brain-upgrade-available', 'info', 'brain-team-platform'],
+    ]);
+  });
 
   it.each(CASES)('$name', async (c) => {
     const root = await fullWorkspace();
     await c.patch(root);
     // Follow-on regeneration (MOC lists, links_to, …) is tested in test/unit/generate; drop it unless it is the case's own code.
-    const findings = runChecks(await loadWorkspace(root)).filter((f) => !GENERATED_CODES.has(f.code) || f.code === c.code);
+    const findings = runChecks(await loadWorkspace(root)).filter((f) => (f.code === 'brain-upgrade-available' ? f.code === c.code : !GENERATED_CODES.has(f.code) || f.code === c.code));
     const expected = c.code === null ? [] : [c.code, ...(c.also ?? [])].sort();
     expect(findings.map((f) => f.code).sort(), JSON.stringify(findings, null, 1)).toEqual(expected);
     if (c.code !== null) {

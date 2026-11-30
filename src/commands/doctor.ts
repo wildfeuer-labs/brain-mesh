@@ -69,7 +69,7 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
         root,
         brains: only === undefined ? ws.brains.map((b) => b.id) : [only],
         findings,
-        counts: { errors, warnings: findings.length - errors },
+        counts: { errors, warnings: findings.filter((f) => f.severity === 'warning').length },
         fixed,
       };
       return { data, text: render(data), warnings: [...fixWarnings, ...ws.warnings, ...net.warnings], exitCode: errors > 0 ? ExitCode.Failure : ExitCode.Ok };
