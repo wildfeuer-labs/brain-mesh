@@ -299,7 +299,7 @@ Every note declares its note type in `type`. Built-in types come from the core a
 
 ```
 # types/recipe.yaml — a custom type
-description: A cooking recipe: what you need and how to make it.
+description: "A cooking recipe: what you need and how to make it."
 fields:
   servings:    { kind: number, required: true }
   ingredients: { kind: list,   required: true }
