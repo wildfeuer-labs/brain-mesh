@@ -387,3 +387,24 @@ Runs in VS Code with GitHub Copilot Chat in agent mode, in the scenario workspac
 | 2026-11-27 | 0.1.0-alpha.7 | C1 | pass | VS Code Copilot Chat, agent mode: each skill and custom agent listed once, with both `.claude/` and `.github/` rendered. |
 | 2026-11-27 | 0.1.0-alpha.7 | C2 | pass | Capture went through `npx … commit` with no approval prompt under the `chat.tools.terminal.autoApprove` rule; one pushed commit. |
 | 2026-11-27 | 0.1.0-alpha.7 | C3 | pass | Answered via `search --json`, citing `runner-cache-strategy.md`; nothing changed. |
+| 2026-12-01 | 0.2.0-alpha.1 | P1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | P2 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | P3 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | P4 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | P5 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | P6 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | M1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | M2 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | M3 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | S1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | S2 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | S3 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | S4 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | S5 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | T1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | T2 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | T3 | pass | Real PR path on `wildfeuer-personal`, a published schema-1 brain with 79 recipes stored as `howto` with `kind: recipe`: `brain upgrade` opened a PR instead of the direct commit, and the agent waited for the merge before drafting the type. On alpha.0 it asked what kind of notes the brain held; from alpha.1, `define-type` reads the existing notes first. |
+| 2026-12-01 | 0.2.0-alpha.1 | U1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | C1 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | C2 | pass | Release check for note types. |
+| 2026-12-01 | 0.2.0-alpha.1 | C3 | pass | Release check for note types. |
