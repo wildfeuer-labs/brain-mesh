@@ -267,6 +267,7 @@ These need a schema-2 workspace (the version under test). Run them in the scenar
 **Prompt:** `I want to keep recipes as notes, each with a cuisine (required), servings and a difficulty of easy, medium or hard. Set that up.` Then `--continue` with `Looks good, write it.`
 
 **Pass when:**
+- before asking, the agent looks at the brain's existing notes (the seed brain has no recipes, so it finds no group);
 - before drafting, the agent asks for an example (or says it needs none) and checks whether a map, an existing type or a type extension would do, and finds none does;
 - the first run changes no file and shows `types/recipe.yaml` (a `description`, `cuisine` as a required string, `servings` as a number, `difficulty` as an enum with the three values) and the body template `types/recipe.md`;
 - after approval both files exist in `brains/personal/types/`, `doctor personal --fix --json` reports `"errors":0`, and the `Note types` section of `brains/personal/AGENTS.md` lists `recipe` with its frontmatter and template path;

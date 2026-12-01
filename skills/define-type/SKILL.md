@@ -6,11 +6,19 @@ description: Decide with the user whether a new note type is needed in a brain, 
 
 A type is a promise about frontmatter: which fields a note carries and which are required. Define one only when that promise is worth keeping. Show the user everything before you write it.
 
-## 1. Ask what the notes are
+## 1. Look at the brain, then ask what is missing
 
-Ask what kind of notes these are, and for one or two examples. Ask which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type).
+Find out which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type). Ask only if the user hasn't said.
 
 Then check the brain's schema: read `schema` in `brains/<id>/brain.yaml`. Schema 2 or higher can hold a type; schema 1 cannot. On schema 1, offer the upgrade now (step 5) before you go further.
+
+Before you ask the user anything else, read the frontmatter of the notes already in `brains/<id>/`. Look for a group of notes the new type would cover: notes that share a value such as `kind: recipe`, or that repeat the same keys no type declares. The base fields `type`, `summary`, `updated`, `maps`, `project`, `sources` and `owner` don't count, and neither do the fields in the brain's `Note types` section, if it has one. When you find a group, tell the user:
+- what you found: how many notes, their current `type`, and one example;
+- the keys they repeat, and how many of the notes have each one.
+
+Base the draft on those keys and values. Ask only what the notes can't tell you, such as which fields every note must have.
+
+When no such group exists, ask what kind of notes these are, and for one or two examples.
 
 When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
 
@@ -23,6 +31,8 @@ Before you draft anything, check whether something simpler does the job:
 - **A type extension:** extra fields on `note`, `decision`, `howto` or `person`. An extension may only add fields, or set `required: true` on a field that is optional. It has no `description`.
 
 When one of these fits, say so, show how, and end here without a new type. Add a new type only when none does.
+
+Existing notes keep their `type`. An extension of their current type covers them as they are. A new type does not: say which notes would have to change their `type`. Change them only if the user approves the list, and in the same change as the type.
 
 ## 3. Draft the definition and the template
 
