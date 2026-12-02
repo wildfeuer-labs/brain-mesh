@@ -2,12 +2,13 @@ import { join } from 'node:path';
 import { execa } from 'execa';
 import { describe, expect, inject, it } from 'vitest';
 import { fixture } from '../helpers/fixtures.js';
+import { npxEnv } from '../helpers/npx-env.js';
 
 describe('doctor from the packed tarball', () => {
   it('doctor runs from the packed tarball', async () => {
     const cwd = await fixture('workspace-full'); // no git step: the read mount has no .git
     // the cache sits at the workspace root, outside brains/, so doctor never sees it
-    const env = { ...process.env, npm_config_cache: join(cwd, 'npm cache'), npm_config_update_notifier: 'false' };
+    const env = npxEnv(join(cwd, 'npm cache'));
     const r = await execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'doctor', '--offline', '--json'], { cwd, env, reject: false });
     const e = JSON.parse(r.stdout);
     expect(r.exitCode, r.stdout).toBe(0);
