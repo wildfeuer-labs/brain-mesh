@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { commitPaths, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
+import { assertConfigClean, commitPaths, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { git } from '../../helpers/workspace.js';
@@ -37,6 +37,26 @@ describe('commitPaths', () => {
     await writeTree(dir, { '.gitignore': '.mesh/\n' });
     await commitPaths(dir, WORKSPACE_CONFIG, 'Render');
     expect((await git(dir, 'show', '--name-only', '--format=', 'HEAD')).trim()).toBe('.gitignore');
+  });
+});
+
+describe('assertConfigClean', () => {
+  it('config edits are refused', async () => {
+    const dir = await repo();
+    await writeTree(dir, { '.gitignore': '.mesh/\n' });
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'ignore');
+    await assertConfigClean(dir, 'mount');
+    await writeTree(dir, { 'mesh.yaml': 'a\n# mine\n' });
+    await expect(assertConfigClean(dir, 'mount')).rejects.toMatchObject({
+      code: 'E_WORKSPACE_DIRTY',
+      message: 'mesh.yaml has uncommitted changes, and mount commits it; commit or discard them first',
+    });
+    await writeTree(dir, { '.gitignore': '.mesh/\n# mine\n' });
+    await expect(assertConfigClean(dir, 'mount')).rejects.toMatchObject({
+      code: 'E_WORKSPACE_DIRTY',
+      message: 'mesh.yaml and .gitignore have uncommitted changes, and mount commits them; commit or discard them first',
+    });
   });
 });
 

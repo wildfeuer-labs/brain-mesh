@@ -16,7 +16,7 @@ import { SharedBrainManifestSchema, SUPPORTED_SCHEMA } from '../schemas/brain.js
 import { BrainId } from '../schemas/common.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh } from '../workspace/mesh-edit.js';
-import { assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
+import { assertConfigClean, assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl, isNetworkUrl, repoNameFromUrl } from '../workspace/url.js';
 import { commitDirect } from './commit.js';
 import { record, renderingWorkspaceRoot } from './mount.js';
@@ -86,6 +86,7 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
         throw new CliError(ErrorCode.Usage, `${flag} is not valid for brain.yaml: ${issue?.message ?? 'does not match the schema'}`, ExitCode.Usage);
       }
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'brain new');
       const warnings: Warning[] = [];
       if (url !== null) {
         await checkPushRights(deps.host, url, warnings, RIGHTS_HINT);
@@ -142,6 +143,7 @@ export function brainPublishCommand(deps: { host: Host }): CommandDef {
         throw new CliError(ErrorCode.Git, `brains/${id}/ has no main branch to publish`);
       }
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'brain publish');
       const warnings: Warning[] = [];
       await checkPushRights(deps.host, url, warnings, RIGHTS_HINT);
       await assertEmptyRemote(root, url, 'brain publish');

@@ -12,7 +12,7 @@ import { renderWorkspace } from '../render/workspace.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh, readMounts } from '../workspace/mesh-edit.js';
-import { WORKSPACE_CONFIG, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
+import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 
 export interface MountInfo {
@@ -97,6 +97,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       const id = brainIdOf(url);
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'mount');
       const mounts = await readMounts(root);
       if (mounts.some((m) => m.id === id)) throw new CliError(ErrorCode.MountExists, `${id} is already mounted`);
       await assertFreeId(root, id);
@@ -175,6 +176,7 @@ export const unmountCommandFor = (remove: (dir: string) => Promise<void>): Comma
     if (mount === undefined) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id} is not a mount in mesh.yaml`, ExitCode.Usage);
     const dir = join(root, 'brains', id);
     await assertGitIdentity(root);
+    await assertConfigClean(root, 'unmount');
     if (opts.force !== true) {
       const why = await unsavedWork(dir, mount);
       if (why !== null) throw new CliError(ErrorCode.MountDirty, `${why}; push or copy that work first, or pass --force to delete it`);

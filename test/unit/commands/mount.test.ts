@@ -7,7 +7,7 @@ import { read, run, write } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
-import { initWorkspace, sharedRemote } from '../../helpers/remotes.js';
+import { emptyRemote, initWorkspace, sharedRemote } from '../../helpers/remotes.js';
 import { git } from '../../helpers/workspace.js';
 import { setPin } from '../../../src/workspace/mesh-edit.js';
 
@@ -114,6 +114,49 @@ describe('after another clone upgraded', () => {
   });
 });
 
+describe('uncommitted workspace config', () => {
+  const append = async (root: string, file: string, text: string) => write(root, file, (await read(root, file)) + text);
+
+  it('a mesh.yaml edit blocks mount before anything changes', async () => {
+    const { root, url } = await setup();
+    await append(root, 'mesh.yaml', '# mine\n');
+    const log = await git(root, 'log', '--format=%H');
+    const r = await mount(root, url);
+    expect(r.code).toBe(1);
+    expect(r.json().error).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining('mesh.yaml has uncommitted changes, and mount commits it') });
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+    expect(await git(root, 'log', '--format=%H')).toBe(log);
+  });
+
+  it('a hand-edited AGENTS.md does not block', async () => {
+    const { root, url } = await setup();
+    await append(root, 'AGENTS.md', 'my own line\n');
+    const r = await mount(root, url);
+    expect(r.code, r.out).toBe(0);
+  });
+
+  it('unmount, brain new and brain publish refuse an edited mesh.yaml', async () => {
+    const { root, url, base } = await setup();
+    expect((await mount(root, url)).code).toBe(0);
+    expect((await run(['brain', 'new', 'brain-ideas', '--description', 'Ideas.', '--json'], root)).code).toBe(0);
+    const empty = await emptyRemote(base, 'brain-ideas');
+    await append(root, 'mesh.yaml', '# mine\n');
+    const log = await git(root, 'log', '--format=%H');
+    const cases: [string, string[]][] = [
+      ['unmount', ['unmount', 'brain-sre']],
+      ['brain new', ['brain', 'new', 'brain-other', '--description', 'Other.']],
+      ['brain publish', ['brain', 'publish', 'brain-ideas', empty]],
+    ];
+    for (const [name, args] of cases) {
+      const r = await run([...args, '--json'], root);
+      expect(r.json().error, name).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining(`and ${name} commits it`) });
+    }
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(true);
+    expect(await exists(join(root, 'brains', 'brain-other'))).toBe(false);
+    expect(await git(root, 'log', '--format=%H')).toBe(log);
+  });
+});
+
 describe('mounts', () => {
   it('mounts', async () => {
     const { root, url } = await setup();
@@ -204,6 +247,7 @@ describe('unmount', () => {
     const { root } = await setup();
     const mesh = await read(root, 'mesh.yaml');
     await write(root, 'mesh.yaml', mesh.replace('mounts: []', 'mounts:\n  - id: brain-local\n    mode: contribute'));
+    await git(root, 'commit', '-q', '-am', 'mount brain-local');
     await writeTree(join(root, 'brains', 'brain-local'), { 'brain.yaml': 'x\n' });
     await git(join(root, 'brains', 'brain-local'), 'init', '-q');
     const r = await run(['unmount', 'brain-local', '--json'], root);

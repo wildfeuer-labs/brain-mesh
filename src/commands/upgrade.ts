@@ -12,7 +12,7 @@ import { unifiedDiff } from '../upgrade/diff.js';
 import { overrideChanges, type OverrideChange } from '../upgrade/overrides.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { readMesh, setPin } from '../workspace/mesh-edit.js';
-import { assertGitIdentity, commitPaths, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
+import { assertConfigClean, assertGitIdentity, commitPaths, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
 
 /** The template files a user may edit by hand (spec 4): kept unless accepted. */
 const SEEDS = ['.gitattributes', 'brains/.obsidian/app.json'] as const;
@@ -95,7 +95,10 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       if ((await readRecord(root)) === null) {
         throw new CliError(ErrorCode.NoRenderRecord, `.mesh/render.json is missing, so hand edits cannot be found; run ${npx(from)} init first to rebuild it, then upgrade`);
       }
-      if (!dryRun) await assertGitIdentity(root);
+      if (!dryRun) {
+        await assertGitIdentity(root);
+        await assertConfigClean(root, 'upgrade');
+      }
 
       // Before the render: it overwrites the old core copies under .mesh/ that overrides are compared with.
       const overrides = await overrideChanges(

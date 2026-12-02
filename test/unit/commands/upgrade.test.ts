@@ -101,6 +101,18 @@ describe('upgrade', () => {
     expect(await head(root)).toBe(sha);
   });
 
+  it('an edited mesh.yaml blocks upgrade but not its dry run', async () => {
+    const { root } = await setup();
+    await write(root, 'mesh.yaml', (await read(root, 'mesh.yaml')) + '# mine\n');
+    const sha = await head(root);
+    const dry = await upgrade(root, '0.2.0', '--dry-run');
+    expect(dry.code, dry.out).toBe(0);
+    const r = await upgrade(root);
+    expect(r.code).toBe(1);
+    expect(r.json().error).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining('and upgrade commits it') });
+    expect(await head(root)).toBe(sha);
+  });
+
   it('hand edits', async () => {
     const { root } = await setup();
     await write(root, 'AGENTS.md', (await read(root, 'AGENTS.md')) + 'A line I added by hand.\n');

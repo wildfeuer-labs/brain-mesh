@@ -25,6 +25,27 @@ export async function assertGitIdentity(root: string): Promise<void> {
   }
 }
 
+/**
+ * Throws `E_WORKSPACE_DIRTY` when `mesh.yaml` or `.gitignore` has uncommitted changes: `command`
+ * commits both, and would sweep the user's own edit into its commit. `AGENTS.md` is generated, so it doesn't count.
+ */
+export async function assertConfigClean(root: string, command: string): Promise<void> {
+  const out = await gitOk(root, ['status', '--porcelain', '-z', '--', 'mesh.yaml', '.gitignore']);
+  const changed = new Set(
+    out
+      .split('\0')
+      .filter((e) => e.length > 3)
+      .map((e) => e.slice(3)),
+  );
+  const files = ['mesh.yaml', '.gitignore'].filter((f) => changed.has(f));
+  if (files.length === 0) return;
+  const many = files.length > 1;
+  throw new CliError(
+    ErrorCode.WorkspaceDirty,
+    `${files.join(' and ')} ${many ? 'have' : 'has'} uncommitted changes, and ${command} commits ${many ? 'them' : 'it'}; commit or discard them first`,
+  );
+}
+
 /** Fails unless `url` is reachable and holds no refs; `what` names the command that needs it empty. */
 export async function assertEmptyRemote(cwd: string, url: string, what: string): Promise<void> {
   const r = await git(cwd, ['ls-remote', url], { network: true });
