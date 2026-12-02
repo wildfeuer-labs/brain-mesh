@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { linksToFor, withLinksTo } from '../../../src/generate/links-to.js';
+import { linksToEdit, linksToFor, withLinksTo } from '../../../src/generate/links-to.js';
 import { loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
 import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
 
@@ -32,6 +32,43 @@ describe('linksToFor', () => {
     const ws = await loadWorkspace(root);
     expect(linksToFor(ws, brain(ws, 'personal'))).toEqual(['brain-team-platform']);
     expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook']);
+  });
+});
+
+describe('linksToFor: personal', () => {
+  it("personal is never in a shared brain's links_to", async () => {
+    const root = await fullWorkspace();
+    await append(root, `${P}/notes/build-glossary.md`, '\n[a](../../personal/notes/x.md)\n');
+    await append(root, 'brains/personal/notes/reading-list.md', '\n[b](../../brain-team-platform/index.md)\n');
+    const ws = await loadWorkspace(root);
+    expect(brain(ws, 'brain-team-platform').manifest?.type).toBe('shared');
+    expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook']);
+    expect(linksToFor(ws, brain(ws, 'personal'))).toEqual(['brain-team-platform']);
+  });
+});
+
+describe('linksToEdit', () => {
+  it('a quoted key is reported, not duplicated', () => {
+    expect(linksToEdit('"links_to": [a]\nid: x\n', ['a', 'b'])).toEqual({ ok: false });
+  });
+
+  it('a blank line inside the sequence is reported', () => {
+    expect(linksToEdit('links_to:\n  - a\n\n  - b\nid: x\n', ['c'])).toEqual({ ok: false });
+  });
+
+  it('a document end marker is reported', () => {
+    expect(linksToEdit('id: x\n...\n', ['a'])).toEqual({ ok: false });
+  });
+
+  it('plain edits pass', () => {
+    const cases: [string, string[]][] = [
+      ['# c\nid: a # the id\nname: A\n', ['b', 'c']],
+      ['id: a\nlinks_to: [x]   # generated\nname: A\n', ['x', 'y']],
+      ['id: a\nlinks_to:  # generated\n  - x\nname: A\n', ['y']],
+      ['id: a\nlinks_to: [x]\nname: A\n', []],
+      ['id: a\nname: A\n', []],
+    ];
+    for (const [text, ids] of cases) expect(linksToEdit(text, ids)).toEqual({ ok: true, text: withLinksTo(text, ids) });
   });
 });
 

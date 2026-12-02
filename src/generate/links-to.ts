@@ -1,4 +1,5 @@
-import { parse } from 'yaml';
+import { isDeepStrictEqual } from 'node:util';
+import { parse, parseAllDocuments } from 'yaml';
 import { classifyTarget } from '../brain/links.js';
 import { resolveLink } from '../doctor/checks/links.js';
 import { placeOf } from '../doctor/layout.js';
@@ -20,6 +21,7 @@ export function linksToFor(_ws: WorkspaceModel, b: BrainModel): string[] {
       const parts = resolved?.split('/') ?? [];
       if (parts[0] !== 'brains' || parts.length < 3) continue;
       const id = parts[1]!;
+      if (id === 'personal' && b.manifest?.type === 'shared') continue;
       if (id !== b.id && BrainId.safeParse(id).success) ids.add(id);
     }
   }
@@ -33,6 +35,31 @@ function currentLinksTo(yamlText: string): string[] | null {
   } catch {
     return null;
   }
+}
+
+/** The text's only document as a plain object, or null for a parse error, several documents or a non-map. */
+function topLevel(text: string): Record<string, unknown> | null {
+  const docs = parseAllDocuments(text);
+  if (docs.length !== 1 || docs[0]!.errors.length > 0) return null;
+  const value: unknown = docs[0]!.toJS();
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+/**
+ * `withLinksTo`, checked: the result must parse as one document whose `links_to` is `ids`
+ * (absent for no ids) and whose other keys are unchanged. Otherwise nothing is safe to write.
+ */
+export function linksToEdit(yamlText: string, ids: readonly string[]): { ok: true; text: string } | { ok: false } {
+  const text = withLinksTo(yamlText, ids);
+  if (text === yamlText) return { ok: true, text };
+  const before = topLevel(yamlText);
+  const after = topLevel(text);
+  if (before === null || after === null) return { ok: false };
+  const links = after.links_to;
+  const linksOk = ids.length === 0 ? links === undefined : Array.isArray(links) && links.length === ids.length && links.every((v, i) => v === ids[i]);
+  delete before.links_to;
+  delete after.links_to;
+  return linksOk && isDeepStrictEqual(before, after) ? { ok: true, text } : { ok: false };
 }
 
 /**
