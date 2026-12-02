@@ -55,6 +55,8 @@ Chunk 11 status: done. `upgrade` (pin bump, re-render from the render record, di
 
 Chunk 13 status: done. Minors fixed across owner checks, contribute, personal commit, mount, sync, search, doctor and render, released as 0.1.1. The remaining deferred minors (the `links_to` YAML corner cases, mixed-EOL rewrites, most chunk 11 upgrade minors, the commander help quirks, the chunk 1 research and spec hygiene, and the `AGENTS.md` rule text keyed by `schema`) move into the v1 breakdown.
 
+Chunks from 14 on are in the [v1 breakdown](v1-breakdown.md). The open minors below stay listed here and are ticked here when a v1 chunk fixes them.
+
 ## Dependencies
 
 ```
