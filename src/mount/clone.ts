@@ -32,6 +32,23 @@ export async function assertFreeId(root: string, id: string): Promise<void> {
 export const removeFolder = (dir: string) => rm(dir, { recursive: true, force: true, maxRetries: 5 });
 
 /**
+ * Removes the half-made folder `dir` after `err`. Returns `err` unchanged when that works; when it
+ * doesn't, returns an error with `err`'s code and exit code that also says what is left (`rel` is
+ * `brains/<id>/`). A non-`CliError` becomes `E_INTERNAL`, led by its first line. Callers `throw` the result.
+ */
+export async function removeOrSay(dir: string, rel: string, err: unknown): Promise<unknown> {
+  try {
+    await removeFolder(dir);
+    return err;
+  } catch (removal) {
+    const why = removal instanceof Error ? firstLine(removal.message) : String(removal);
+    const suffix = `; ${rel} could not be removed (${why}), delete it by hand`;
+    if (err instanceof CliError) return new CliError(err.code, err.message + suffix, err.exitCode);
+    return new CliError(ErrorCode.Internal, (err instanceof Error ? firstLine(err.message) : String(err)) + suffix, ExitCode.Failure);
+  }
+}
+
+/**
  * Clones the shared brain at `url` into `brains/<id>` and checks its manifest: a valid shared
  * `brain.yaml` whose `id` is the folder id. On any failure the folder is removed again.
  * Throws `E_USAGE`, `E_MOUNT_EXISTS`, `E_GIT` or `E_NOT_A_BRAIN`.
@@ -41,8 +58,7 @@ export async function cloneBrain(root: string, url: string, opts: { id?: string 
   await assertFreeId(root, id);
   const dir = join(root, 'brains', id);
   const fail = async (err: CliError): Promise<never> => {
-    await removeFolder(dir);
-    throw err;
+    throw await removeOrSay(dir, `brains/${id}/`, err);
   };
 
   const clone = await git(join(root, 'brains'), ['clone', '-q', url, id], { network: true });

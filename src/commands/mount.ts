@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
-import { assertFreeId, brainIdOf, cloneBrain, removeFolder } from '../mount/clone.js';
+import { assertFreeId, brainIdOf, cloneBrain, removeFolder, removeOrSay } from '../mount/clone.js';
 import { packageVersion } from '../meta.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
@@ -111,8 +111,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
         warnings.push(...rendered.warnings);
       } catch (err) {
         await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
-        await removeFolder(dir);
-        throw err;
+        throw await removeOrSay(dir, `brains/${id}/`, err);
       }
       const r = await record(root, `Mount ${id} (${mode})`);
       warnings.push(...r.warnings);

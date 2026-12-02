@@ -7,7 +7,7 @@ import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
-import { assertFreeId, brainIdOf, removeFolder } from '../mount/clone.js';
+import { assertFreeId, brainIdOf, removeOrSay } from '../mount/clone.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { brainFiles, sharedManifest } from '../render/brain.js';
@@ -94,6 +94,7 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
       }
 
       const dir = join(root, 'brains', id);
+      let pushed = false;
       try {
         for (const [rel, text] of brainFiles(manifest)) {
           const abs = join(dir, ...rel.split('/'));
@@ -103,13 +104,19 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
         await gitOk(dir, ['init', '-q', '-b', 'main']);
         await gitOk(dir, ['add', '-A']);
         await gitOk(dir, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Create brain ${id}`]);
-        if (url !== null) await pushToOrigin(dir, url);
+        if (url !== null) {
+          await pushToOrigin(dir, url);
+          pushed = true;
+        }
         await editMesh(root, (ms) => [...ms, url === null ? { id, mode: 'contribute' } : { id, url, mode: 'contribute' }]);
         warnings.push(...(await renderWorkspace(root)).warnings);
       } catch (err) {
         await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
-        await removeFolder(dir);
-        throw err;
+        const left = await removeOrSay(dir, `brains/${id}/`, err);
+        if (!pushed) throw left;
+        // The brain is already on the remote: say how to get it back.
+        const hint = `; ${url} already holds the brain: run brain-mesh mount ${url} --mode contribute`;
+        throw left instanceof CliError ? new CliError(left.code, left.message + hint, left.exitCode) : new CliError(ErrorCode.Internal, (left instanceof Error ? firstLine(left.message) : String(left)) + hint);
       }
       const r = await record(root, `Create brain ${id}`);
       warnings.push(...r.warnings);
@@ -139,6 +146,7 @@ export function brainPublishCommand(deps: { host: Host }): CommandDef {
       const name = repoNameFromUrl(url);
       if (name !== id) throw new CliError(ErrorCode.RepoName, `the repo name must be the brain id ${id}, not ${name ?? '(none)'}; a shared brain's id is its repo name`);
       const dir = join(root, 'brains', id);
+      if (!(await exists(join(dir, '.git')))) throw new CliError(ErrorCode.Git, `brains/${id}/ is missing or not a git clone; run brain-mesh sync`);
       if ((await git(dir, ['rev-parse', '--verify', '-q', 'refs/heads/main'])).exitCode !== 0) {
         throw new CliError(ErrorCode.Git, `brains/${id}/ has no main branch to publish`);
       }

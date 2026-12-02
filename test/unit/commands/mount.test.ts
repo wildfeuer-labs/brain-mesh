@@ -1,7 +1,9 @@
-import { stat } from 'node:fs/promises';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { chmod, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
+import { removeOrSay } from '../../../src/mount/clone.js';
 import { CliError } from '../../../src/output.js';
 import { read, run, write } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
@@ -89,6 +91,45 @@ describe('mount', () => {
   it('mount rejects an unknown mode', async () => {
     const { root, url } = await setup();
     expect((await mount(root, url, '--mode', 'write')).json().error.code).toBe('E_USAGE');
+  });
+});
+
+describe('a failed cleanup', () => {
+  // POSIX refuses to remove a folder from a read-only parent; Windows refuses one that is a process's working directory.
+  it.skipIf(process.platform !== 'win32' && process.getuid?.() === 0)('keeps the first error', async () => {
+    const parent = await tempDir('bm cleanup ');
+    const dir = join(parent, 'brains', 'x');
+    await writeTree(dir, { 'a.txt': 'a' });
+    let holder: ChildProcess | undefined;
+    if (process.platform === 'win32') {
+      holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { cwd: dir, stdio: 'ignore' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } else await chmod(join(parent, 'brains'), 0o555);
+    try {
+      const first = new CliError('E_NOT_A_BRAIN', 'url is not a brain', 1);
+      const out = await removeOrSay(dir, 'brains/x/', first);
+      expect(out).toBeInstanceOf(CliError);
+      const err = out as CliError;
+      expect(err.code).toBe('E_NOT_A_BRAIN');
+      expect(err.exitCode).toBe(1);
+      expect(err.message.startsWith('url is not a brain; brains/x/ could not be removed (')).toBe(true);
+      expect(err.message.endsWith('), delete it by hand')).toBe(true);
+      const plain = (await removeOrSay(dir, 'brains/x/', new Error(['boom', 'second line'].join(String.fromCharCode(10))))) as CliError;
+      expect(plain).toMatchObject({ code: 'E_INTERNAL', exitCode: 1 });
+      expect(plain.message.startsWith('boom; brains/x/ could not be removed (')).toBe(true);
+    } finally {
+      holder?.kill();
+      if (process.platform !== 'win32') await chmod(join(parent, 'brains'), 0o755);
+    }
+  });
+
+  it('returns the error unchanged when the folder goes', async () => {
+    const parent = await tempDir('bm cleanup ');
+    const dir = join(parent, 'x');
+    await writeTree(dir, { 'a.txt': 'a\n' });
+    const first = new CliError('E_GIT', 'could not clone');
+    expect(await removeOrSay(dir, 'brains/x/', first)).toBe(first);
+    expect(await exists(dir)).toBe(false);
   });
 });
 
