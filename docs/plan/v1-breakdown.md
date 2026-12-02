@@ -18,6 +18,8 @@ How v1 of [the spec](../spec.md) (section 11, "v1: company rollout") gets built.
 | 18 | **CI checks for shared brains.** Thin workflow files that run `doctor` and the deterministic people-policy check on PRs (spec 9.4, "CI checks"). | A shared brain's PR with a `doctor` error fails its check. |
 | 19 | **Copilot parity.** Copilot runs the full scenario checklist, not only the smoke test (spec 9.2). | Copilot passes the scenario checklist. |
 
+Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. Version 0.2.1 waits for publishing; the remaining minors stay listed in both breakdowns.
+
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 
 ## Dependencies
@@ -34,8 +36,8 @@ From the chunk 14 task reviews and final review. None blocks chunk 15; the ones 
 
 Upgrade:
 
-- [ ] `upgrade` leaves an unpushed workspace commit and a half-written personal brain when the personal brain's write or commit fails.
-- [ ] `daily/` counts in the personal brain's dirty check, so an uncommitted journal entry skips the schema move (`W_BRAIN_UPGRADE_SKIPPED`), although no generated file lists daily notes.
+- [x] `upgrade` leaves an unpushed workspace commit and a half-written personal brain when the personal brain's write or commit fails. (Fixed in chunk 15.)
+- [x] `daily/` counts in the personal brain's dirty check, so an uncommitted journal entry skips the schema move (`W_BRAIN_UPGRADE_SKIPPED`), although no generated file lists daily notes. (Fixed in chunk 15.)
 - [ ] The pin is bumped before a personal brain skip is decided, so the skip is reported after the workspace commit.
 - [ ] A re-run of `brain upgrade` while its PR is still open fails with a confusing message (it is undone safely).
 - [ ] An error after a successful `brain upgrade` commit doesn't mention the commit; a `brainChanges` failure during the undo is swallowed.
