@@ -59,6 +59,71 @@ describe('commit', () => {
     expect((await git(root, 'diff', '--cached', '--name-only')).trim()).toBe('');
   });
 
+  async function failingHook(root: string) {
+    const hooks = await tempDir('bm hooks ');
+    await writeTree(hooks, { 'pre-commit': '#!/bin/sh\necho "hook says no" >&2\nexit 1\n' });
+    await chmod(join(hooks, 'pre-commit'), 0o755);
+    await git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+  }
+
+  it('a failed commit keeps what the user staged', async () => {
+    const { root } = await setup();
+    await failingHook(root);
+    await writeTree(root, { 'brains/personal/notes/a.md': '# A\n', 'brains/personal/notes/b.md': '# B\n' });
+    await git(root, 'add', 'brains/personal/notes/a.md');
+    const r = await commit(root, '-m', 'Capture');
+    expect(r.json().error.code).toBe('E_GIT');
+    expect((await git(root, 'diff', '--cached', '--name-only')).trim()).toBe('brains/personal/notes/a.md');
+    expect((await git(root, 'status', '--porcelain', '--', 'brains/personal/notes/b.md')).trim()).toBe('?? brains/personal/notes/b.md');
+  });
+
+  it('a failed commit keeps a partly staged file as it was', async () => {
+    const { root } = await setup();
+    const lines = Array.from({ length: 20 }, (_, i) => `l${i + 1}`);
+    await writeTree(root, { 'brains/personal/notes/n.md': lines.join('\n') + '\n' });
+    await git(root, 'add', '-A');
+    await git(root, 'commit', '-q', '-m', 'add n');
+    const edited = lines.map((l) => (l === 'l2' ? 'L2' : l === 'l19' ? 'L19' : l));
+    await writeTree(root, { 'brains/personal/notes/n.md': edited.join('\n') + '\n' });
+    const patch = [
+      'diff --git a/brains/personal/notes/n.md b/brains/personal/notes/n.md',
+      '--- a/brains/personal/notes/n.md',
+      '+++ b/brains/personal/notes/n.md',
+      '@@ -1,5 +1,5 @@',
+      ' l1', '-l2', '+L2', ' l3', ' l4', ' l5', '',
+    ].join('\n');
+    const patchFile = join(await tempDir('bm patch '), 'one.patch');
+    await writeTree(join(patchFile, '..'), { 'one.patch': patch });
+    await git(root, 'apply', '--cached', patchFile);
+    const before = await git(root, 'diff', '--cached');
+    expect(before).toContain('+L2');
+    expect(before).not.toContain('+L19');
+    await failingHook(root);
+    const r = await commit(root, '-m', 'Capture');
+    expect(r.json().error.code).toBe('E_GIT');
+    expect(await git(root, 'diff', '--cached')).toBe(before);
+  });
+
+  it('pushed commits are counted', async () => {
+    const { root } = await setup();
+    await writeTree(root, { 'brains/personal/inbox/old.md': '# Old\n' });
+    await git(root, 'add', '-A');
+    await git(root, 'commit', '-q', '-m', 'offline');
+    await writeTree(root, { 'brains/personal/inbox/a.md': '# A\n' });
+    const r = await commit(root, '-m', 'x');
+    expect(r.json().data).toMatchObject({ pushed: true, pushedCommits: 2 });
+    await writeTree(root, { 'brains/personal/inbox/b.md': '# B\n' });
+    const text = await run(['commit', '-m', 'y'], root);
+    expect(text.out).toBe(`Committed 1 file in brains/personal/ (${(await git(root, 'rev-parse', 'HEAD')).slice(0, 7)}) and pushed.\n`);
+    await writeTree(root, { 'brains/personal/inbox/c.md': '# C\n' });
+    expect((await commit(root, '-m', 'z')).json().data).toMatchObject({ pushed: true, pushedCommits: 1 });
+    await git(root, 'commit', '-q', '--allow-empty', '-m', 'e1');
+    await git(root, 'commit', '-q', '--allow-empty', '-m', 'e2');
+    await writeTree(root, { 'brains/personal/inbox/d.md': '# D\n' });
+    const many = await run(['commit', '-m', 'w'], root);
+    expect(many.out).toContain('and pushed (3 commits pushed).');
+  });
+
   it('a blank first line is refused', async () => {
     const { root } = await setup();
     await writeTree(root, { 'brains/personal/inbox/a.md': '# A\n' });

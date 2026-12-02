@@ -64,7 +64,7 @@ export async function contributePr(o: {
   const uncommitted = await brainChanges(dir);
   // The contribution is the uncommitted changes plus the local commits; the skill's reviewer reads all of them.
   const files = [...new Set([...uncommitted, ...(await localCommitFiles(dir))])].sort();
-  const result: CommitData = { brain: id, route: 'pr', committed: false, commit: null, files, pushed: false, branch: null, pr: null, dryRun: o.dryRun };
+  const result: CommitData = { brain: id, route: 'pr', committed: false, commit: null, files, pushed: false, pushedCommits: 0, branch: null, pr: null, dryRun: o.dryRun };
   if (uncommitted.length === 0 && !(await hasLocalCommits(dir))) return { ...result, warnings };
   const merges = (base: string) =>
     new CliError(
