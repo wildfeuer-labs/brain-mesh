@@ -141,11 +141,15 @@ export async function contributePr(o: {
     warnings.push(...(await fixGenerated(await loadWorkspace(root), id)).warnings);
     await assertGate(root, id);
     await gitOk(dir, ['add', '-A']);
-    if ((await git(dir, ['diff', '--cached', '--quiet'])).exitCode === 0 && localCommits.length === 0) {
+    const staged = (await git(dir, ['diff', '--cached', '--quiet'])).exitCode !== 0;
+    if (!staged && localCommits.length === 0) {
       return await fail(new CliError(ErrorCode.Git, `the changes in brains/${id}/ are already on origin/${base}; nothing to contribute`));
     }
-    const commit = await git(dir, ['commit', '-q', '--allow-empty', '-m', o.message]);
-    if (commit.exitCode !== 0) return await fail(new CliError(ErrorCode.Git, `git commit failed in brains/${id}/: ${firstLine(commit.stderr)}`));
+    // Local commits alone are pushed as they are; the message only titles the PR.
+    if (staged) {
+      const commit = await git(dir, ['commit', '-q', '-m', o.message]);
+      if (commit.exitCode !== 0) return await fail(new CliError(ErrorCode.Git, `git commit failed in brains/${id}/: ${firstLine(commit.stderr)}`));
+    }
     const push = await git(dir, ['push', '-q', '-u', 'origin', branch], { network: true });
     if (push.exitCode !== 0) {
       return await fail(new CliError(ErrorCode.Git, `the push of ${branch} to ${o.url} failed: ${firstLine(push.stderr)}`), `. Your changes are back, uncommitted, in brains/${id}/`);

@@ -221,6 +221,21 @@ describe('the pull-request route', () => {
     expect(await remoteBranches(bare)).toContain(BRANCH);
   });
 
+  it('local commits alone make no extra commit', async () => {
+    const { root, bare, dir, commands } = await setup();
+    await addNote(root, dir);
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '--no-verify', '-m', 'Add a note');
+    const r = await commit(root, commands, '-m', 'Contribute');
+    expect(r.code, r.out).toBe(0);
+    const branch: string = r.json().data.branch;
+    expect((await git(bare, 'rev-list', '--count', `main..${branch}`)).trim()).toBe('1');
+    expect((await git(bare, 'log', '-1', '--format=%s', branch)).trim()).toBe('Add a note');
+    const sha = r.json().data.commit;
+    expect(sha).toBe((await git(bare, 'rev-parse', branch)).trim());
+    expect(sha).not.toBe('');
+  });
+
   it('local commits alone, dry run', async () => {
     const host = fakeHost();
     const { root, bare, dir, commands } = await setup({ host });
