@@ -176,6 +176,45 @@ describe('uncommitted workspace config', () => {
     expect(r.code, r.out).toBe(0);
   });
 
+  it('a local skill picked up by sync does not block mount', async () => {
+    const { root, url } = await setup();
+    await writeTree(root, { '.local/skills/my-skill/SKILL.md': '---\nname: my-skill\ndescription: My skill. Use when I say so.\n---\n# Mine\n' });
+    expect((await run(['sync', '--json'], root)).code).toBe(0);
+    expect(await read(root, '.gitignore')).toContain('.claude/skills/my-skill/');
+    expect((await git(root, 'status', '--porcelain', '--', '.gitignore')).trim()).toBe('M .gitignore');
+    const r = await mount(root, url);
+    expect(r.code, r.out).toBe(0);
+    expect((await git(root, 'show', '--name-only', '--format=%s', 'HEAD')).trim().split('\n')).toEqual(['Mount brain-sre (read)', '', '.gitignore', 'AGENTS.md', 'mesh.yaml']);
+    expect(await read(root, '.gitignore')).toContain('.claude/skills/my-skill/');
+  });
+
+  it('a line added outside the managed block still blocks', async () => {
+    const { root, url } = await setup();
+    await append(root, '.gitignore', 'my-own-dir/\n');
+    const r = await mount(root, url);
+    expect(r.code).toBe(1);
+    expect(r.json().error).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining('.gitignore has uncommitted changes, and mount commits it') });
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+  });
+
+  it('a failed mount leaves a hand-formatted mesh.yaml as it was', async () => {
+    const { root, url, base } = await setup();
+    expect((await mount(root, url)).code).toBe(0);
+    const mesh = await read(root, 'mesh.yaml');
+    const hand = mesh.replace(/^( {2})/gm, '');
+    expect(hand).not.toBe(mesh);
+    await write(root, 'mesh.yaml', hand);
+    await git(root, 'commit', '-q', '-am', 'hand formatted');
+    await write(root, '.mesh/render.json', '{"version":2,"brain_mesh":"9.0.0","files":[]}');
+    const other = await sharedRemote(base, 'brain-ops');
+    const r = await mount(root, other);
+    expect(r.code).toBe(1);
+    expect(r.json().error.code).toBe('E_DOWNGRADE');
+    expect(await read(root, 'mesh.yaml')).toBe(hand);
+    expect((await git(root, 'status', '--porcelain', '--', 'mesh.yaml')).trim()).toBe('');
+    expect(await exists(join(root, 'brains', 'brain-ops'))).toBe(false);
+  });
+
   it('unmount, brain new and brain publish refuse an edited mesh.yaml', async () => {
     const { root, url, base } = await setup();
     expect((await mount(root, url)).code).toBe(0);

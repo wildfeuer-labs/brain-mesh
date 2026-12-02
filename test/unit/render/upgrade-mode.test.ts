@@ -166,6 +166,15 @@ describe('the record format', () => {
     await expect(readRecord(root, 'init')).rejects.toMatchObject({ code: 'E_DOWNGRADE', message: MSG.replace(/upgrade$/, 'init') });
   });
 
+  it('a newer record without brain_mesh points at latest', async () => {
+    const root = await rendered();
+    await write(root, RECORD_PATH, '{"version":2,"files":[]}');
+    await expect(readRecord(root)).rejects.toMatchObject({
+      code: 'E_DOWNGRADE',
+      message: '.mesh/render.json has format 2, written by a newer brain-mesh; run npx -y brain-mesh-ai-workspace@latest upgrade',
+    });
+  });
+
   it('a record without version is format 1', async () => {
     const root = await rendered();
     const rec = JSON.parse(await read(root, RECORD_PATH));

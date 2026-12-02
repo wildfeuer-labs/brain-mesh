@@ -1,4 +1,4 @@
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
@@ -95,6 +95,7 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
 
       const dir = join(root, 'brains', id);
       let pushed = false;
+      const meshBefore = await readFile(join(root, 'mesh.yaml'));
       try {
         for (const [rel, text] of brainFiles(manifest)) {
           const abs = join(dir, ...rel.split('/'));
@@ -111,7 +112,7 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
         await editMesh(root, (ms) => [...ms, url === null ? { id, mode: 'contribute' } : { id, url, mode: 'contribute' }]);
         warnings.push(...(await renderWorkspace(root)).warnings);
       } catch (err) {
-        await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
+        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
         const left = await removeOrSay(dir, `brains/${id}/`, err);
         if (!pushed) throw left;
         // The brain is already on the remote: say how to get it back.

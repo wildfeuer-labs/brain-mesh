@@ -228,10 +228,11 @@ export async function readRecord(root: string, command: 'upgrade' | 'init' = 'up
   // A missing version is format 1; a newer format is not ours to read (or to overwrite).
   const version = (raw as { version?: unknown } | null)?.version;
   if (typeof version === 'number' && version > 1) {
-    const by = String((raw as { brain_mesh?: unknown }).brain_mesh ?? '');
+    const by = (raw as { brain_mesh?: unknown }).brain_mesh;
+    const named = typeof by === 'string' && by !== '';
     throw new CliError(
       ErrorCode.Downgrade,
-      `${RECORD_PATH} has format ${version}, written by brain-mesh ${by}; run npx -y brain-mesh-ai-workspace@${by} ${command}`,
+      `${RECORD_PATH} has format ${version}, written by ${named ? `brain-mesh ${by}` : 'a newer brain-mesh'}; run npx -y brain-mesh-ai-workspace@${named ? by : 'latest'} ${command}`,
     );
   }
   const files = (raw as { files?: unknown } | null)?.files;

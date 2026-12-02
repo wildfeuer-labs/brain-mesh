@@ -1,6 +1,7 @@
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { git, gitOk } from '../git.js';
+import { replaceBlock } from '../generate/blocks.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 
 /** The workspace files `mount`, `unmount`, `brain new` and `brain publish` commit (chunk 9 plan, decision 2). */
@@ -25,18 +26,36 @@ export async function assertGitIdentity(root: string): Promise<void> {
   }
 }
 
+/** The text outside the managed block of `.gitignore`, or null when the block cannot be told apart (e.g. conflict markers). */
+function outsideManagedBlock(text: string): string | null {
+  const r = replaceBlock(text, 'managed', '', 'append', 'hash');
+  return r.ok ? r.text : null;
+}
+
+/** True when `.gitignore` differs from `HEAD` outside the managed block that `sync` and `init` regenerate. */
+async function gitignoreEdited(root: string): Promise<boolean> {
+  const head = await git(root, ['show', 'HEAD:.gitignore']);
+  const now = await readFile(join(root, '.gitignore'), 'utf8').catch(() => null);
+  if (head.exitCode !== 0 || now === null) return true; // new or deleted relative to HEAD
+  const a = outsideManagedBlock(head.stdout);
+  const b = outsideManagedBlock(now);
+  return a === null || b === null || a !== b;
+}
+
 /**
  * Throws `E_WORKSPACE_DIRTY` when `mesh.yaml` or `.gitignore` has uncommitted changes: `command`
- * commits both, and would sweep the user's own edit into its commit. `AGENTS.md` is generated, so it doesn't count.
+ * commits both, and would sweep the user's own edit into its commit. `AGENTS.md` is generated, so it doesn't
+ * count. `.gitignore` counts only outside its managed block, which `sync` regenerates without committing.
  */
 export async function assertConfigClean(root: string, command: string): Promise<void> {
-  const out = await gitOk(root, ['status', '--porcelain', '-z', '--', 'mesh.yaml', '.gitignore']);
+  const out = await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'mesh.yaml', '.gitignore']);
   const changed = new Set(
     out
       .split('\0')
       .filter((e) => e.length > 3)
       .map((e) => e.slice(3)),
   );
+  if (changed.has('.gitignore') && !(await gitignoreEdited(root))) changed.delete('.gitignore');
   const files = ['mesh.yaml', '.gitignore'].filter((f) => changed.has(f));
   if (files.length === 0) return;
   const many = files.length > 1;

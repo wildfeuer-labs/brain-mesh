@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { git, gitOk } from '../git.js';
@@ -105,12 +105,13 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
+      const meshBefore = await readFile(join(root, 'mesh.yaml'));
       try {
         await editMesh(root, (ms) => [...ms, { id, url, mode }]);
         const rendered = await renderWorkspace(root);
         warnings.push(...rendered.warnings);
       } catch (err) {
-        await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
+        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
         throw await removeOrSay(dir, `brains/${id}/`, err);
       }
       const r = await record(root, `Mount ${id} (${mode})`);
