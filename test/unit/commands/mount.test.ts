@@ -165,6 +165,41 @@ describe('unmount', () => {
     expect(await exists(clone)).toBe(false);
   });
 
+  it('untracked files count even when git hides them', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await git(clone, 'config', 'status.showUntrackedFiles', 'no');
+    await writeTree(clone, { 'notes/draft.md': '# Draft\n' });
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('has uncommitted changes') });
+    expect(await exists(join(clone, 'notes', 'draft.md'))).toBe(true);
+  });
+
+  async function stashed() {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await write(clone, 'brain.yaml', (await read(clone, 'brain.yaml')) + '# local edit\n');
+    await git(clone, 'stash');
+    expect((await git(clone, 'status', '--porcelain')).trim()).toBe('');
+    return { root, clone };
+  }
+
+  it('a stash counts as unsaved work', async () => {
+    const { root, clone } = await stashed();
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('brains/brain-sre/ has stashed changes') });
+    expect((await git(clone, 'stash', 'list')).trim().split('\n')).toHaveLength(1);
+  });
+
+  it('--force still unmounts', async () => {
+    const { root } = await stashed();
+    const r = await run(['unmount', 'brain-sre', '--force', '--json'], root);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ removed: true });
+  });
+
   it('unmount protects an unpublished brain', async () => {
     const { root } = await setup();
     const mesh = await read(root, 'mesh.yaml');

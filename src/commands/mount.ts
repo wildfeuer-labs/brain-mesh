@@ -145,12 +145,15 @@ async function unsavedWork(dir: string, mount: Mount): Promise<string | null> {
   if (mount.url === undefined) return `${mount.id} is not published, so brains/${mount.id}/ is its only copy`;
   if (!(await exists(dir))) return null;
   if (!(await exists(join(dir, '.git')))) return `brains/${mount.id}/ is not a git clone, so its files may be the only copy`;
-  const status = await git(dir, ['status', '--porcelain']);
+  const status = await git(dir, ['status', '--porcelain', '--untracked-files=all']);
   if (status.exitCode !== 0) return `git status failed in brains/${mount.id}/: ${firstLine(status.stderr)}`;
   if (status.stdout.trim() !== '') return `brains/${mount.id}/ has uncommitted changes`;
   const ahead = await git(dir, ['log', '--branches', '--not', '--remotes', '--oneline']);
   if (ahead.exitCode !== 0) return `git log failed in brains/${mount.id}/: ${firstLine(ahead.stderr)}`;
   if (ahead.stdout.trim() !== '') return `brains/${mount.id}/ has commits that are on no remote branch`;
+  const stash = await git(dir, ['stash', 'list']);
+  if (stash.exitCode !== 0) return `git stash list failed in brains/${mount.id}/: ${firstLine(stash.stderr)}`;
+  if (stash.stdout.trim() !== '') return `brains/${mount.id}/ has stashed changes`;
   return null;
 }
 
