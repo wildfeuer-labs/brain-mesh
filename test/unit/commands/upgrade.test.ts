@@ -1,4 +1,4 @@
-import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { upgradeCommandFor } from '../../../src/commands/upgrade.js';
@@ -286,6 +286,33 @@ describe('upgrade', () => {
       expect(r.code, r.out).toBe(0);
       expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/inbox/capture.md');
+    });
+
+    it('a failed personal brain write is undone and the workspace upgrade is pushed', async () => {
+      const { root, remote } = await setup('0.1.0', toSchema1);
+      // The dry run reads fine; only the personal commit fails, after the write has changed brain.yaml and added types/.
+      const hooks = await tempDir('bm hooks ');
+      const hook = '#!/bin/sh\nif git diff --cached --name-only | grep -q "^brains/personal/"; then echo "hook says no" >&2; exit 1; fi\n';
+      await writeFiles(hooks, { 'pre-commit': hook });
+      await chmod(join(hooks, 'pre-commit'), 0o755); // git skips a hook without the executable bit on POSIX
+      await git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().data.pushed).toBe(true);
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringMatching(/was not upgraded: .*hook says no/s) });
+      expect((await git(remote, 'log', '-5', '--format=%s', 'main')).split('\n')).toContain('Upgrade brain-mesh from 0.1.0 to 0.2.0');
+      expect((await git(root, 'status', '--porcelain', '--', 'brains/personal')).trim()).toBe('');
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 1');
+    });
+
+    it('an uncommitted daily note does not block the schema move', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      await write(root, 'brains/personal/daily/2026-12-02.md', '---\ntype: daily\nsummary: Today.\nupdated: 2026-12-02\n---\n# Today\n');
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/daily/2026-12-02.md');
     });
 
     it('a second upgrade has nothing to do', async () => {

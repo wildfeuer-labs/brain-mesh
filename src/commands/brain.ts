@@ -1,6 +1,6 @@
 import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { git, gitOk } from '../git.js';
@@ -179,14 +179,6 @@ export interface BrainUpgradeData {
   dryRun: boolean;
 }
 
-/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. */
-async function undoUpgrade(dir: string, paths: string[]): Promise<void> {
-  if (paths.length === 0) return;
-  await git(dir, ['reset', '-q', '--', ...paths]);
-  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(String.fromCharCode(0)).filter((f) => f !== ''));
-  if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
-  for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
-}
 const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade again';
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
@@ -262,7 +254,7 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         return { data: done, text: upgradeText(done, r.commit), warnings };
       } catch (err) {
         const touched = await brainChanges(dir).catch(() => [] as string[]);
-        await undoUpgrade(dir, touched).catch(() => undefined);
+        await undoBrainPaths(dir, touched).catch(() => undefined);
         if (err instanceof CliError && touched.length > 0) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
         throw err;
       }

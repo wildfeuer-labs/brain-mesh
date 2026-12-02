@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
-import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { brainChanges } from '../contribute/gate.js';
 import { gitOk } from '../git.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { packageCore, readAgents, readSkills, type CoreSource } from '../render/core.js';
@@ -142,15 +143,25 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
         const paths = personal.files.map((f) => `brains/personal/${f}`);
         // Anything under the personal brain, not only the planned files: a regenerated notes/README.md would link to an
-        // uncommitted note and push that link. The inbox is raw captures nobody links to.
-        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox']);
+        // uncommitted note and push that link. The inbox (raw captures) and daily/ are listed in no generated file.
+        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox', ':(exclude)brains/personal/daily']);
         if (dirty !== '') {
           const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
           warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
           data.brainUpgrade = null;
         } else if (paths.length > 0) {
-          const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
-          await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
+          try {
+            const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
+            await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
+          } catch (err) {
+            // Put the personal brain back as it was and still push the workspace commit. brainChanges lists the whole
+            // repo with root-relative paths, so only what lies under the personal brain is undone.
+            const prefix = 'brains/personal/';
+            const touched = (await brainChanges(root).catch(() => [] as string[])).filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
+            await undoBrainPaths(join(root, 'brains', 'personal'), touched).catch(() => undefined);
+            warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${err instanceof Error ? err.message : String(err)}; its files were put back, fix the problem and run upgrade again` });
+            data.brainUpgrade = null;
+          }
         }
         const sync = await pullPush(root);
         data.pushed = sync.pushed;

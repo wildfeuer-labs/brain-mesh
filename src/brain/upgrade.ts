@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fixGenerated } from '../doctor/fix.js';
+import { git } from '../git.js';
 import { planGenerated } from '../generate/plan.js';
 import { CliError, ErrorCode, ExitCode } from '../output.js';
 import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
@@ -87,4 +88,13 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
     for (const f of fixed) changed.add(f.path.slice(prefix.length));
   }
   return { from, to, files: [...changed].sort(byString) };
+}
+
+/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. */
+export async function undoBrainPaths(dir: string, paths: string[]): Promise<void> {
+  if (paths.length === 0) return;
+  await git(dir, ['reset', '-q', '--', ...paths]);
+  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(String.fromCharCode(0)).filter((f) => f !== ''));
+  if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
+  for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
 }
