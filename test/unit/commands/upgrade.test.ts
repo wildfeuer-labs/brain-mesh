@@ -212,6 +212,14 @@ describe('upgrade', () => {
       await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 2', 'schema: 1'));
       await rm(join(root, 'brains', 'personal', 'types'), { recursive: true, force: true });
     };
+    /** A pre-commit hook that rejects any commit staging the personal brain: the dry run and the write succeed, the commit fails. */
+    const failPersonalCommits = async (root: string) => {
+      const hooks = await tempDir('bm hooks ');
+      const hook = '#!/bin/sh\nif git diff --cached --name-only | grep -q "^brains/personal/"; then echo "hook says no" >&2; exit 1; fi\n';
+      await writeFiles(hooks, { 'pre-commit': hook });
+      await chmod(join(hooks, 'pre-commit'), 0o755); // git skips a hook without the executable bit on POSIX
+      await git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+    };
     const subjects = async (root: string) => (await git(root, 'log', '-2', '--format=%s')).trim().split('\n');
 
     it('moves to the newest schema in a second commit', async () => {
@@ -291,11 +299,7 @@ describe('upgrade', () => {
     it('a failed personal brain write is undone and the workspace upgrade is pushed', async () => {
       const { root, remote } = await setup('0.1.0', toSchema1);
       // The dry run reads fine; only the personal commit fails, after the write has changed brain.yaml and added types/.
-      const hooks = await tempDir('bm hooks ');
-      const hook = '#!/bin/sh\nif git diff --cached --name-only | grep -q "^brains/personal/"; then echo "hook says no" >&2; exit 1; fi\n';
-      await writeFiles(hooks, { 'pre-commit': hook });
-      await chmod(join(hooks, 'pre-commit'), 0o755); // git skips a hook without the executable bit on POSIX
-      await git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+      await failPersonalCommits(root);
       const r = await upgrade(root);
       expect(r.code, r.out).toBe(0);
       expect(r.json().data.brainUpgrade).toBeNull();
@@ -313,6 +317,20 @@ describe('upgrade', () => {
       expect(r.code, r.out).toBe(0);
       expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/daily/2026-12-02.md');
+    });
+
+    it('a failed personal upgrade leaves captures and daily notes that were already there', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      await failPersonalCommits(root);
+      await writeFiles(root, { 'brains/personal/inbox/capture.md': 'raw\n', 'brains/personal/daily/2026-12-02.md': 'today\n' });
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringContaining('its files were put back') });
+      expect(await read(root, 'brains/personal/inbox/capture.md')).toBe('raw\n');
+      expect(await read(root, 'brains/personal/daily/2026-12-02.md')).toBe('today\n');
+      expect((await git(root, 'status', '--porcelain', '--', 'brains/personal')).trim().split('\n').sort()).toEqual(['?? brains/personal/daily/2026-12-02.md', '?? brains/personal/inbox/capture.md']);
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 1');
     });
 
     it('a second upgrade has nothing to do', async () => {

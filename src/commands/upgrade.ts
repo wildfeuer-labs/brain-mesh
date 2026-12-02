@@ -114,8 +114,11 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       try {
         personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
       } catch (err) {
-        if (!(err instanceof CliError) || (err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain)) throw err;
-        skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${err.message}; run brain-mesh doctor personal` });
+        // A CliError other than these two (a type collision, usage) stops the command; anything else, such as a file
+        // system error, skips the personal brain so the workspace upgrade still goes through.
+        if (err instanceof CliError && err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain) throw err;
+        const reason = (err instanceof Error ? err.message : String(err)).trim().split('\n')[0]!;
+        skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${reason}; run brain-mesh doctor personal` });
       }
       const r = await renderWorkspace(root, { core, pin: to, write: !dryRun, seeds: { accept: new Set(accept) } });
       const warnings: Warning[] = [...r.warnings, ...skipped];
@@ -150,16 +153,31 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
           warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
           data.brainUpgrade = null;
         } else if (paths.length > 0) {
+          // What was already changed under the personal brain (inbox and daily notes may be): the undo must leave it alone.
+          const prefix = 'brains/personal/';
+          const personalChanges = async () => (await brainChanges(root)).filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
+          const before: Set<string> | null = await personalChanges().then((f) => new Set(f), () => null);
           try {
             const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
             await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
           } catch (err) {
-            // Put the personal brain back as it was and still push the workspace commit. brainChanges lists the whole
-            // repo with root-relative paths, so only what lies under the personal brain is undone.
-            const prefix = 'brains/personal/';
-            const touched = (await brainChanges(root).catch(() => [] as string[])).filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
-            await undoBrainPaths(join(root, 'brains', 'personal'), touched).catch(() => undefined);
-            warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${err instanceof Error ? err.message : String(err)}; its files were put back, fix the problem and run upgrade again` });
+            // Put the personal brain back as it was and still push the workspace commit.
+            let undone = false;
+            if (before !== null) {
+              try {
+                await undoBrainPaths(join(root, 'brains', 'personal'), (await personalChanges()).filter((f) => !before.has(f)));
+                undone = true;
+              } catch {
+                undone = false;
+              }
+            }
+            const reason = (err instanceof Error ? err.message : String(err)).trim();
+            warnings.push({
+              code: 'W_BRAIN_UPGRADE_SKIPPED',
+              message: undone
+                ? `the personal brain was not upgraded: ${reason}; its files were put back, fix the problem and run upgrade again`
+                : `the personal brain was not upgraded: ${reason}; it may be half-upgraded, check git status in brains/personal/`,
+            });
             data.brainUpgrade = null;
           }
         }
