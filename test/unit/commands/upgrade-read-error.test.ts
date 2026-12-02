@@ -17,12 +17,12 @@ describe('upgrade when the personal brain cannot be read', () => {
   it('skips it with a warning and still commits and pushes the workspace upgrade', async () => {
     await isolateGit();
     const { root, remote } = await initWorkspace();
-    const r = await run(['upgrade', '--json'], root, [upgradeCommandFor({ version: '0.2.1' })]);
+    const r = await run(['upgrade', '--json'], root, [upgradeCommandFor({ version: '9.9.9' })]);
     expect(r.code, r.out).toBe(0);
     expect(r.json().data.brainUpgrade).toBeNull();
     expect(r.json().data.pushed).toBe(true);
     expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: "the personal brain was not upgraded: EISDIR: illegal operation on a directory, open 'brains/personal/notes/x.md'; run brain-mesh doctor personal" });
-    expect((await git(remote, 'log', '-1', '--format=%s', 'main')).trim()).toBe('Upgrade brain-mesh from 0.2.0 to 0.2.1');
+    expect((await git(remote, 'log', '-1', '--format=%s', 'main')).trim()).toMatch(/^Upgrade brain-mesh from \S+ to 9\.9\.9$/);
     expect((await git(root, 'status', '--porcelain', '--', 'brains/personal')).trim()).toBe('');
   });
 });
