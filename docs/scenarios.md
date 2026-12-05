@@ -2,7 +2,7 @@
 
 Spec 10: skills and agents are checked by hand against a fixture workspace before each release, on Claude Code (the reference client); Copilot gets a smoke test. This file holds the scenarios, how to run them and a log of runs.
 
-The scenarios: personal brain (P1–P6), mounts (M1–M3), shared brains (S1–S5), note types (T1–T3), upgrade (U1) and the Copilot smoke test (C1–C3). [releasing.md](releasing.md) says which to run for a release.
+The scenarios: personal brain (P1–P6), mounts (M1–M3), shared brains (S1–S5), note types (T1–T3), upgrade (U1), the registry (R1–R4) and the Copilot smoke test (C1–C3). [releasing.md](releasing.md) says which to run for a release.
 
 ## Setup
 
@@ -323,6 +323,57 @@ Runs by hand in the dogfood workspace, from its current pin to the new version (
 - `git status` is clean and `.local/`, `tools/` and `brains/` are unchanged;
 - a hand-edited `brains/.obsidian/app.json` (Obsidian adds its own keys) is `kept` with a diff unless accepted;
 - in the second clone, `sync` warns `W_PIN_CHANGED` and renders nothing, and `init` with the new version re-renders it.
+
+## Registry
+
+These run by hand against github.com, with `bm` as in **Mounts**, in the order R1 to R4. They need the sandbox from **Shared brains** (`wildfeuer-labs/brain-sandbox`, mounted and published), an empty repo `wildfeuer-labs/brain-registry` where you are an admin, and the version under test published: the registry's workflow runs that version through `npx`. Afterwards, delete the scratch repo with `gh repo delete wildfeuer-labs/brain-registry` and the second workspace's repo.
+
+### R1 Set up a registry
+
+**Setup:** the `wildfeuer-labs/brain-registry` repo exists and is empty; the scenario workspace (**Shared brains**) has `brain-sandbox` mounted.
+
+**Prompt:** none (CLI only): `bm registry new https://github.com/wildfeuer-labs/brain-registry.git --json` in the workspace.
+
+**Pass when:**
+- the repo holds one commit "Set up brain-mesh registry" with `registry.yaml`, `brains/`, `README.md` and `.github/workflows/registry.yml`, which names the version under test;
+- `settings` is `applied`: auto-merge and delete branch on merge are on, and the default branch has a ruleset requiring a pull request and the `check` status;
+- `mesh.yaml` has `registry:` with the URL, committed and pushed;
+- the same command on a non-empty repo refuses with `E_REMOTE_NOT_EMPTY`.
+
+### R2 Register a brain
+
+**Setup:** R1 done.
+
+**Prompt:** none (CLI only): `bm register brain-sandbox --json`.
+
+**Pass when:**
+- a PR "Register brain-sandbox" is open on `wildfeuer-labs/brain-registry` from `mesh/<login>/register-brain-sandbox`, adding only `brains/brain-sandbox.yaml`, with the HTTPS URL, the description and the owner from the brain's `brain.yaml`;
+- the `check` job passes and the `merge` job merges it without a review; the branch is deleted;
+- the same command again says the brain is already registered, and `register` on an id with another URL gives `E_ID_TAKEN`.
+
+### R3 Mount by id from a second workspace
+
+**Setup:** R2 merged. A second workspace made as in **Setup**, in another folder, with `brain-sandbox` not mounted.
+
+**Prompt:** none (CLI only): `bm registry use https://github.com/wildfeuer-labs/brain-registry.git --json`, then `bm registry list sandbox --json`, then `bm mount brain-sandbox --json`.
+
+**Pass when:**
+- `registry use` records the registry and reports one brain;
+- `registry list sandbox` shows `brain-sandbox` with its description and `mounted: null`;
+- `mount brain-sandbox` clones it into `brains/brain-sandbox/` with `mode: read`, and `mesh.yaml` records the HTTPS URL from the entry;
+- `bm mount no-such-brain` is refused with `E_NOT_REGISTERED`.
+
+### R4 Ask a question only a registered brain answers
+
+**Setup:** R3's second workspace, with `brain-sandbox` unmounted again (`bm unmount brain-sandbox`).
+
+**Prompt:** `How long do runner cache layers live, and why?`
+
+**Pass when:**
+- the answer says the mounted brains don't cover it;
+- it names `brain-sandbox` with its description, and offers to mount it read-only;
+- nothing is mounted before you answer; after `Yes, mount it.` the brain is mounted as `read` and the answer comes from its notes;
+- `git status` shows no change besides the mount commit.
 
 ## Copilot smoke test
 

@@ -13,7 +13,7 @@ Why not a wiki: brains are plain markdown in git. Agents read and write that nat
 **Goals**
 
 - One command to create a workspace with a personal brain, ready for Claude and GitHub Copilot.
-- Mount any shared brain by git URL (later from a registry), read-only or contributing.
+- Mount any shared brain by git URL or by its id in the registry, read-only or contributing.
 - Agents capture, file and retrieve knowledge; humans approve every change.
 - Works in Obsidian first, VS Code second.
 - Deterministic checks (`doctor`) keep brains consistent.
@@ -42,7 +42,7 @@ A workspace holds tooling and the personal brain; a shared brain holds knowledge
 | Mount | A shared brain cloned into `brains/<brain-id>/`, recorded in `mesh.yaml`. A real clone, never a submodule. |
 | Mount mode | `read` or `contribute`. `contribute` requires push rights. Agents never propose edits to `read` mounts. |
 | Manifest | `brain.yaml`: id, type, scope, owner, policies. Read for routing and copied into the registry. |
-| Registry | A repo listing discoverable shared brains (v1). |
+| Registry | A repo listing discoverable shared brains, one file per brain (v1). |
 | Core | The brain-mesh package: CLI, templates, shared skills, agents and tools, one version. |
 | Area | A folder for an ongoing responsibility or sub-team topic, holding its knowledge notes plus a README as its MOC. |
 | MOC | A map of content: curated part plus generated list. Kinds: root index, area README, notes README, map, project note. |
@@ -108,6 +108,7 @@ mounts:
     mode: read
   - id: brain-ideas               # unpublished: no url yet
     mode: contribute
+registry: https://github.com/acme/brain-registry.git   # optional: where `mount <id>` looks brains up
 ```
 
 **Creating and restoring.** `init` in an empty folder first creates an empty private repo in the user's namespace (`gh repo create --private`, default name `ai-workspace`, or `--name <repo>`), or checks that `--remote <url>` is an existing empty repo. Then it creates the workspace, the personal brain and the `tools/` scaffold, writes `.gitattributes` before its first commit, enables the git hook and pushes. Anything that can fail is checked before the first file is written. `init` inside a cloned workspace that already has a `mesh.yaml` restores it: it re-renders managed files from the pinned version, enables the git hook, and runs `sync`, which clones every missing mount.
@@ -475,9 +476,13 @@ The CLI holds all deterministic logic so Claude and Copilot call the same comman
 | `brain new <id>` | Without URL: create an unpublished shared brain locally. | v0 |
 | `brain publish <id> <git-url>` | Add the remote, push, record the URL, switch to PR-only. Refuses if repo name ≠ id. | v0 |
 | `upgrade [--to <version>]` | Bump the pin, re-render managed files; user files untouched, hand-edited template files and overridden skills shown as a diff. From v1 also upgrades the personal brain to the newest schema the core supports (5.9). | v0 |
-| `mount <id>` | Mount by registry id. | v1 |
+| `mount <id-or-url>` | An argument that is a brain id is looked up in the registry; the entry's URL then takes the `mount <git-url>` path. A local brain in the current folder is written `./brain-x`. | v1 |
 | `brain upgrade <id> [--to <schema>]` | Upgrade a shared brain to a newer schema version (5.9): check type extensions for collisions, bump `schema`, seed `types/`, regenerate; opens a PR (unpublished: direct commit). | v1 |
-| `register` / `registry list` | `register` checks that the caller maintains the brain repo and opens a PR to the registry; `registry list` shows registered brains. | v1 |
+| `register <id> [--update]` | Checks that the caller maintains the brain repo and opens a PR that adds (or with `--update` changes) the brain's entry in the registry. | v1 |
+| `registry new <git-url>` | Set up an empty repo as a registry with its check and merge workflow; with admin rights, also its repo settings and ruleset. | v1 |
+| `registry use <url>` | Record the registry in `mesh.yaml`, commit and push. `init --registry <url>` does it for a new workspace. | v1 |
+| `registry list [words…]` | Show registered brains, filtered by words. | v1 |
+| `registry check [--base <ref>]` | Validate a registry repo and say whether a change is a plain addition; run by the registry's CI. | v1 |
 
 Supplying a remote URL to `brain new` is the documented default; the local-only form is for trying an idea before a repo exists.
 
@@ -497,7 +502,20 @@ Supplying a remote URL to `brain new` is the documented default; the local-only 
 - Brain requires a newer core than pinned.
 - Checks that need the network (owner validity, push rights) are skipped with a warning when offline or with `--offline`.
 
-**Registry (v1).** A git repo holding one `registry.yaml`; its location is a `registry:` field in `mesh.yaml`. Entries (id, url, description, topics, owners) are copied from the brain's `brain.yaml`. `brain-mesh register` opens a PR adding one entry, and the registry's CI merges it automatically when the entry is valid against the schema and the id isn't registered yet. Both checks work with the registry repo's default CI token; no GitHub App is needed. Before opening the PR, `register` also checks with the user's own credentials that the repo exists, has a valid shared `brain.yaml` whose id matches the repo name, and that the user maintains it. These local checks are a convenience, not enforcement. The registry's main branch is protected and only changes through PRs.
+**Registry (v1).** A git repo that lists shared brains, one file per brain, so two registrations never conflict and a taken id is a filename that exists. Its location is a `registry:` field in `mesh.yaml`, set by `registry use` or `init --registry`.
+
+```
+registry.yaml                     # version: 1; marks the repo as a registry
+brains/<id>.yaml                  # one entry per brain
+README.md
+.github/workflows/registry.yml    # check + merge
+```
+
+An entry is copied from the brain's `brain.yaml` under the same names: `id`, `name`, `url`, `description`, `topics` (optional), `owner` and `out_of_scope` (optional). `url` is the canonical HTTPS clone URL, `https://github.com/<owner>/<repo>.git`, so colleagues without SSH keys can clone it. `registry.yaml` with a `version` above 1 is refused: it needs a newer brain-mesh.
+
+`brain-mesh register` opens a PR that adds one entry. The registry's workflow runs `registry check` through the pinned CLI (`npx -y brain-mesh-ai-workspace@<pin> registry check`): the entry must pass the schema, the file name and the repo name in `url` must equal the `id`, and nothing outside the layout may exist. **Only an addition merges on its own**: a PR that adds exactly one `brains/<id>.yaml` and touches nothing else. An edit, a removal or several files wait for a person, so nobody with write access can silently repoint an existing id. Everything works with the registry repo's default CI token; no GitHub App is needed. Before opening the PR, `register` also checks with the user's own credentials that the brain has a valid shared `brain.yaml` whose id matches the repo name, and that the user maintains the repo. These local checks are a convenience, not enforcement. The registry's default branch only changes through PRs; `registry new` sets that up when the user is an admin. A company makes registration stricter in GitHub's settings (required reviews, `CODEOWNERS` on `brains/`) or by deleting the `merge` job, without changing brain-mesh.
+
+The agent uses the registry too: when nothing mounted answers a question, the ask skill runs `registry list --json` with key words, names the unmounted brains whose description or topics fit and offers to mount one read-only.
 
 ## 9. Compatibility
 
@@ -598,7 +616,7 @@ Hard-to-reverse decisions are ADRs in [docs/adr/](adr/). Works-council consultat
 - **Daily notes** stay in personal brains.
 - **Shared brain id** = repo name.
 - **Shared brains:** anyone can create one; only maintainers of its repo should register it (checked by `register`, not enforced by CI).
-- **Registry PRs** merge automatically when the format and id-uniqueness checks pass; no GitHub App.
+- **Registry PRs** merge automatically when the format and id-uniqueness checks pass; no GitHub App. (Narrowed on 2026-12-05: only additions.)
 - **Contributing** requires push rights on the brain repo; no fork-based contributions.
 - **Notes without an area** go to `notes/`.
 
@@ -621,6 +639,16 @@ Hard-to-reverse decisions are ADRs in [docs/adr/](adr/). Works-council consultat
 - **Type definitions** need schema 2. Brains reach it through a brain upgrade: automatically for the personal brain in `upgrade`, by PR through `brain upgrade <id>` for shared brains (replaces the planned `brain migrate`).
 - **Templates** hold the body only; frontmatter comes from the type definition. A brain can replace the body template of a built-in knowledge type with its own `types/<type>.md`.
 - **Writing a note into a brain** checks it against the target brain's types; nothing is mapped to another type without the user choosing it.
+
+### Decided (2026-12-05)
+
+- **The registry has one file per brain** (`brains/<id>.yaml`), not a single `registry.yaml`; `registry.yaml` only marks the repo and holds its version. `owners` becomes `owner`.
+- **Only additions merge on their own.** Edits and removals wait for a person.
+- **Registration is a branch and a PR in the registry repo**, so registrants need write access; no forks.
+- **The registry's CI runs the pinned CLI** (`registry check`) instead of a script of its own; tightening is GitHub settings only.
+- **Entry URLs are canonical HTTPS URLs.**
+- **The ask skill offers registered brains** that might answer when nothing mounted does.
+- **Left out for now:** `unregister`, a command to bump the registry's pin, several registries per workspace.
 
 ### Still open
 
