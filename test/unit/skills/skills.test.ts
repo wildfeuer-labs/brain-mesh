@@ -128,7 +128,9 @@ describe('core skills', () => {
   it('ask offers registered brains when nothing answers', async () => {
     const text = await skill('ask');
     const section = text.slice(text.indexOf('## 5. No answer'));
-    for (const s of ['{{cli}} registry list --json', 'E_NO_REGISTRY', 'mount']) expect(section, s).toContain(s);
+    for (const s of ['{{cli}} registry list --json', 'E_NO_REGISTRY', '{{cli}} mount <id> --mode read --json', 'out_of_scope']) expect(section, s).toContain(s);
+    // The whole list first: the word filter needs every word, so a key-word lookup misses brains that fit.
+    expect(section).not.toMatch(/registry list --json <[^>]*words/);
   });
 
   it('skills name only real agents', async () => {

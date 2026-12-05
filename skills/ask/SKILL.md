@@ -32,7 +32,7 @@ Hits whose `match` is `summary` are the strongest. Open the top hits and the not
 
 ## 5. No answer
 
-First look for a registered brain that might answer. Run `{{cli}} registry list --json <two to four key words from the question>`. For each brain that isn't mounted and whose description or topics fit, tell the user, for example "I don't have this, but `<id>` (<description>) might. Mount it to read?". Run `{{cli}} mount <id> --json` only after a yes, then search it and answer. When the result is `E_NO_REGISTRY`, or nothing fits, go on without mentioning the registry.
+First look for a registered brain that might answer. Run `{{cli}} registry list --json` without words: registries are small, and the word filter keeps only brains that contain every word, so it misses brains that fit. Judge the fit yourself from each brain's `description`, `topics` and `out_of_scope`. Only when the list is long, narrow it with one word: `{{cli}} registry list --json <one key word>`. For each brain that isn't mounted and fits, tell the user, for example "I don't have this, but `<id>` (<description>) might. Mount it to read?". Run `{{cli}} mount <id> --mode read --json` only after a yes, then search it and answer. When the result is `E_NO_REGISTRY`, or nothing fits, go on without mentioning the registry.
 
 Otherwise say plainly that the mounted brains don't answer it. Name who to ask: the `owner` in the frontmatter of the most relevant area's `README.md`, else the `owner` in that brain's `brain.yaml`.
 
