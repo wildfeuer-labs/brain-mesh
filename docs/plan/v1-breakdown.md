@@ -1,0 +1,68 @@
+# v1 breakdown
+
+How v1 of [the spec](../spec.md) (section 11, "v1: company rollout") gets built. It follows the [v0 breakdown](v0-breakdown.md): each numbered chunk becomes one implementation plan, written once its predecessors are done.
+
+## Approach
+
+- **Clean up before building.** Each feature chunk starts only when the open minors that can lose user work or produce wrong commits are fixed.
+- **Open minors from v0 stay in the v0 breakdown.** They are listed under "Deferred minors from chunk N" there, and ticked there when a v1 chunk fixes them. Minors from chunk 14 on are listed here.
+
+## Chunks
+
+| # | Chunk | Done when |
+| --- | --- | --- |
+| 14 | **Note types.** `types/`, schema 2, `brain upgrade <id>`, the define-type skill, type checks in `doctor`, the personal brain's schema move in `upgrade` (spec 5.9). | Done: 0.2.0, with P, M, S, T, U and C passing on 0.2.0-alpha.1 ([run log](../scenarios.md#run-log)). |
+| 15 | **Hardening.** The open minors that can lose user work or produce wrong commits: unmount's unsaved-work check, workspace config files in command commits, mount lifecycle failures, personal commit staging, empty PR commits, `links_to` edits, personal brain upgrade failures, the render record format. | The listed minors are fixed test-first and 0.2.1 is on `latest`. See the [chunk 15 plan](../superpowers/plans/2026-12-02-chunk-15-hardening.md). |
+| 16 | **Registry.** `register`, `registry list`, `mount <id>`, the `registry:` field in `mesh.yaml`, the registry repo's CI check (spec 8, "Registry (v1)"). | A brain is registered by PR, the PR merges by CI, and a second workspace mounts it by id. |
+| 17 | **`links_to` mount offer.** On `mount`, offer to mount the `links_to` brains read-only (spec 6.3). | Mounting a brain that links to an unmounted one offers it, and accepting mounts it as `read`. |
+| 18 | **CI checks for shared brains.** Thin workflow files that run `doctor` and the deterministic people-policy check on PRs (spec 9.4, "CI checks"). | A shared brain's PR with a `doctor` error fails its check. |
+| 19 | **Copilot parity.** Copilot runs the full scenario checklist, not only the smoke test (spec 9.2). | Copilot passes the scenario checklist. |
+
+Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. Version 0.2.1 waits for publishing; the remaining minors stay listed in both breakdowns.
+
+v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
+
+## Dependencies
+
+```
+14 → 15 → 16 → 17
+          15 → 18
+          15 → 19
+```
+
+## Deferred minors from chunk 14
+
+From the chunk 14 task reviews and final review. None blocks chunk 15; the ones chunk 15 fixes are ticked there.
+
+Upgrade:
+
+- [x] `upgrade` leaves an unpushed workspace commit and a half-written personal brain when the personal brain's write or commit fails. (Fixed in chunk 15.)
+- [x] `daily/` counts in the personal brain's dirty check, so an uncommitted journal entry skips the schema move (`W_BRAIN_UPGRADE_SKIPPED`), although no generated file lists daily notes. (Fixed in chunk 15.)
+- [ ] The pin is bumped before a personal brain skip is decided, so the skip is reported after the workspace commit.
+- [ ] A re-run of `brain upgrade` while its PR is still open fails with a confusing message (it is undone safely).
+- [ ] An error after a successful `brain upgrade` commit doesn't mention the commit; a `brainChanges` failure during the undo is swallowed.
+- [ ] Rewritten type files go through `doc.toString()`, which normalises a BOM and CRLF.
+- [ ] A whole-type name that a future schema adds as a built-in is not handled as a collision.
+- [ ] Porcelain `-z` parsing in the dirty check reads a rename as one path.
+
+Type definitions and doctor:
+
+- [ ] An unreadable `types/x.yaml` also gives a spurious orphan-template warning for `types/x.md`.
+- [ ] A brain without a readable `brain.yaml` that has `types/` also gets `types-schema-too-old`.
+- [ ] A field named `kind` in a definition gets a misleading "unknown kind" message.
+- [ ] Passing both `types/sub` and `types/sub/x.yaml` can report the same cause twice.
+- [ ] `doctor` doesn't flag a stray `brain-mesh:types` block in a schema-1 brain's `AGENTS.md` (only after a hand downgrade).
+- [ ] Small code duplication: `FieldSpec` construction in `resolve.ts`; the type lookup in the links and frontmatter checks; a cast in `links.ts`.
+- [ ] Literal BOM characters in `src/types/definition.ts` and `src/types/upgrade.ts` (as in the chunk 3 minor).
+
+Generated text and skills:
+
+- [ ] The types block says "needs owner" more strongly than the schema does, and appends a period after `:` or `)`.
+- [ ] `define-type` step 4 says "its steps 3 to 7 commit them"; only the contribute skill's last step commits.
+- [ ] `skills.test.ts` hardcodes the subcommand words (`new|publish|upgrade`); derive them from `defaultCommands`.
+
+Tests:
+
+- [ ] No CLI test for `E_TYPE_COLLISION` (through `brain upgrade` or `upgrade`).
+- [ ] No test for a required base field other than `owner`, a missing personal `brain.yaml` in `upgrade`, or the forward guards in `definition.ts`.
+- [ ] The search timing test (1000 ms bound outside CI) fails now and then under a full local run.

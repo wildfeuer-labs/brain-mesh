@@ -77,6 +77,23 @@ describe('brain new', () => {
     expect((await git(taken, 'rev-list', '--all', '--count')).trim()).toBe('0');
   });
 
+  // The render reports write failures as warnings, so it can't be made to throw; a pre-push hook that
+  // breaks mesh.yaml makes the editMesh after the push throw E_MESH_INVALID instead.
+  it('a failure after the push names the mount command', async () => {
+    const hooks = await tempDir('bm hooks ');
+    await writeFile(join(hooks, 'pre-push'), '#!/bin/sh\nprintf "mounts: [\\n" > ../../mesh.yaml\n', { encoding: 'utf8', mode: 0o755 });
+    await isolateGit({ extra: ['[core]', `\thooksPath = ${hooks.replace(/\\/g, '/')}`] });
+    const { base, root } = await initWorkspace();
+    const url = await emptyRemote(base, 'brain-ideas');
+    const r = await brainNew(root, url, '--description', 'Ideas.');
+    expect(r.code, r.out).toBe(1);
+    const message = r.json().error.message as string;
+    expect(r.json().error.code).toBe('E_MESH_INVALID');
+    expect(message.endsWith(`; ${url} already holds the brain: run brain-mesh mount ${url} --mode contribute`), message).toBe(true);
+    expect((await git(url, 'log', '-1', '--format=%s', 'main')).trim()).toBe('Create brain brain-ideas');
+    expect(await exists(join(root, 'brains', 'brain-ideas'))).toBe(false);
+  });
+
   it('brain new <id>', async () => {
     const { root } = await setup();
     const r = await brainNew(root, 'brain-ideas', '--description', 'Ideas.', '--owner', '@acme/thinkers', '--name', 'Ideas');
@@ -128,6 +145,20 @@ describe('brain publish', () => {
     expect((await git(root, 'log', '-1', '--format=%s')).trim()).toBe('Publish brain brain-ideas');
     const mounts = await run(['mounts', '--json'], root);
     expect(mounts.json().data.brains[1]).toMatchObject({ id: 'brain-ideas', url, published: true });
+  });
+
+  it('publish of a missing folder says so', async () => {
+    const { base, root } = await setup();
+    expect((await brainNew(root, 'brain-ideas', '--description', 'Ideas.')).code).toBe(0);
+    expect((await brainNew(root, 'brain-bare', '--description', 'Bare.')).code).toBe(0);
+    const mesh = await read(root, 'mesh.yaml');
+    await rm(join(root, 'brains', 'brain-ideas'), { recursive: true, force: true });
+    await rm(join(root, 'brains', 'brain-bare', '.git'), { recursive: true, force: true });
+    for (const id of ['brain-ideas', 'brain-bare']) {
+      const r = await publish(root, id, await emptyRemote(base, id));
+      expect(r.json().error, id).toMatchObject({ code: 'E_GIT', message: `brains/${id}/ is missing or not a git clone; run brain-mesh sync` });
+    }
+    expect(await read(root, 'mesh.yaml')).toBe(mesh);
   });
 
   it('a new brain knows origin HEAD', async () => {

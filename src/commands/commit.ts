@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { copyFile, rm, stat } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { git, gitOk } from '../git.js';
@@ -23,6 +23,8 @@ export interface CommitData {
   /** Personal: workspace-relative paths in the commit. Shared: brain-relative paths. */
   files: string[];
   pushed: boolean;
+  /** Personal: the commits between the upstream and HEAD before the push; 0 when nothing was pushed and outside the personal route. */
+  pushedCommits: number;
   /** The PR branch; null outside the PR route. */
   branch: string | null;
   pr: { number: number; url: string } | null;
@@ -39,13 +41,14 @@ function text(d: CommitData): string {
   const n = `${d.files.length} file${d.files.length === 1 ? '' : 's'}`;
   if (d.route === 'pr') return `Opened ${d.pr!.url} from ${d.branch} with ${n} in ${where}.`;
   if (d.route === 'direct') return `Committed ${n} in ${where} (${d.commit!.slice(0, 7)}); the brain is unpublished, so nothing was pushed.`;
-  return `Committed ${n} in brains/personal/ (${d.commit!.slice(0, 7)}) ${d.pushed ? 'and pushed.' : 'locally; not pushed.'}`;
+  const count = d.pushedCommits > 1 ? ` (${d.pushedCommits} commits pushed)` : '';
+  return `Committed ${n} in brains/personal/ (${d.commit!.slice(0, 7)}) ${d.pushed ? `and pushed${count}.` : 'locally; not pushed.'}`;
 }
 
 /** The personal row of spec 7.2 (chunk 6 plan Ruling 13). */
 async function commitPersonal(root: string, message: string, dryRun: boolean): Promise<{ data: CommitData; warnings: Warning[] }> {
   const warnings: Warning[] = [];
-  const base: CommitData = { brain: 'personal', route: 'personal', committed: false, commit: null, files: [], pushed: false, branch: null, pr: null, dryRun };
+  const base: CommitData = { brain: 'personal', route: 'personal', committed: false, commit: null, files: [], pushed: false, pushedCommits: 0, branch: null, pr: null, dryRun };
   const changed = (await gitOk(root, ['status', '--porcelain', '--', PERSONAL])).trim() !== '';
   if (dryRun) {
     const files = changed ? (await brainChanges(join(root, PERSONAL))).map((f) => `${PERSONAL}/${f}`) : [];
@@ -53,23 +56,34 @@ async function commitPersonal(root: string, message: string, dryRun: boolean): P
   }
   let files: string[] = [];
   if (changed) {
-    await gitOk(root, ['add', '-A', '--', PERSONAL]);
-    const commit = await git(root, ['commit', '-q', '-m', message, '--', PERSONAL]);
-    if (commit.exitCode !== 0) {
-      // Leave the index as it was: nothing of the failed commit stays staged.
-      await git(root, ['reset', '-q', '--', PERSONAL]);
-      throw new CliError(ErrorCode.Git, `git commit failed: ${commit.stderr.trim().split('\n')[0]!.trim() || `exit ${commit.exitCode}`}`);
+    // Keep the index file as it was, so a failed commit gives back exactly what the user had staged (decision 5).
+    const indexPath = (await gitOk(root, ['rev-parse', '--git-path', 'index'])).trim();
+    const index = isAbsolute(indexPath) ? indexPath : join(root, indexPath);
+    const saved = `${index}.brain-mesh`;
+    await copyFile(index, saved);
+    try {
+      await gitOk(root, ['add', '-A', '--', PERSONAL]);
+      const commit = await git(root, ['commit', '-q', '-m', message, '--', PERSONAL]);
+      if (commit.exitCode !== 0) {
+        await copyFile(saved, index);
+        throw new CliError(ErrorCode.Git, `git commit failed: ${commit.stderr.trim().split('\n')[0]!.trim() || `exit ${commit.exitCode}`}`);
+      }
+    } finally {
+      await rm(saved, { force: true });
     }
     files = (await gitOk(root, ['show', '--name-only', '--format=', '-z', 'HEAD'])).split('\0').filter((f) => f !== '');
   }
+  // Commits between the upstream and HEAD go out with this push; 0 when there is no upstream.
+  const ahead = await git(root, ['rev-list', '--count', '@{u}..HEAD']);
+  const toPush = ahead.exitCode === 0 ? Number.parseInt(ahead.stdout.trim(), 10) || 0 : 0;
   const { pushed, warnings: syncWarnings } = await pullPush(root);
   warnings.push(...syncWarnings);
-  return { data: { ...base, committed: changed, commit: changed ? await gitOk(root, ['rev-parse', 'HEAD']) : null, files, pushed }, warnings };
+  return { data: { ...base, committed: changed, commit: changed ? await gitOk(root, ['rev-parse', 'HEAD']) : null, files, pushed, pushedCommits: pushed ? toPush : 0 }, warnings };
 }
 
 /** The shared unpublished row of spec 7.2: commit straight to the clone's branch; there is no remote. */
 export async function commitDirect(dir: string, id: string, files: string[], message: string, dryRun: boolean): Promise<CommitData> {
-  const base: CommitData = { brain: id, route: 'direct', committed: false, commit: null, files, pushed: false, branch: null, pr: null, dryRun };
+  const base: CommitData = { brain: id, route: 'direct', committed: false, commit: null, files, pushed: false, pushedCommits: 0, branch: null, pr: null, dryRun };
   if (dryRun || files.length === 0) return base;
   await gitOk(dir, ['add', '-A']);
   await gitOk(dir, ['commit', '-q', '-m', message]);

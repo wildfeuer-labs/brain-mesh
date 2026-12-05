@@ -24,7 +24,7 @@ export async function hasMergesSince(dir: string, ref: string): Promise<boolean>
   return r.exitCode === 0 && Number(r.stdout.trim()) > 0;
 }
 
-/** Changed paths of the git repo `dir` (brain-relative POSIX), including untracked files; a rename gives its new path. */
+/** Changed paths of the git repo `dir` (relative to its repo root, POSIX; workspace-relative when `dir` is the workspace root), including untracked files; a rename gives its new path. */
 export async function brainChanges(dir: string): Promise<string[]> {
   const out = await gitOk(dir, ['status', '--porcelain', '-z', '--untracked-files=all']);
   const entries = out.split('\0');

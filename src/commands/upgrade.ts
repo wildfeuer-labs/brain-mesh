@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
-import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { brainChanges } from '../contribute/gate.js';
 import { gitOk } from '../git.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { packageCore, readAgents, readSkills, type CoreSource } from '../render/core.js';
@@ -12,7 +13,7 @@ import { unifiedDiff } from '../upgrade/diff.js';
 import { overrideChanges, type OverrideChange } from '../upgrade/overrides.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { readMesh, setPin } from '../workspace/mesh-edit.js';
-import { assertGitIdentity, commitPaths, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
+import { assertConfigClean, assertGitIdentity, commitPaths, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
 
 /** The template files a user may edit by hand (spec 4): kept unless accepted. */
 const SEEDS = ['.gitattributes', 'brains/.obsidian/app.json'] as const;
@@ -95,7 +96,10 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       if ((await readRecord(root)) === null) {
         throw new CliError(ErrorCode.NoRenderRecord, `.mesh/render.json is missing, so hand edits cannot be found; run ${npx(from)} init first to rebuild it, then upgrade`);
       }
-      if (!dryRun) await assertGitIdentity(root);
+      if (!dryRun) {
+        await assertGitIdentity(root);
+        await assertConfigClean(root, 'upgrade');
+      }
 
       // Before the render: it overwrites the old core copies under .mesh/ that overrides are compared with.
       const overrides = await overrideChanges(
@@ -110,8 +114,11 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       try {
         personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
       } catch (err) {
-        if (!(err instanceof CliError) || (err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain)) throw err;
-        skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${err.message}; run brain-mesh doctor personal` });
+        // A CliError other than these two (a type collision, usage) stops the command; anything else, such as a file
+        // system error, skips the personal brain so the workspace upgrade still goes through.
+        if (err instanceof CliError && err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain) throw err;
+        const reason = (err instanceof Error ? err.message : String(err)).trim().split('\n')[0]!;
+        skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${reason}; run brain-mesh doctor personal` });
       }
       const r = await renderWorkspace(root, { core, pin: to, write: !dryRun, seeds: { accept: new Set(accept) } });
       const warnings: Warning[] = [...r.warnings, ...skipped];
@@ -139,15 +146,40 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
         const paths = personal.files.map((f) => `brains/personal/${f}`);
         // Anything under the personal brain, not only the planned files: a regenerated notes/README.md would link to an
-        // uncommitted note and push that link. The inbox is raw captures nobody links to.
-        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox']);
+        // uncommitted note and push that link. The inbox (raw captures) and daily/ are listed in no generated file.
+        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox', ':(exclude)brains/personal/daily']);
         if (dirty !== '') {
           const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
           warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
           data.brainUpgrade = null;
         } else if (paths.length > 0) {
-          const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
-          await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
+          // What was already changed under the personal brain (inbox and daily notes may be): the undo must leave it alone.
+          const prefix = 'brains/personal/';
+          const personalChanges = async () => (await brainChanges(root)).filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
+          const before: Set<string> | null = await personalChanges().then((f) => new Set(f), () => null);
+          try {
+            const done = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: true });
+            await commitPaths(root, done.files.map((f) => `brains/personal/${f}`), `Upgrade personal brain schema from ${done.from} to ${done.to}`);
+          } catch (err) {
+            // Put the personal brain back as it was and still push the workspace commit.
+            let undone = false;
+            if (before !== null) {
+              try {
+                await undoBrainPaths(join(root, 'brains', 'personal'), (await personalChanges()).filter((f) => !before.has(f)));
+                undone = true;
+              } catch {
+                undone = false;
+              }
+            }
+            const reason = (err instanceof Error ? err.message : String(err)).trim();
+            warnings.push({
+              code: 'W_BRAIN_UPGRADE_SKIPPED',
+              message: undone
+                ? `the personal brain was not upgraded: ${reason}; its files were put back, fix the problem and run upgrade again`
+                : `the personal brain was not upgraded: ${reason}; it may be half-upgraded, check git status in brains/personal/`,
+            });
+            data.brainUpgrade = null;
+          }
         }
         const sync = await pullPush(root);
         data.pushed = sync.pushed;

@@ -1,13 +1,15 @@
-import { stat } from 'node:fs/promises';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { chmod, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
+import { removeOrSay } from '../../../src/mount/clone.js';
 import { CliError } from '../../../src/output.js';
 import { read, run, write } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
-import { initWorkspace, sharedRemote } from '../../helpers/remotes.js';
+import { emptyRemote, initWorkspace, sharedRemote } from '../../helpers/remotes.js';
 import { git } from '../../helpers/workspace.js';
 import { setPin } from '../../../src/workspace/mesh-edit.js';
 
@@ -92,6 +94,45 @@ describe('mount', () => {
   });
 });
 
+describe('a failed cleanup', () => {
+  // POSIX refuses to remove a folder from a read-only parent; Windows refuses one that is a process's working directory.
+  it.skipIf(process.platform !== 'win32' && process.getuid?.() === 0)('keeps the first error', async () => {
+    const parent = await tempDir('bm cleanup ');
+    const dir = join(parent, 'brains', 'x');
+    await writeTree(dir, { 'a.txt': 'a' });
+    let holder: ChildProcess | undefined;
+    if (process.platform === 'win32') {
+      holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { cwd: dir, stdio: 'ignore' });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } else await chmod(join(parent, 'brains'), 0o555);
+    try {
+      const first = new CliError('E_NOT_A_BRAIN', 'url is not a brain', 1);
+      const out = await removeOrSay(dir, 'brains/x/', first);
+      expect(out).toBeInstanceOf(CliError);
+      const err = out as CliError;
+      expect(err.code).toBe('E_NOT_A_BRAIN');
+      expect(err.exitCode).toBe(1);
+      expect(err.message.startsWith('url is not a brain; brains/x/ could not be removed (')).toBe(true);
+      expect(err.message.endsWith('), delete it by hand')).toBe(true);
+      const plain = (await removeOrSay(dir, 'brains/x/', new Error(['boom', 'second line'].join(String.fromCharCode(10))))) as CliError;
+      expect(plain).toMatchObject({ code: 'E_INTERNAL', exitCode: 1 });
+      expect(plain.message.startsWith('boom; brains/x/ could not be removed (')).toBe(true);
+    } finally {
+      holder?.kill();
+      if (process.platform !== 'win32') await chmod(join(parent, 'brains'), 0o755);
+    }
+  });
+
+  it('returns the error unchanged when the folder goes', async () => {
+    const parent = await tempDir('bm cleanup ');
+    const dir = join(parent, 'x');
+    await writeTree(dir, { 'a.txt': 'a\n' });
+    const first = new CliError('E_GIT', 'could not clone');
+    expect(await removeOrSay(dir, 'brains/x/', first)).toBe(first);
+    expect(await exists(dir)).toBe(false);
+  });
+});
+
 describe('after another clone upgraded', () => {
   it('commands that render refuse with the old CLI', async () => {
     const { root, url, base } = await setup();
@@ -111,6 +152,88 @@ describe('after another clone upgraded', () => {
     expect((await git(root, 'rev-parse', 'HEAD')).trim()).toBe(sha);
     expect(await exists(join(root, 'brains', 'brain-ops'))).toBe(false);
     expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(true);
+  });
+});
+
+describe('uncommitted workspace config', () => {
+  const append = async (root: string, file: string, text: string) => write(root, file, (await read(root, file)) + text);
+
+  it('a mesh.yaml edit blocks mount before anything changes', async () => {
+    const { root, url } = await setup();
+    await append(root, 'mesh.yaml', '# mine\n');
+    const log = await git(root, 'log', '--format=%H');
+    const r = await mount(root, url);
+    expect(r.code).toBe(1);
+    expect(r.json().error).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining('mesh.yaml has uncommitted changes, and mount commits it') });
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+    expect(await git(root, 'log', '--format=%H')).toBe(log);
+  });
+
+  it('a hand-edited AGENTS.md does not block', async () => {
+    const { root, url } = await setup();
+    await append(root, 'AGENTS.md', 'my own line\n');
+    const r = await mount(root, url);
+    expect(r.code, r.out).toBe(0);
+  });
+
+  it('a local skill picked up by sync does not block mount', async () => {
+    const { root, url } = await setup();
+    await writeTree(root, { '.local/skills/my-skill/SKILL.md': '---\nname: my-skill\ndescription: My skill. Use when I say so.\n---\n# Mine\n' });
+    expect((await run(['sync', '--json'], root)).code).toBe(0);
+    expect(await read(root, '.gitignore')).toContain('.claude/skills/my-skill/');
+    expect((await git(root, 'status', '--porcelain', '--', '.gitignore')).trim()).toBe('M .gitignore');
+    const r = await mount(root, url);
+    expect(r.code, r.out).toBe(0);
+    expect((await git(root, 'show', '--name-only', '--format=%s', 'HEAD')).trim().split('\n')).toEqual(['Mount brain-sre (read)', '', '.gitignore', 'AGENTS.md', 'mesh.yaml']);
+    expect(await read(root, '.gitignore')).toContain('.claude/skills/my-skill/');
+  });
+
+  it('a line added outside the managed block still blocks', async () => {
+    const { root, url } = await setup();
+    await append(root, '.gitignore', 'my-own-dir/\n');
+    const r = await mount(root, url);
+    expect(r.code).toBe(1);
+    expect(r.json().error).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining('.gitignore has uncommitted changes, and mount commits it') });
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+  });
+
+  it('a failed mount leaves a hand-formatted mesh.yaml as it was', async () => {
+    const { root, url, base } = await setup();
+    expect((await mount(root, url)).code).toBe(0);
+    const mesh = await read(root, 'mesh.yaml');
+    const hand = mesh.replace(/^( {2})/gm, '');
+    expect(hand).not.toBe(mesh);
+    await write(root, 'mesh.yaml', hand);
+    await git(root, 'commit', '-q', '-am', 'hand formatted');
+    await write(root, '.mesh/render.json', '{"version":2,"brain_mesh":"9.0.0","files":[]}');
+    const other = await sharedRemote(base, 'brain-ops');
+    const r = await mount(root, other);
+    expect(r.code).toBe(1);
+    expect(r.json().error.code).toBe('E_DOWNGRADE');
+    expect(await read(root, 'mesh.yaml')).toBe(hand);
+    expect((await git(root, 'status', '--porcelain', '--', 'mesh.yaml')).trim()).toBe('');
+    expect(await exists(join(root, 'brains', 'brain-ops'))).toBe(false);
+  });
+
+  it('unmount, brain new and brain publish refuse an edited mesh.yaml', async () => {
+    const { root, url, base } = await setup();
+    expect((await mount(root, url)).code).toBe(0);
+    expect((await run(['brain', 'new', 'brain-ideas', '--description', 'Ideas.', '--json'], root)).code).toBe(0);
+    const empty = await emptyRemote(base, 'brain-ideas');
+    await append(root, 'mesh.yaml', '# mine\n');
+    const log = await git(root, 'log', '--format=%H');
+    const cases: [string, string[]][] = [
+      ['unmount', ['unmount', 'brain-sre']],
+      ['brain new', ['brain', 'new', 'brain-other', '--description', 'Other.']],
+      ['brain publish', ['brain', 'publish', 'brain-ideas', empty]],
+    ];
+    for (const [name, args] of cases) {
+      const r = await run([...args, '--json'], root);
+      expect(r.json().error, name).toMatchObject({ code: 'E_WORKSPACE_DIRTY', message: expect.stringContaining(`and ${name} commits it`) });
+    }
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(true);
+    expect(await exists(join(root, 'brains', 'brain-other'))).toBe(false);
+    expect(await git(root, 'log', '--format=%H')).toBe(log);
   });
 });
 
@@ -165,10 +288,46 @@ describe('unmount', () => {
     expect(await exists(clone)).toBe(false);
   });
 
+  it('untracked files count even when git hides them', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await git(clone, 'config', 'status.showUntrackedFiles', 'no');
+    await writeTree(clone, { 'notes/draft.md': '# Draft\n' });
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('has uncommitted changes') });
+    expect(await exists(join(clone, 'notes', 'draft.md'))).toBe(true);
+  });
+
+  async function stashed() {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await write(clone, 'brain.yaml', (await read(clone, 'brain.yaml')) + '# local edit\n');
+    await git(clone, 'stash');
+    expect((await git(clone, 'status', '--porcelain')).trim()).toBe('');
+    return { root, clone };
+  }
+
+  it('a stash counts as unsaved work', async () => {
+    const { root, clone } = await stashed();
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('brains/brain-sre/ has stashed changes') });
+    expect((await git(clone, 'stash', 'list')).trim().split('\n')).toHaveLength(1);
+  });
+
+  it('--force still unmounts', async () => {
+    const { root } = await stashed();
+    const r = await run(['unmount', 'brain-sre', '--force', '--json'], root);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ removed: true });
+  });
+
   it('unmount protects an unpublished brain', async () => {
     const { root } = await setup();
     const mesh = await read(root, 'mesh.yaml');
     await write(root, 'mesh.yaml', mesh.replace('mounts: []', 'mounts:\n  - id: brain-local\n    mode: contribute'));
+    await git(root, 'commit', '-q', '-am', 'mount brain-local');
     await writeTree(join(root, 'brains', 'brain-local'), { 'brain.yaml': 'x\n' });
     await git(join(root, 'brains', 'brain-local'), 'init', '-q');
     const r = await run(['unmount', 'brain-local', '--json'], root);

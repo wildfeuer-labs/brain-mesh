@@ -24,6 +24,7 @@ export const ErrorCode = {
   NotABrain: 'E_NOT_A_BRAIN',
   NoPushRights: 'E_NO_PUSH_RIGHTS',
   MountDirty: 'E_MOUNT_DIRTY',
+  WorkspaceDirty: 'E_WORKSPACE_DIRTY',
   PinMismatch: 'E_PIN_MISMATCH',
   Downgrade: 'E_DOWNGRADE',
   NoRenderRecord: 'E_NO_RENDER_RECORD',

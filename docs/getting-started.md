@@ -14,23 +14,31 @@ This guide takes you from nothing to a working brain-mesh workspace: a personal 
 - **Claude Code or VS Code with GitHub Copilot.**
 - **Obsidian** (optional), to read and browse the brains.
 
-There is nothing to install: every command runs through `npx`.
+Then install the `brain-mesh` command:
 
-**Windows PowerShell:** write `npx.cmd` wherever this guide says `npx`. PowerShell's execution policy often blocks `npx.ps1`, and `npx.cmd` always works.
+```
+npm install -g brain-mesh-ai-workspace
+```
+
+Check it with `brain-mesh --version`.
+
+**Windows PowerShell:** if PowerShell refuses to run `brain-mesh` because scripts are disabled, type `brain-mesh.cmd` instead. PowerShell's execution policy often blocks the `.ps1` launchers npm installs, and the `.cmd` ones always work. The same goes for `npx`: write `npx.cmd`.
 
 ## 2. Create your workspace
 
 In a new, empty folder:
 
 ```
-npx -y brain-mesh-ai-workspace@latest init
+brain-mesh init
 ```
 
 This creates a private repo `ai-workspace` on your GitHub account, sets up the workspace with your personal brain in `brains/personal/`, and pushes it. Use `--name <repo>` to pick another repo name.
 
 If your organisation blocks repos in your own namespace, `init` says so. Create an empty repo where you can, and pass it with `--remote <url>`.
 
-`mesh.yaml` now pins the brain-mesh version. From here on, every command you or your agent run uses exactly that version: `npx -y brain-mesh-ai-workspace@<pinned version> …`. The skills already know the pinned version.
+`mesh.yaml` now pins the brain-mesh version: the one you installed. Keep the installed `brain-mesh` on that version. Commands that change the workspace refuse with `E_PIN_MISMATCH` when it differs, and `npm install -g brain-mesh-ai-workspace@<pinned version>` puts it back.
+
+Your agent doesn't use the installed command. Its skills run exactly the pinned version through `npx -y brain-mesh-ai-workspace@<pinned version> …`, so installing another version never changes what the agent runs.
 
 ## 3. Open it
 
@@ -40,7 +48,7 @@ If your organisation blocks repos in your own namespace, `init` says so. Create 
 
 ## 4. Let your agent run brain-mesh without asking
 
-Agents call the CLI often, about once per step. Approve brain-mesh once, and only brain-mesh: every rule below includes the `@` after the package name, so no other package matches.
+Agents call the CLI often, about once per step, always through the pinned `npx` form. Approve brain-mesh once, and only brain-mesh: every rule below includes the `@` after the package name, so no other package matches.
 
 **Claude Code:** add this to `.claude/settings.json` in the workspace (create the file if it doesn't exist; it's yours and brain-mesh never touches it):
 
@@ -83,59 +91,63 @@ Every change to your personal brain is committed and pushed for you.
 Your team's brain is its own git repo. Mount it to contribute:
 
 ```
-npx -y brain-mesh-ai-workspace@<pinned version> mount <git url> --mode contribute
+brain-mesh mount <git url> --mode contribute
 ```
 
 Or ask your agent: "Mount <git url> to contribute." Use `--mode read` for a brain you only read.
 
 Changes to a shared brain go through a pull request. When the agent has written something there, it checks it, and opens the PR after you approve. A reviewer agent flags passages that judge people, and you fix those before the PR is opened. Your team reviews and merges the PR on GitHub.
 
-`npx -y brain-mesh-ai-workspace@<pinned version> sync` pulls your workspace and every mounted brain.
+`brain-mesh sync` pulls your workspace and every mounted brain.
 
 ## 7. For team leads: create the team brain
 
 Create an empty repo named after the brain (for example `brain-platform`), then:
 
 ```
-npx -y brain-mesh-ai-workspace@<pinned version> brain new <git url of the empty repo> --description "What this brain knows, one sentence" --owner @your-org/your-team
+brain-mesh brain new <git url of the empty repo> --description "What this brain knows, one sentence" --owner @your-org/your-team
 ```
 
 This pushes the brain template to the repo and mounts it to contribute. Teammates mount it with the URL.
 
 ## 8. A second machine
 
-Clone your workspace repo, then restore it in the clone:
+Clone your workspace repo, install the version pinned in its `mesh.yaml`, then restore the workspace in the clone:
 
 ```
 git clone <your workspace repo url>
 cd ai-workspace        # or your repo's name
-npx -y brain-mesh-ai-workspace@<pinned version> init
+npm install -g brain-mesh-ai-workspace@<pinned version>
+brain-mesh init
 ```
 
-Use the version pinned in `mesh.yaml`. `init` re-renders the agent files, turns on the pre-commit hook and clones every mounted brain.
+`init` re-renders the agent files, turns on the pre-commit hook and clones every mounted brain.
 
 ## 9. Upgrading
 
-Run the upgrade with the new version. First see what changes:
+Install the new version, then see what the upgrade changes:
 
 ```
-npx -y brain-mesh-ai-workspace@<new version> upgrade --dry-run
+npm install -g brain-mesh-ai-workspace@<new version>
+brain-mesh upgrade --dry-run
 ```
 
-Then run it without `--dry-run`. It bumps the pin, re-renders the managed files, and commits and pushes. Your notes, `.local/` and `tools/` are never touched; the personal brain gets its schema upgrade in a second commit. If you edited `.gitattributes` or `brains/.obsidian/app.json`, yours are kept; pass `--accept <path>` to take the new one. Or ask your agent: "Upgrade brain-mesh to <new version>."
+Then run `brain-mesh upgrade` without `--dry-run`. It bumps the pin, re-renders the managed files, and commits and pushes. Your notes, `.local/` and `tools/` are never touched; the personal brain gets its schema upgrade in a second commit. If you edited `.gitattributes` or `brains/.obsidian/app.json`, yours are kept; pass `--accept <path>` to take the new one. Or ask your agent: "Upgrade brain-mesh to <new version>."
 
-On your other machines, run `sync` with the version they have (it pulls the upgrade and warns `W_PIN_CHANGED`), then `init` with the new version.
+On your other machines, run `brain-mesh sync` with the version they have (it pulls the upgrade and warns `W_PIN_CHANGED`), then install the new version and run `brain-mesh init`.
 
 ## 10. When something goes wrong
 
 | You see | Do this |
 | --- | --- |
-| `E_PIN_MISMATCH` | The workspace pins another version. Run the command it names, with the pinned version. |
-| `W_PIN_CHANGED` after `sync` | Another machine upgraded. Run `npx -y brain-mesh-ai-workspace@<the new pin> init`. |
+| `E_PIN_MISMATCH` | The installed `brain-mesh` isn't the version the workspace pins. Run `npm install -g brain-mesh-ai-workspace@<pinned version>`, then the command again. (The message names the `npx` form of the command; that works too.) |
+| `W_PIN_CHANGED` after `sync` | Another machine upgraded. Run `npm install -g brain-mesh-ai-workspace@<the new pin>`, then `brain-mesh init`. |
+| `E_WORKSPACE_DIRTY` | You have uncommitted edits in `mesh.yaml` or `.gitignore`, and the command would commit them. Commit or discard them, then run it again. |
+| `brain-mesh` isn't found after installing | npm's global folder isn't on your `PATH`: `npm prefix -g` shows where it is. Opening a new terminal often fixes it. |
 | `E_GH_AUTH`, "gh is not logged in" | Run `gh auth login`. |
 | `E_GH_MISSING` | Install the GitHub CLI and log in. |
 | `init` can't create the repo | Your organisation may block repos in your namespace: create an empty repo elsewhere and use `--remote <url>`. |
 | `W_NPX_WARM_FAILED` | Harmless: the first agent call takes a few seconds longer. |
-| `doctor` errors | Run `npx -y brain-mesh-ai-workspace@<pinned version> doctor --fix`, then fix what's left by hand; the codes are in [doctor-checks.md](doctor-checks.md). |
+| `doctor` errors | Run `brain-mesh doctor --fix`, then fix what's left by hand; the codes are in [doctor-checks.md](doctor-checks.md). |
 
 Every command takes `--json` and has `--help`. The full command list is in the [README](../README.md#commands).

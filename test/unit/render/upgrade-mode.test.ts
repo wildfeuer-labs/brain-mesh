@@ -156,6 +156,46 @@ describe('seeds in upgrade mode', () => {
   });
 });
 
+describe('the record format', () => {
+  const MSG = '.mesh/render.json has format 2, written by brain-mesh 9.0.0; run npx -y brain-mesh-ai-workspace@9.0.0 upgrade';
+
+  it('a newer record format is refused', async () => {
+    const root = await rendered();
+    await write(root, RECORD_PATH, '{"version":2,"brain_mesh":"9.0.0","files":[]}');
+    await expect(readRecord(root)).rejects.toMatchObject({ code: 'E_DOWNGRADE', message: MSG });
+    await expect(readRecord(root, 'init')).rejects.toMatchObject({ code: 'E_DOWNGRADE', message: MSG.replace(/upgrade$/, 'init') });
+  });
+
+  it('a newer record without brain_mesh points at latest', async () => {
+    const root = await rendered();
+    await write(root, RECORD_PATH, '{"version":2,"files":[]}');
+    await expect(readRecord(root)).rejects.toMatchObject({
+      code: 'E_DOWNGRADE',
+      message: '.mesh/render.json has format 2, written by a newer brain-mesh; run npx -y brain-mesh-ai-workspace@latest upgrade',
+    });
+  });
+
+  it('a record without version is format 1', async () => {
+    const root = await rendered();
+    const rec = JSON.parse(await read(root, RECORD_PATH));
+    delete rec.version;
+    await write(root, RECORD_PATH, JSON.stringify(rec));
+    expect(await readRecord(root)).toMatchObject({ version: 1, files: rec.files });
+  });
+
+  it('render refuses a newer record', async () => {
+    const root = await rendered();
+    await write(root, RECORD_PATH, '{"version":2,"brain_mesh":"9.0.0","files":[]}');
+    const before = await snapshot(root);
+    await expect(renderWorkspace(root, { core: await changedCore({ askLine: 'A new line.' }) })).rejects.toMatchObject({
+      code: 'E_DOWNGRADE',
+      message: MSG.replace(/upgrade$/, 'init'),
+    });
+    await expect(renderWorkspace(root, { core: FIXTURE_CORE, ...UPGRADE })).rejects.toMatchObject({ code: 'E_DOWNGRADE', message: MSG });
+    expect(await snapshot(root)).toEqual(before);
+  });
+});
+
 describe('the record matches disk', () => {
   it('failed write keeps the record entry', async () => {
     const root = await rendered();

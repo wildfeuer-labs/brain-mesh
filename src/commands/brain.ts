@@ -1,13 +1,13 @@
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
-import { assertFreeId, brainIdOf, removeFolder } from '../mount/clone.js';
+import { assertFreeId, brainIdOf, removeOrSay } from '../mount/clone.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { brainFiles, sharedManifest } from '../render/brain.js';
@@ -16,7 +16,7 @@ import { SharedBrainManifestSchema, SUPPORTED_SCHEMA } from '../schemas/brain.js
 import { BrainId } from '../schemas/common.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh } from '../workspace/mesh-edit.js';
-import { assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
+import { assertConfigClean, assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl, isNetworkUrl, repoNameFromUrl } from '../workspace/url.js';
 import { commitDirect } from './commit.js';
 import { record, renderingWorkspaceRoot } from './mount.js';
@@ -86,6 +86,7 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
         throw new CliError(ErrorCode.Usage, `${flag} is not valid for brain.yaml: ${issue?.message ?? 'does not match the schema'}`, ExitCode.Usage);
       }
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'brain new');
       const warnings: Warning[] = [];
       if (url !== null) {
         await checkPushRights(deps.host, url, warnings, RIGHTS_HINT);
@@ -93,6 +94,8 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
       }
 
       const dir = join(root, 'brains', id);
+      let pushed = false;
+      const meshBefore = await readFile(join(root, 'mesh.yaml'));
       try {
         for (const [rel, text] of brainFiles(manifest)) {
           const abs = join(dir, ...rel.split('/'));
@@ -102,13 +105,19 @@ export function brainNewCommand(deps: { host: Host }): CommandDef {
         await gitOk(dir, ['init', '-q', '-b', 'main']);
         await gitOk(dir, ['add', '-A']);
         await gitOk(dir, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Create brain ${id}`]);
-        if (url !== null) await pushToOrigin(dir, url);
+        if (url !== null) {
+          await pushToOrigin(dir, url);
+          pushed = true;
+        }
         await editMesh(root, (ms) => [...ms, url === null ? { id, mode: 'contribute' } : { id, url, mode: 'contribute' }]);
         warnings.push(...(await renderWorkspace(root)).warnings);
       } catch (err) {
-        await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
-        await removeFolder(dir);
-        throw err;
+        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
+        const left = await removeOrSay(dir, `brains/${id}/`, err);
+        if (!pushed) throw left;
+        // The brain is already on the remote: say how to get it back.
+        const hint = `; ${url} already holds the brain: run brain-mesh mount ${url} --mode contribute`;
+        throw left instanceof CliError ? new CliError(left.code, left.message + hint, left.exitCode) : new CliError(ErrorCode.Internal, (left instanceof Error ? firstLine(left.message) : String(left)) + hint);
       }
       const r = await record(root, `Create brain ${id}`);
       warnings.push(...r.warnings);
@@ -138,10 +147,12 @@ export function brainPublishCommand(deps: { host: Host }): CommandDef {
       const name = repoNameFromUrl(url);
       if (name !== id) throw new CliError(ErrorCode.RepoName, `the repo name must be the brain id ${id}, not ${name ?? '(none)'}; a shared brain's id is its repo name`);
       const dir = join(root, 'brains', id);
+      if (!(await exists(join(dir, '.git')))) throw new CliError(ErrorCode.Git, `brains/${id}/ is missing or not a git clone; run brain-mesh sync`);
       if ((await git(dir, ['rev-parse', '--verify', '-q', 'refs/heads/main'])).exitCode !== 0) {
         throw new CliError(ErrorCode.Git, `brains/${id}/ has no main branch to publish`);
       }
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'brain publish');
       const warnings: Warning[] = [];
       await checkPushRights(deps.host, url, warnings, RIGHTS_HINT);
       await assertEmptyRemote(root, url, 'brain publish');
@@ -169,14 +180,6 @@ export interface BrainUpgradeData {
   dryRun: boolean;
 }
 
-/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. */
-async function undoUpgrade(dir: string, paths: string[]): Promise<void> {
-  if (paths.length === 0) return;
-  await git(dir, ['reset', '-q', '--', ...paths]);
-  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(String.fromCharCode(0)).filter((f) => f !== ''));
-  if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
-  for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
-}
 const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade again';
 
 const exists = (p: string) => stat(p).then(() => true, () => false);
@@ -252,7 +255,7 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         return { data: done, text: upgradeText(done, r.commit), warnings };
       } catch (err) {
         const touched = await brainChanges(dir).catch(() => [] as string[]);
-        await undoUpgrade(dir, touched).catch(() => undefined);
+        await undoBrainPaths(dir, touched).catch(() => undefined);
         if (err instanceof CliError && touched.length > 0) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
         throw err;
       }

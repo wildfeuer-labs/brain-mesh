@@ -43,6 +43,23 @@ describe('doctor --fix: links_to', () => {
     expect(parse(await read(root, `${P}/brain.yaml`)).links_to).toEqual(['brain-handbook']);
   });
 
+  it('an unsafe links_to edit is reported and not written', async () => {
+    const root = await fullWorkspace();
+    const text = (await read(root, `${P}/brain.yaml`)).replace(/^links_to:/m, '"links_to":');
+    expect(text).toContain('"links_to":');
+    await write(root, `${P}/brain.yaml`, text);
+    await write(root, `${P}/notes/build-glossary.md`, (await read(root, `${P}/notes/build-glossary.md`)) + '\n[x](../../brain-sre/x.md)\n');
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(await read(root, `${P}/brain.yaml`)).toBe(text);
+    expect(r.json().data.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'generated-block-invalid',
+        path: `${P}/brain.yaml`,
+        message: 'links_to could not be updated without changing other content; set it by hand to [brain-handbook, brain-sre]',
+      }),
+    );
+  });
+
   it('fixed is empty without --fix', async () =>
     expect((await run(['doctor', '--json'], await fullWorkspace())).json().data.fixed).toEqual([]));
 

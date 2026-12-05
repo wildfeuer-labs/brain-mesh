@@ -7,7 +7,7 @@ import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
 import { agentsGenerator } from './agents-md.js';
 import { stripLinksToConflicts } from './blocks.js';
 import { codeownersGenerator } from './codeowners.js';
-import { linksToFor, withLinksTo } from './links-to.js';
+import { linksToEdit, linksToFor } from './links-to.js';
 import { mocGenerator } from './moc.js';
 import { planned, type Generator, type GeneratorResult, type PlannedFile } from './planned.js';
 
@@ -15,8 +15,13 @@ export { planned, type Generator, type GeneratorResult, type PlannedFile } from 
 
 const linksToGenerator: Generator = (ws, b) => {
   if (b.manifestText === null) return { files: [], problems: [] };
-  const next = withLinksTo(stripLinksToConflicts(b.manifestText), linksToFor(ws, b));
-  return { files: [planned('links-to-outdated', b, 'brain.yaml', b.manifestText, next)], problems: [] };
+  const ids = linksToFor(ws, b);
+  const edit = linksToEdit(stripLinksToConflicts(b.manifestText), ids);
+  if (!edit.ok) {
+    const message = `links_to could not be updated without changing other content; set it by hand to [${ids.join(', ')}]`;
+    return { files: [], problems: [finding('generated-block-invalid', { brain: b.id, path: `${b.dir}/brain.yaml`, message })] };
+  }
+  return { files: [planned('links-to-outdated', b, 'brain.yaml', b.manifestText, edit.text)], problems: [] };
 };
 
 /** Generators in run order; later chunks' tasks append theirs. */

@@ -216,7 +216,7 @@ function safePath(p: unknown): p is string {
 }
 
 /** The previous record; entries that are malformed or point outside the workspace are dropped. */
-export async function readRecord(root: string): Promise<RenderRecord | null> {
+export async function readRecord(root: string, command: 'upgrade' | 'init' = 'upgrade'): Promise<RenderRecord | null> {
   const text = await readText(join(root, ...RECORD_PATH.split('/')));
   if (text === null) return null;
   let raw: unknown;
@@ -224,6 +224,16 @@ export async function readRecord(root: string): Promise<RenderRecord | null> {
     raw = JSON.parse(text);
   } catch {
     return null;
+  }
+  // A missing version is format 1; a newer format is not ours to read (or to overwrite).
+  const version = (raw as { version?: unknown } | null)?.version;
+  if (typeof version === 'number' && version > 1) {
+    const by = (raw as { brain_mesh?: unknown }).brain_mesh;
+    const named = typeof by === 'string' && by !== '';
+    throw new CliError(
+      ErrorCode.Downgrade,
+      `${RECORD_PATH} has format ${version}, written by ${named ? `brain-mesh ${by}` : 'a newer brain-mesh'}; run npx -y brain-mesh-ai-workspace@${named ? by : 'latest'} ${command}`,
+    );
   }
   const files = (raw as { files?: unknown } | null)?.files;
   if (!Array.isArray(files)) return null;
@@ -314,7 +324,7 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
     { skills: coreSkills.skills, agents: coreAgents.agents, templates: await readCoreTemplates(core.templatesDir) },
     { skills: localSkills.skills, agents: localAgents.agents, instructions: await readLocalInstructions(root) },
   );
-  const prev = await readRecord(root);
+  const prev = await readRecord(root, opts.seeds === undefined ? 'init' : 'upgrade');
   const prevPaths = new Set((prev?.files ?? []).map((f) => f.path));
   const prevEntry = new Map((prev?.files ?? []).map((f) => [f.path, f]));
   const abs = (rel: string) => join(root, ...rel.split('/'));

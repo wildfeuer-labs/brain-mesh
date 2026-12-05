@@ -1,10 +1,10 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
-import { assertFreeId, brainIdOf, cloneBrain, removeFolder } from '../mount/clone.js';
+import { assertFreeId, brainIdOf, cloneBrain, removeFolder, removeOrSay } from '../mount/clone.js';
 import { packageVersion } from '../meta.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
@@ -12,7 +12,7 @@ import { renderWorkspace } from '../render/workspace.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh, readMounts } from '../workspace/mesh-edit.js';
-import { WORKSPACE_CONFIG, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
+import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 
 export interface MountInfo {
@@ -97,6 +97,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       const id = brainIdOf(url);
       await assertGitIdentity(root);
+      await assertConfigClean(root, 'mount');
       const mounts = await readMounts(root);
       if (mounts.some((m) => m.id === id)) throw new CliError(ErrorCode.MountExists, `${id} is already mounted`);
       await assertFreeId(root, id);
@@ -104,14 +105,14 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
+      const meshBefore = await readFile(join(root, 'mesh.yaml'));
       try {
         await editMesh(root, (ms) => [...ms, { id, url, mode }]);
         const rendered = await renderWorkspace(root);
         warnings.push(...rendered.warnings);
       } catch (err) {
-        await editMesh(root, (ms) => ms.filter((m) => m.id !== id)).catch(() => undefined);
-        await removeFolder(dir);
-        throw err;
+        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
+        throw await removeOrSay(dir, `brains/${id}/`, err);
       }
       const r = await record(root, `Mount ${id} (${mode})`);
       warnings.push(...r.warnings);
@@ -145,12 +146,15 @@ async function unsavedWork(dir: string, mount: Mount): Promise<string | null> {
   if (mount.url === undefined) return `${mount.id} is not published, so brains/${mount.id}/ is its only copy`;
   if (!(await exists(dir))) return null;
   if (!(await exists(join(dir, '.git')))) return `brains/${mount.id}/ is not a git clone, so its files may be the only copy`;
-  const status = await git(dir, ['status', '--porcelain']);
+  const status = await git(dir, ['status', '--porcelain', '--untracked-files=all']);
   if (status.exitCode !== 0) return `git status failed in brains/${mount.id}/: ${firstLine(status.stderr)}`;
   if (status.stdout.trim() !== '') return `brains/${mount.id}/ has uncommitted changes`;
   const ahead = await git(dir, ['log', '--branches', '--not', '--remotes', '--oneline']);
   if (ahead.exitCode !== 0) return `git log failed in brains/${mount.id}/: ${firstLine(ahead.stderr)}`;
   if (ahead.stdout.trim() !== '') return `brains/${mount.id}/ has commits that are on no remote branch`;
+  const stash = await git(dir, ['stash', 'list']);
+  if (stash.exitCode !== 0) return `git stash list failed in brains/${mount.id}/: ${firstLine(stash.stderr)}`;
+  if (stash.stdout.trim() !== '') return `brains/${mount.id}/ has stashed changes`;
   return null;
 }
 
@@ -172,6 +176,7 @@ export const unmountCommandFor = (remove: (dir: string) => Promise<void>): Comma
     if (mount === undefined) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id} is not a mount in mesh.yaml`, ExitCode.Usage);
     const dir = join(root, 'brains', id);
     await assertGitIdentity(root);
+    await assertConfigClean(root, 'unmount');
     if (opts.force !== true) {
       const why = await unsavedWork(dir, mount);
       if (why !== null) throw new CliError(ErrorCode.MountDirty, `${why}; push or copy that work first, or pass --force to delete it`);
