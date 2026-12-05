@@ -13,6 +13,7 @@ export const MeshConfigSchema = z.strictObject({
   version: z.literal(1),
   brain_mesh: SemVer,
   user: GitHubLogin,
+  registry: z.string().min(1).optional(),
   mounts: z.array(MountSchema).default([]),
 });
 

@@ -33,6 +33,12 @@ export const ErrorCode = {
   ReadOnly: 'E_READ_ONLY',
   TypeCollision: 'E_TYPE_COLLISION',
   DoctorErrors: 'E_DOCTOR_ERRORS',
+  NoRegistry: 'E_NO_REGISTRY',
+  NotARegistry: 'E_NOT_A_REGISTRY',
+  RegistryInvalid: 'E_REGISTRY_INVALID',
+  NotRegistered: 'E_NOT_REGISTERED',
+  NotMaintainer: 'E_NOT_MAINTAINER',
+  IdTaken: 'E_ID_TAKEN',
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
