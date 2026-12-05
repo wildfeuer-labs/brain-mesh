@@ -326,6 +326,13 @@ describe('init --registry with an awkward path', () => {
     expect((parse(await git(folder, 'show', 'HEAD:mesh.yaml')) as { registry: string }).registry).toBe(reg);
   });
 
+  it('meshYaml keeps a long url with spaces and " #" on one line', async () => {
+    const { parse } = await import('yaml');
+    const url = `E:/Projects/ai brain-mesh/${'long folder name '.repeat(6)}# x/registry.git`;
+    expect(url.length).toBeGreaterThan(100);
+    expect((parse(meshYaml('octo', '1.0.0', url)) as { registry: string }).registry).toBe(url);
+  });
+
   it('meshYaml keeps a url with ": " intact', async () => {
     const { parse } = await import('yaml');
     const url = 'C:/a b: c #d/reg.git';
