@@ -59,8 +59,12 @@ The version of the brain rules a brain follows, recorded in its manifest; it fix
 _Avoid_: Core version, brain version
 
 **Registry**:
-The list of shared brains that can be discovered and mounted by id.
+The repo listing the shared brains that can be discovered and mounted by id.
 _Avoid_: Catalogue, directory
+
+**Registry entry**:
+One brain's line in the registry, copied from its manifest.
+_Avoid_: Listing, registration record
 
 ## Notes and structure
 

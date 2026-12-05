@@ -8,6 +8,9 @@ describe('jsonSchemaFiles', () => {
   it('brain.schema.json is up to date', async () =>
     expect(jsonSchemaFiles()['brain.schema.json']).toMatchFileSnapshot('../../../schemas/brain.schema.json'));
 
+  it('registry-entry.schema.json is up to date', async () =>
+    expect(jsonSchemaFiles()['registry-entry.schema.json']).toMatchFileSnapshot('../../../schemas/registry-entry.schema.json'));
+
   it('schemas are draft 2020-12 with a title', () => {
     for (const text of Object.values(jsonSchemaFiles())) {
       const s = JSON.parse(text);

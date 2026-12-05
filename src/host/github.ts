@@ -52,10 +52,11 @@ const runGh: GhRunner = async (args, opts = {}) => {
   return { exitCode: r.exitCode ?? 1, stdout: String(r.stdout), stderr: String(r.stderr) };
 };
 
+// The host alias (github.com-<alias>, an SSH config Host) is allowed in the ssh and scp forms only.
 const REPO_URL = [
-  /^https?:\/\/github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
-  /^ssh:\/\/git@github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
-  /^git@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^https?:\/\/(?:[^@/\s]+@)?github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^ssh:\/\/git@github\.com(?::\d+)?(?:-[A-Za-z0-9_.-]+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^(?:[^@/\s:]+@)?github\.com(?:-[A-Za-z0-9_.-]+)?:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
 ];
 
 /** The github.com repo a clone URL names; null for other hosts, local paths and incomplete URLs. */
@@ -83,6 +84,13 @@ const canWrite = (json: unknown) => {
   return p.admin === true || p.maintain === true || p.push === true;
 };
 
+/** 'applied' for a 2xx answer, 'forbidden' for 403 and 404 (no admin rights); anything else is an `E_HOST` error. */
+function settled(status: number, what: string): 'applied' | 'forbidden' {
+  if (status === 200) return 'applied';
+  if (status === 403 || status === 404) return 'forbidden';
+  throw new CliError(ErrorCode.Host, `could not ${what} (HTTP ${status})`);
+}
+
 /** The github.com host through an installed, logged-in `gh` (spec 3). */
 export function githubHost(run: GhRunner = runGh): Host {
   /**
@@ -91,7 +99,7 @@ export function githubHost(run: GhRunner = runGh): Host {
    */
   async function api(
     path: string,
-    o: { method?: 'GET' | 'POST'; body?: unknown; accept?: string } = {},
+    o: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; accept?: string } = {},
   ): Promise<{ status: number; json: unknown }> {
     const args = ['api', path, '--method', o.method ?? 'GET'];
     if (o.accept !== undefined) args.push('-H', `Accept: ${o.accept}`);
@@ -170,6 +178,8 @@ export function githubHost(run: GhRunner = runGh): Host {
 
     repoOf: githubRepoOf,
 
+    cloneUrl: (repo) => `https://github.com/${repo.owner}/${repo.name}.git`,
+
     async permission(repo) {
       const r = await api(`repos/${repo.owner}/${repo.name}`);
       if (r.status === 404) return 'none';
@@ -209,6 +219,38 @@ export function githubHost(run: GhRunner = runGh): Host {
       if (r.status === 200 && typeof j.number === 'number' && typeof j.html_url === 'string') return { number: j.number, url: j.html_url };
       const reason = j.errors?.map((e) => e.message).filter((m) => typeof m === 'string').join('; ') || String(j.message ?? `HTTP ${r.status}`);
       throw new CliError(ErrorCode.PrCreate, `could not open a pull request on ${full} from ${pr.head}: ${reason}`);
+    },
+
+    async setRepoSettings(repo, s) {
+      const full = `${repo.owner}/${repo.name}`;
+      const r = await api(`repos/${full}`, { method: 'PATCH', body: { allow_auto_merge: s.allowAutoMerge, delete_branch_on_merge: s.deleteBranchOnMerge } });
+      return settled(r.status, `change the settings of ${full}`);
+    },
+
+    async protectDefaultBranch(repo, requiredCheck) {
+      const full = `${repo.owner}/${repo.name}`;
+      const body = {
+        name: 'brain-mesh registry',
+        target: 'branch',
+        enforcement: 'active',
+        conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+        rules: [
+          { type: 'pull_request', parameters: { required_approving_review_count: 0, dismiss_stale_reviews_on_push: false, require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: false } },
+          { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, required_status_checks: [{ context: requiredCheck }] } },
+          { type: 'non_fast_forward' },
+          { type: 'deletion' },
+        ],
+      };
+      const r = await api(`repos/${full}/rulesets`, { method: 'POST', body });
+      return settled(r.status, `add a ruleset to ${full}`);
+    },
+
+    async findPullRequest(repo, head) {
+      const full = `${repo.owner}/${repo.name}`;
+      const r = await api(`repos/${full}/pulls?head=${repo.owner}:${head}&state=open`);
+      if (r.status !== 200) throw new CliError(ErrorCode.Host, `could not look for a pull request on ${full} (HTTP ${r.status})`);
+      const first = Array.isArray(r.json) ? (r.json[0] as { html_url?: unknown } | undefined) : undefined;
+      return typeof first?.html_url === 'string' ? first.html_url : null;
     },
   };
 }

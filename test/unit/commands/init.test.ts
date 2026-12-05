@@ -7,7 +7,7 @@ import { run } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
-import { initWorkspace, sharedRemote } from '../../helpers/remotes.js';
+import { initWorkspace, emptyRemote, registryEntry, registryRemote, sharedRemote } from '../../helpers/remotes.js';
 import { PKG_VERSION } from '../../helpers/version.js';
 import { git } from '../../helpers/workspace.js';
 import { meshYaml } from '../../../src/workspace/create.js';
@@ -282,5 +282,60 @@ describe('restore', () => {
     const r = await init(folder, fakeHost({ repoUrl: bare }));
     expect(r.json().error).toMatchObject({ code: 'E_GIT', message: expect.stringContaining('git clone') });
     expect(await readdir(folder)).toEqual(['mesh.yaml']);
+  });
+});
+
+describe('init --registry', () => {
+  it('writes registry: into the first commit', async () => {
+    await isolateGit();
+    const { folder, bare } = await setup();
+    const reg = await registryRemote(await tempDir('bm reg '), 'registry', [registryEntry('brain-a')]);
+    const r = await init(folder, fakeHost({ repoUrl: bare }), '--registry', reg);
+    expect(r.code, r.out).toBe(0);
+    expect(await git(folder, 'show', 'HEAD:mesh.yaml')).toContain(`registry: ${reg}`);
+  });
+
+  it('checks the registry before writing any file', async () => {
+    await isolateGit();
+    const { folder, bare } = await setup();
+    const plain = await emptyRemote(await tempDir('bm reg '), 'plain');
+    const r = await init(folder, fakeHost({ repoUrl: bare }), '--registry', plain);
+    expect(r.json().error.code).toBe('E_NOT_A_REGISTRY');
+    expect(await readdir(folder)).toEqual([]);
+  });
+
+  it('is a usage error in a restore folder', async () => {
+    await isolateGit();
+    const ws = await initWorkspace();
+    const folder = join(await tempDir('bm restore '), 'ws');
+    await git(join(folder, '..'), 'clone', '-q', ws.remote, 'ws');
+    const reg = await registryRemote(ws.base, 'registry', []);
+    const r = await run(['init', '--registry', reg, '--json'], folder);
+    expect(r.json().error).toMatchObject({ code: 'E_USAGE', message: expect.stringContaining('registry use') });
+  });
+});
+
+describe('init --registry with an awkward path', () => {
+  it('quotes a registry url that holds " #" and ": "', async () => {
+    await isolateGit();
+    const { folder, bare } = await setup();
+    const reg = await registryRemote(await tempDir('bm reg # x '), 'registry', [registryEntry('brain-a')]);
+    const r = await init(folder, fakeHost({ repoUrl: bare }), '--registry', reg);
+    expect(r.code, r.out).toBe(0);
+    const { parse } = await import('yaml');
+    expect((parse(await git(folder, 'show', 'HEAD:mesh.yaml')) as { registry: string }).registry).toBe(reg);
+  });
+
+  it('meshYaml keeps a long url with spaces and " #" on one line', async () => {
+    const { parse } = await import('yaml');
+    const url = `E:/Projects/ai brain-mesh/${'long folder name '.repeat(6)}# x/registry.git`;
+    expect(url.length).toBeGreaterThan(100);
+    expect((parse(meshYaml('octo', '1.0.0', url)) as { registry: string }).registry).toBe(url);
+  });
+
+  it('meshYaml keeps a url with ": " intact', async () => {
+    const { parse } = await import('yaml');
+    const url = 'C:/a b: c #d/reg.git';
+    expect((parse(meshYaml('octo', '1.0.0', url)) as { registry: string }).registry).toBe(url);
   });
 });

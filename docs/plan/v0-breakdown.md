@@ -117,7 +117,7 @@ Small fixes the chunk 2 final review raised and left open; none blocks chunk 3.
 - [ ] In non-JSON mode, commander's "Did you mean …?" suggestion makes a usage error two lines (and the suggestion is odd after `--`).
 - [ ] `--help`, `help <command>` and `--version` print plain text even with `--json`; return an envelope or document the exemption.
 - [ ] A command's own `--help` doesn't list `--json` (it is registered once on the program).
-- [ ] `Owner` patterns in `brain.yaml` are looser than `GitHubLogin` (`@a--b`, a trailing hyphen and more than 39 characters pass).
+- [x] `Owner` patterns in `brain.yaml` are looser than `GitHubLogin` (`@a--b`, a trailing hyphen and more than 39 characters pass). (Fixed in chunk 16.)
 
 ## Deferred minors from chunk 3
 
@@ -181,7 +181,7 @@ From the [chunk 8 plan](../superpowers/plans/2026-11-25-chunk-08-host-adapter.md
 
 - [x] Team-repo lookup answering 200 without a `permissions` body reads as `no-write` (a false `owner-no-write`); return `unknown` instead. (Fixed in chunk 13.)
 - [x] The HTTP status is read only from `(HTTP n)`; a bare `gh: HTTP 404` becomes `E_HOST` and skips every network check. Match `\bHTTP (\d{3})\b`. (Fixed in chunk 13.)
-- [ ] `githubRepoOf` misses `https://user@github.com/…`, `ssh://git@github.com:22/…` and user-less scp `github.com:o/r.git`; SSH host aliases (`git@github.com-work:…`) get a misleading "not on github.com" warning.
+- [x] `githubRepoOf` misses `https://user@github.com/…`, `ssh://git@github.com:22/…` and user-less scp `github.com:o/r.git`; SSH host aliases (`git@github.com-work:…`) get a misleading "not on github.com" warning. (Fixed in chunk 16.)
 - [ ] With `gh` missing on non-English Windows, doctor's `W_NETWORK_SKIPPED` quotes cmd's localized text instead of "gh is not installed"; probe `gh --version` once before the first API call.
 - [x] Outside collaborators can't see the org's teams, so every team owner gives `owner-not-found`; confirm in the sandbox run, then return `unknown`. (Chunk 13: a team that only a non-member can't see gives `unknown`.)
 - [x] Owner lookups run one after another (about 0.3–0.5 s each); run them with a bounded `mapLimit`. (Fixed in chunk 13.)
@@ -200,7 +200,8 @@ From the [chunk 9 plan](../superpowers/plans/2026-11-26-chunk-09-mount-lifecycle
 - [x] A user's own uncommitted `mesh.yaml` or `.gitignore` edit goes into the command's commit; document it or stash it. (Fixed in chunk 15.)
 - [x] With no upstream, `sync` says "Workspace pulled; not pushed." (Fixed in chunk 13.)
 - [x] If removing a failed clone also fails, the original error is replaced by `E_INTERNAL`; keep the original. (Fixed in chunk 15.)
-- [ ] Untested: a commit or push failure after the clone, an unreachable URL through `mount`, a relative URL in `brain publish`.
+- [ ] Untested: a commit or push failure after the clone, a relative URL in `brain publish`.
+- [x] Untested: an unreachable URL through `mount`. (Fixed in chunk 16.)
 
 ## Deferred minors from chunk 10
 

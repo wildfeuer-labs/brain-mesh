@@ -82,6 +82,32 @@ export async function setPin(root: string, version: string): Promise<MeshConfig>
   return next.data;
 }
 
+/**
+ * Sets `registry` (the registry repo URL) in `root/mesh.yaml`, keeping comments, header and line
+ * endings. A missing field is inserted right after `user`. Throws `E_MESH_INVALID`, without
+ * writing, when the file or the result fails the schema.
+ */
+export async function setRegistry(root: string, url: string): Promise<MeshConfig> {
+  const path = join(root, 'mesh.yaml');
+  const text = await readFile(path, 'utf8');
+  const crlf = text.includes('\r\n');
+  const doc = parseDocument(text.replace(/\r\n/g, '\n'));
+  if (doc.errors.length > 0) throw invalid(doc.errors[0]!.message.split('\n')[0]!);
+  const current = MeshConfigSchema.safeParse(doc.toJS());
+  if (!current.success) throw invalid(current.error.issues[0]?.message ?? 'does not match the schema');
+  const next = MeshConfigSchema.safeParse({ ...current.data, registry: url });
+  if (!next.success) throw invalid(next.error.issues[0]?.message ?? 'does not match the schema');
+  if (doc.has('registry')) doc.set('registry', url);
+  else {
+    const map = doc.contents as YAMLMap;
+    const at = map.items.findIndex((p) => (p.key as { value?: unknown } | null)?.value === 'user');
+    map.items.splice(at + 1, 0, doc.createPair('registry', url) as (typeof map.items)[number]);
+  }
+  const out = doc.toString({ lineWidth: 0 });
+  await writeFile(path, crlf ? out.replace(/\n/g, '\r\n') : out, 'utf8');
+  return next.data;
+}
+
 /** `root/mesh.yaml`; throws `E_MESH_INVALID` when it cannot be read or fails the schema. */
 export async function readMesh(root: string): Promise<MeshConfig> {
   let raw: unknown;

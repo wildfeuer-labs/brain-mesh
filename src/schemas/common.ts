@@ -6,18 +6,18 @@ export const BrainId = z
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'must be lowercase kebab-case');
 
-/** GitHub login: alphanumerics and single hyphens, not at either end, at most 39 characters. */
-export const GitHubLogin = z
-  .string()
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/, 'must be a GitHub login');
+const LOGIN = '[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}';
 
-/** Owner: "@login" or "@org/team". */
+/** GitHub login: alphanumerics and single hyphens, not at either end, at most 39 characters. */
+export const GitHubLogin = z.string().regex(new RegExp(`^${LOGIN}$`), 'must be a GitHub login');
+
+/** Owner: "@login" or "@org/team", where login and org follow the GitHub login rule. */
 export const Owner = z
   .string()
-  .regex(/^@[A-Za-z0-9][A-Za-z0-9-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/, 'must be "@login" or "@org/team"');
+  .regex(new RegExp(`^@${LOGIN}(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?$`), 'must be "@login" or "@org/team"');
 
 /** Owner without a team part: "@login". */
-export const UserOwner = z.string().regex(/^@[A-Za-z0-9][A-Za-z0-9-]*$/, 'must be "@login"');
+export const UserOwner = z.string().regex(new RegExp(`^@${LOGIN}$`), 'must be "@login"');
 
 /** Exact semantic version, as pinned in mesh.yaml. */
 export const SemVer = z

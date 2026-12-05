@@ -9,7 +9,8 @@ import { read, run, write } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
-import { emptyRemote, initWorkspace, sharedRemote } from '../../helpers/remotes.js';
+import { useRegistry } from '../../../src/commands/registry.js';
+import { emptyRemote, githubAlias, initWorkspace, registryEntry, registryRemote, sharedRemote } from '../../helpers/remotes.js';
 import { git } from '../../helpers/workspace.js';
 import { setPin } from '../../../src/workspace/mesh-edit.js';
 
@@ -91,6 +92,85 @@ describe('mount', () => {
   it('mount rejects an unknown mode', async () => {
     const { root, url } = await setup();
     expect((await mount(root, url, '--mode', 'write')).json().error.code).toBe('E_USAGE');
+  });
+});
+
+describe('mount <id>', () => {
+  const GH = 'https://github.com/acme/brain-sre.git';
+  async function withRegistry(opts: { use?: boolean } = {}) {
+    const base = await tempDir('bm mount id ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    await sharedRemote(base, 'brain-sre');
+    const registry = await registryRemote(base, 'registry', [registryEntry('brain-sre')]);
+    if (opts.use !== false) await useRegistry(ws.root, registry);
+    return ws;
+  }
+
+  it('mounts a registered brain by id', async () => {
+    const { root } = await withRegistry();
+    const r = await mount(root, 'brain-sre');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', url: GH, mode: 'read', registered: true });
+    expect(await read(root, 'mesh.yaml')).toContain(`  - id: brain-sre
+    url: ${GH}
+    mode: read
+`);
+    expect(await exists(join(root, 'brains', 'brain-sre', 'brain.yaml'))).toBe(true);
+  });
+
+  it('a url is not registered', async () => {
+    const { root } = await withRegistry();
+    const r = await mount(root, GH);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.registered).toBe(false);
+  });
+
+  it('contribute needs push rights', async () => {
+    const { root } = await withRegistry();
+    const readOnly = fakeHost({ permissions: { 'acme/brain-sre': 'read' } });
+    const refused = await run(['mount', 'brain-sre', '--mode', 'contribute', '--json'], root, commandsFor(readOnly));
+    expect(refused.json().error.code).toBe('E_NO_PUSH_RIGHTS');
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+  });
+
+  it('an unknown id is E_NOT_REGISTERED and writes nothing', async () => {
+    const { root } = await withRegistry();
+    const mesh = await read(root, 'mesh.yaml');
+    const r = await mount(root, 'brain-nope');
+    expect(r.json().error).toMatchObject({ code: 'E_NOT_REGISTERED', message: expect.stringContaining('registry list') });
+    expect(await read(root, 'mesh.yaml')).toBe(mesh);
+    expect(await exists(join(root, 'brains', 'brain-nope'))).toBe(false);
+  });
+
+  it('an id with no registry is E_NO_REGISTRY', async () => {
+    const { root } = await withRegistry({ use: false });
+    const r = await mount(root, 'brain-sre');
+    expect(r.json().error.code).toBe('E_NO_REGISTRY');
+    expect(r.json().error.message).toContain('./brain-sre');
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+  });
+
+  it('a bare folder name is an id; ./name is the folder', async () => {
+    const { root, base } = await withRegistry();
+    await sharedRemote(base, 'brain-x');
+    await git(root, 'clone', '-q', '--bare', join(base, 'brain-x.git'), 'brain-x');
+    const bare = await mount(root, 'brain-x');
+    expect(bare.json().error.code).toBe('E_NOT_REGISTERED');
+    const rel = await mount(root, './brain-x');
+    expect(rel.code, rel.out).toBe(0);
+    expect(rel.json().data).toMatchObject({ id: 'brain-x', registered: false });
+  });
+});
+
+describe('an unreachable url', () => {
+  it('is E_GIT and leaves no trace', async () => {
+    const { root, base } = await setup();
+    const mesh = await read(root, 'mesh.yaml');
+    const r = await mount(root, join(base, 'missing.git'));
+    expect(r.json().error.code).toBe('E_GIT');
+    expect(await exists(join(root, 'brains', 'missing'))).toBe(false);
+    expect(await read(root, 'mesh.yaml')).toBe(mesh);
   });
 });
 

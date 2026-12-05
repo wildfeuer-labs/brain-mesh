@@ -8,7 +8,9 @@ import { assertFreeId, brainIdOf, cloneBrain, removeFolder, removeOrSay } from '
 import { packageVersion } from '../meta.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
+import { loadRegistry } from '../registry/cache.js';
 import { renderWorkspace } from '../render/workspace.js';
+import { BrainId } from '../schemas/common.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh, readMounts } from '../workspace/mesh-edit.js';
@@ -41,6 +43,12 @@ export async function workspaceRoot(cwd: string): Promise<string> {
  */
 export async function renderingWorkspaceRoot(cwd: string): Promise<string> {
   const root = await workspaceRoot(cwd);
+  await assertPinMatches(root);
+  return root;
+}
+
+/** Throws `E_PIN_MISMATCH` when mesh.yaml pins another version than this CLI. */
+export async function assertPinMatches(root: string): Promise<void> {
   const pin = (await readMesh(root)).brain_mesh;
   if (pin !== packageVersion()) {
     throw new CliError(
@@ -48,7 +56,6 @@ export async function renderingWorkspaceRoot(cwd: string): Promise<string> {
       `this workspace is pinned to brain-mesh ${pin}, but this is ${packageVersion()}; run npx -y brain-mesh-ai-workspace@${pin} init, then use that version`,
     );
   }
-  return root;
 }
 
 /** The `description` of `brains/<id>/brain.yaml`; null when missing or unreadable. */
@@ -77,24 +84,39 @@ export interface MountData {
   path: string;
   commit: string | null;
   pushed: boolean;
+  registered: boolean;
 }
 
-/** `mount <git-url>`: clones a shared brain into `brains/<id>`, records it in mesh.yaml, renders, commits and pushes. */
+/** `mount <id-or-url>`: clones a shared brain into `brains/<id>`, records it in mesh.yaml, renders, commits and pushes. */
 export function mountCommand(deps: { host: Host }): CommandDef {
   return {
     name: 'mount',
     description: 'mount a shared brain: clone it, record it in mesh.yaml, commit and push',
     configure: (cmd) => {
-      cmd.argument('<git-url>', 'clone URL of the shared brain');
+      cmd.argument('<id-or-url>', 'registered brain id, or clone URL of the shared brain');
       cmd.option('--mode <mode>', 'read or contribute', 'read');
     },
     run: async (ctx, args, opts) => {
-      const url = absoluteUrl(args[0]!, ctx.cwd);
       const mode = String(opts.mode);
       if (mode !== 'read' && mode !== 'contribute') throw new CliError(ErrorCode.Usage, `--mode must be read or contribute, not ${mode}`, ExitCode.Usage);
       const root = await renderingWorkspaceRoot(ctx.cwd);
       const warnings: Warning[] = [];
 
+      const arg = args[0]!;
+      const registered = BrainId.safeParse(arg).success;
+      let url: string;
+      if (registered) {
+        const loaded = await loadRegistry(root).catch((err: unknown) => {
+          if (err instanceof CliError && err.code === ErrorCode.NoRegistry) {
+            throw new CliError(err.code, `${err.message}, or write ./${arg} to mount the local folder ${arg}`, err.exitCode);
+          }
+          throw err;
+        });
+        warnings.push(...loaded.warnings);
+        const entry = loaded.entries.find((e) => e.id === arg);
+        if (entry === undefined) throw new CliError(ErrorCode.NotRegistered, `${arg} is not in the registry; run brain-mesh registry list to see what is, or pass a git URL or ./path`, ExitCode.Usage);
+        url = entry.url;
+      } else url = absoluteUrl(arg, ctx.cwd);
       const id = brainIdOf(url);
       await assertGitIdentity(root);
       await assertConfigClean(root, 'mount');
@@ -116,7 +138,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       }
       const r = await record(root, `Mount ${id} (${mode})`);
       warnings.push(...r.warnings);
-      const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed };
+      const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed, registered };
       return { data, text: `Mounted ${id} (${mode}) at brains/${id}/${r.pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, warnings };
     },
   };

@@ -1,15 +1,18 @@
-import { readdir, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Option } from 'commander';
 import { runChecks } from '../doctor/run.js';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
+import { loadRegistry } from '../registry/cache.js';
 import { packageVersion } from '../meta.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { syncWorkspace, type SyncData } from '../mount/sync.js';
 import { renderWorkspace } from '../render/workspace.js';
 import { createWorkspace } from '../workspace/create.js';
+import { absoluteUrl } from '../workspace/url.js';
 import { readMesh } from '../workspace/mesh-edit.js';
 import { loadWorkspace } from '../workspace/load.js';
 import { assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
@@ -109,6 +112,7 @@ export function initCommand(deps: { host: Host; warm?: Warm }): CommandDef {
     configure: (cmd) => {
       cmd.addOption(new Option('--remote <url>', 'use this existing empty repo instead of creating one').conflicts('name'));
       cmd.option('--name <repo>', 'name of the private repo to create', 'ai-workspace');
+      cmd.option('--registry <url>', 'point the new workspace at this brain registry');
     },
     run: async (ctx, _args, opts) => {
       const root = ctx.cwd;
@@ -116,8 +120,23 @@ export function initCommand(deps: { host: Host; warm?: Warm }): CommandDef {
       const name = typeof opts.name === 'string' ? opts.name : 'ai-workspace';
 
       // Everything that can fail is checked before anything is written or created (Ruling 6).
-      if (await assertEmpty(root)) return restore(root, warm);
+      const registry = typeof opts.registry === 'string' ? absoluteUrl(opts.registry, root) : undefined;
+      if (await assertEmpty(root)) {
+        if (registry !== undefined) {
+          throw new CliError(ErrorCode.Usage, 'init --registry is for a new workspace; in a restored one, run brain-mesh registry use <url>', ExitCode.Usage);
+        }
+        return restore(root, warm);
+      }
       await assertGitIdentity(root);
+      if (registry !== undefined) {
+        // Checked in a scratch folder, so nothing lands in the folder init needs empty.
+        const scratch = await mkdtemp(join(tmpdir(), 'bm registry check '));
+        try {
+          await loadRegistry(scratch, registry);
+        } finally {
+          await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
       const user = await deps.host.login();
       let remote: string;
       if (remoteOpt !== undefined) {
@@ -131,7 +150,7 @@ export function initCommand(deps: { host: Host; warm?: Warm }): CommandDef {
       let warnings: Warning[];
       try {
         await gitOk(root, ['init', '-q', '-b', 'main']);
-        ({ warnings } = await createWorkspace(root, { user, pin }));
+        ({ warnings } = await createWorkspace(root, { user, pin, ...(registry === undefined ? {} : { registry }) }));
         await gitOk(root, ['add', '-A']);
         // The first commit mixes personal and other files on purpose (Ruling 7): no user hooks, no signing prompt.
         await gitOk(root, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Create brain-mesh workspace']);

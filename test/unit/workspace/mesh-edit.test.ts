@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { editMesh, setPin } from '../../../src/workspace/mesh-edit.js';
+import { editMesh, setPin, setRegistry } from '../../../src/workspace/mesh-edit.js';
 import { read, write } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 
@@ -88,5 +88,16 @@ describe('setPin', () => {
     const dir = await root();
     await expect(setPin(dir, '')).rejects.toMatchObject({ code: 'E_MESH_INVALID' });
     expect(await read(dir, 'mesh.yaml')).toBe(MESH);
+  });
+});
+
+describe('setRegistry', () => {
+  it('adds the field after user and keeps comments', async () => {
+    const dir = await root();
+    const config = await setRegistry(dir, 'https://github.com/acme/registry');
+    expect(config.registry).toBe('https://github.com/acme/registry');
+    expect(await read(dir, 'mesh.yaml')).toBe(MESH.replace('user: octo-user\n', 'user: octo-user\nregistry: https://github.com/acme/registry\n'));
+    await setRegistry(dir, 'https://github.com/acme/other');
+    expect(await read(dir, 'mesh.yaml')).toBe(MESH.replace('user: octo-user\n', 'user: octo-user\nregistry: https://github.com/acme/other\n'));
   });
 });

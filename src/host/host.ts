@@ -29,10 +29,21 @@ export interface Host {
   createPrivateRepo(name: string): Promise<string>;
   /** The repo a clone URL names on this host; null when the URL is not on this host. */
   repoOf(url: string): RepoRef | null;
+  /** The canonical clone URL of `repo` on this host (https, so it works without an SSH key). */
+  cloneUrl(repo: RepoRef): string;
   /** The authenticated user's access to `repo`; 'none' when the host answers 404. */
   permission(repo: RepoRef): Promise<Permission>;
   /** Whether `owner` ("@login" or "@org/team") exists and has write access to `repo`. */
   ownerStatus(owner: string, repo: RepoRef): Promise<OwnerStatus>;
   /** Opens a pull request. Throws `E_PR_CREATE` with the host's reason (e.g. one already exists for `head`). */
   createPullRequest(pr: PullRequestInput): Promise<{ number: number; url: string }>;
+  /** Turns on auto-merge and delete-branch-on-merge for `repo`; 'forbidden' when the host answers 403 or 404 (not an admin). */
+  setRepoSettings(repo: RepoRef, s: { allowAutoMerge: boolean; deleteBranchOnMerge: boolean }): Promise<'applied' | 'forbidden'>;
+  /**
+   * Adds a ruleset on the default branch: a pull request is required (no approvals), the status check
+   * `requiredCheck` must pass, and force pushes and deletion are blocked. 'forbidden' on 403 or 404.
+   */
+  protectDefaultBranch(repo: RepoRef, requiredCheck: string): Promise<'applied' | 'forbidden'>;
+  /** The URL of the open pull request from branch `head` of `repo` itself; null when there is none. */
+  findPullRequest(repo: RepoRef, head: string): Promise<string | null>;
 }
