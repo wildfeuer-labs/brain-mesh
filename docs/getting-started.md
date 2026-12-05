@@ -151,11 +151,13 @@ A registry lists your company's shared brains, so people mount them by id and yo
 
 A pull request that only adds one new `brains/<id>.yaml` and passes `brain-mesh registry check` is merged by the workflow. Every other change (an edit, a removal, several files) waits for a person.
 
+The automatic merge is a convenience, not a security boundary: a pull request can also edit the workflow itself. The ruleset is what protects the registry. If you need a hard boundary, require reviews and add code owners for `.github/` as well as `brains/`, as below.
+
 **Tighten it** in GitHub, without changing brain-mesh:
 
 - Require reviews: raise the approvals in the ruleset. Additions then merge once approved.
-- Review additions by owners: add a `CODEOWNERS` file that covers `brains/`, and turn on *Require review from Code Owners* in the ruleset, with at least one approval. A `CODEOWNERS` file alone requires nothing.
-- Turn auto-merge off for good: delete the `merge` job from `.github/workflows/registry.yml`.
+- Review additions by owners: add a `CODEOWNERS` file that covers `.github/` and `brains/`, and turn on *Require review from Code Owners* in the ruleset, with at least one approval. A `CODEOWNERS` file alone requires nothing.
+- Turn auto-merge off: delete the `merge` job from `.github/workflows/registry.yml`, and also require reviews, since a pull request could add the job back.
 
 **Bump the pin.** The workflow runs a fixed brain-mesh version. To move to another one, edit the version in `.github/workflows/registry.yml` and open a pull request. There is no command for it.
 
