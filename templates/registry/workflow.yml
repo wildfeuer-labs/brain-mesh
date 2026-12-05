@@ -18,8 +18,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The CLI is installed outside the checkout with an empty user config, so nothing the pull
+      # request commits (an .npmrc, node_modules) can replace the checker.
+      - name: Install brain-mesh outside the checkout
+        working-directory: ${{ runner.temp }}
+        env:
+          NPM_CONFIG_USERCONFIG: ${{ runner.temp }}/empty-npmrc
+        run: |
+          touch "$NPM_CONFIG_USERCONFIG"
+          npm install --prefix "$RUNNER_TEMP/bm" brain-mesh-ai-workspace@{{pin}}
       - id: check
-        run: npx -y brain-mesh-ai-workspace@{{pin}} registry check --base ${{ github.event.pull_request.base.sha }}
+        run: '"$RUNNER_TEMP/bm/node_modules/.bin/brain-mesh" registry check --base ${{ github.event.pull_request.base.sha }}'
 
   merge:
     needs: check
@@ -33,4 +42,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash
+          # Only the commit the check passed may merge; a commit pushed later stops the merge.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash
