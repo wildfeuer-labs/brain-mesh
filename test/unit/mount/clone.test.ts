@@ -37,6 +37,14 @@ describe('cloneBrain', () => {
     expect(await exists(join(root, 'brains', 'brain-sre', 'brain.yaml'))).toBe(false);
   });
 
+  it('passes a url that starts with a dash to git as a url, not an option', async () => {
+    const { root } = await setup();
+    const err = await cloneBrain(root, '-brain-sre', { id: 'brain-sre' }).catch((e: unknown) => e);
+    expect(err).toMatchObject({ code: 'E_GIT' });
+    expect((err as Error).message).toContain("'-brain-sre' does not exist");
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+  });
+
   it('refuses an id that is not kebab-case', async () => {
     const { base, root } = await setup();
     const url = await sharedRemote(base, 'Brain_SRE');

@@ -61,7 +61,7 @@ export async function cloneBrain(root: string, url: string, opts: { id?: string 
     throw await removeOrSay(dir, `brains/${id}/`, err);
   };
 
-  const clone = await git(join(root, 'brains'), ['clone', '-q', url, id], { network: true });
+  const clone = await git(join(root, 'brains'), ['clone', '-q', '--', url, id], { network: true });
   if (clone.exitCode !== 0) return fail(new CliError(ErrorCode.Git, `could not clone ${url}: ${firstLine(clone.stderr)}`));
 
   let raw: unknown;

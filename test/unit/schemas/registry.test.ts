@@ -23,6 +23,11 @@ describe('RegistryEntrySchema', () => {
   });
   it('rejects unknown keys', () => expect(RegistryEntrySchema.safeParse({ ...ENTRY, extra: 1 }).success).toBe(false));
   it('rejects topics that are not kebab-case', () => expect(RegistryEntrySchema.safeParse({ ...ENTRY, topics: ['CI'] }).success).toBe(false));
+  it('rejects a url that starts with a dash', () => {
+    const r = RegistryEntrySchema.safeParse({ ...ENTRY, url: '--upload-pack=touch x' });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBe('must not start with "-"');
+  });
   it('rejects empty name, url and description', () => {
     for (const k of ['name', 'url', 'description']) expect(RegistryEntrySchema.safeParse({ ...ENTRY, [k]: '' }).success).toBe(false);
   });

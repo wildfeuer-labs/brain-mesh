@@ -8,7 +8,7 @@ export const REGISTRY_VERSION = 1;
 export const RegistryEntrySchema = z.strictObject({
   id: BrainId,
   name: z.string().min(1),
-  url: z.string().min(1),
+  url: z.string().min(1).refine((u) => !u.startsWith('-'), 'must not start with "-"'),
   description: z.string().min(1),
   topics: z.array(BrainId).optional(),
   owner: Owner,
