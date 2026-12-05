@@ -19,7 +19,7 @@ A pull request that only adds one new `brains/<id>.yaml` and passes `brain-mesh 
 ## Tighten it
 
 - Require reviews: raise the approvals of the pull request rule in the repo's ruleset.
-- Review additions by owners: add a CODEOWNERS file that covers `brains/`.
+- Review additions by owners: add a CODEOWNERS file that covers `brains/`, and turn on "Require review from Code Owners" in the ruleset, with at least one approval.
 - Turn auto-merge off for good: delete the `merge` job from `.github/workflows/registry.yml`.
 
 ## Update the pinned version

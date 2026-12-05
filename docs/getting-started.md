@@ -145,16 +145,16 @@ A registry lists your company's shared brains, so people mount them by id and yo
    ```
    brain-mesh registry new <git url of the empty repo>
    ```
-   This pushes `registry.yaml`, a README and the workflow `.github/workflows/registry.yml`. The workflow runs brain-mesh at the version that ran `registry new`. If you are an admin of the repo, the command also allows auto-merge, deletes branches on merge and adds a ruleset: changes only through a pull request, with the `check` job required. Run inside a workspace, it then uses the registry there too.
+   This pushes `registry.yaml`, a README and the workflow `.github/workflows/registry.yml`. The workflow runs brain-mesh at the version that ran `registry new`. If you are an admin of the repo, the command also allows auto-merge, deletes branches on merge and adds a ruleset on the default branch: changes only through a pull request (0 approvals), the `check` job required, no force-push and no deletion. Run inside a workspace, it then uses the registry there too.
 3. **Give the people who register write access** to the registry repo. A registration is a branch and a pull request in it, not a fork.
-4. **If you aren't an admin**, `registry new` warns `W_REGISTRY_SETTINGS_SKIPPED` and changes no settings. Ask an admin, or do it yourself in the repo's settings: allow auto-merge, delete branches on merge, and add a ruleset on the default branch that requires a pull request (0 approvals) and the status check `check`. Without these, plain additions don't merge on their own.
+4. **If you aren't an admin**, `registry new` warns `W_REGISTRY_SETTINGS_SKIPPED` and changes no settings. Ask an admin, or do it yourself in the repo's settings: allow auto-merge, delete branches on merge, and add a ruleset on the default branch that requires a pull request (0 approvals) and the status check `check`, and blocks force-push and deletion. Without these, plain additions don't merge on their own.
 
 A pull request that only adds one new `brains/<id>.yaml` and passes `brain-mesh registry check` is merged by the workflow. Every other change (an edit, a removal, several files) waits for a person.
 
 **Tighten it** in GitHub, without changing brain-mesh:
 
 - Require reviews: raise the approvals in the ruleset. Additions then merge once approved.
-- Review additions by owners: add a `CODEOWNERS` file that covers `brains/`.
+- Review additions by owners: add a `CODEOWNERS` file that covers `brains/`, and turn on *Require review from Code Owners* in the ruleset, with at least one approval. A `CODEOWNERS` file alone requires nothing.
 - Turn auto-merge off for good: delete the `merge` job from `.github/workflows/registry.yml`.
 
 **Bump the pin.** The workflow runs a fixed brain-mesh version. To move to another one, edit the version in `.github/workflows/registry.yml` and open a pull request. There is no command for it.
@@ -178,6 +178,8 @@ Then:
 | `W_NPX_WARM_FAILED` | Harmless: the first agent call takes a few seconds longer. |
 | `E_NO_REGISTRY` | The workspace has no registry. Run `brain-mesh registry use <url>`. |
 | `E_NOT_REGISTERED` | The id isn't in the registry. Check it with `brain-mesh registry list`, or ask the brain's maintainer to run `brain-mesh register <id>`. |
+| `E_NOT_A_REGISTRY` | The URL has no valid `registry.yaml`. Check the URL, or set the repo up with `brain-mesh registry new <url>`. |
+| `W_REGISTRY_ENTRY_INVALID` | One file in the registry's `brains/` is malformed and was left out of the list. Ask whoever maintains the registry to fix it; `brain-mesh registry check` run in the registry repo names the problem. |
 | `W_REGISTRY_STALE` | The registry couldn't be fetched, so the last copy was used. Check your network and `gh` login. |
 | `doctor` errors | Run `brain-mesh doctor --fix`, then fix what's left by hand; the codes are in [doctor-checks.md](doctor-checks.md). |
 
