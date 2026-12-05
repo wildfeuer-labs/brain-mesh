@@ -12,7 +12,7 @@ import { CliError, ErrorCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
 import { renderWorkspace } from '../render/workspace.js';
 import { readMesh, readMounts, setRegistry } from '../workspace/mesh-edit.js';
-import { assertConfigClean, assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
+import { assertConfigClean, assertEmptyRemote, assertGitIdentity, identityArgs } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 import { classifyChange, validateRegistry, type ChangeKind, type RegistryProblem } from '../registry/validate.js';
 
@@ -112,8 +112,11 @@ const settingsSkipped = (reason?: string): Warning => ({
   message: `the repo settings were not changed${reason === undefined ? '' : ` (${reason})`}; an admin of the repo should allow auto-merge, add a ruleset on the default branch to require a pull request (no approvals needed) and the \`check\` status check, and turn on delete branch on merge`,
 });
 
-/** The registry repo's first commit, pushed to `url` from a temporary folder that is removed afterwards. */
-async function pushNewRegistry(url: string): Promise<string> {
+/**
+ * The registry repo's first commit, pushed to `url` from a temporary folder that is removed afterwards.
+ * `identity` is `identityArgs` of the workspace, or empty outside one (git's own identity).
+ */
+async function pushNewRegistry(url: string, identity: string[]): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'brain-mesh-registry-'));
   try {
     const files = { ...(await registryFiles(packageVersion())), 'brains/.gitkeep': '' };
@@ -124,7 +127,7 @@ async function pushNewRegistry(url: string): Promise<string> {
     }
     await gitOk(dir, ['init', '-q', '-b', 'main']);
     await gitOk(dir, ['add', '-A']);
-    await gitOk(dir, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Set up brain-mesh registry']);
+    await gitOk(dir, [...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Set up brain-mesh registry']);
     const commit = await gitOk(dir, ['rev-parse', 'HEAD']);
     const push = await git(dir, ['push', '-q', url, 'main'], { network: true });
     if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${push.stderr.trim().split('\n')[0]}`);
@@ -152,7 +155,7 @@ export function registryNewCommand(deps: { host: Host }): CommandDef {
         await assertConfigClean(root, 'registry new');
       }
       await assertEmptyRemote(ctx.cwd, url, 'registry new');
-      const commit = await pushNewRegistry(url);
+      const commit = await pushNewRegistry(url, root === null ? [] : await identityArgs(root));
 
       const warnings: Warning[] = [];
       let settings: 'applied' | 'skipped' = 'skipped';

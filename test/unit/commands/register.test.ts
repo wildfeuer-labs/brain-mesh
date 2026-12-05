@@ -54,6 +54,14 @@ describe('register', () => {
     expect(check.json().data.auto_merge).toBe(true);
   });
 
+  it("commits with the workspace's own git identity", async () => {
+    const { root, bare, register } = await setup();
+    await git(root, 'config', 'user.name', 'Workspace Person');
+    await git(root, 'config', 'user.email', 'ws@example.invalid');
+    expect((await register()).code).toBe(0);
+    expect((await git(bare, 'log', '-1', '--format=%an <%ae>|%cn <%ce>', BRANCH)).trim()).toBe('Workspace Person <ws@example.invalid>|Workspace Person <ws@example.invalid>');
+  });
+
   it('unpushed manifest edits are not registered', async () => {
     const { root, bare, base, register } = await setup();
     await write(join(root, 'brains', 'brain-sre'), 'brain.yaml', (await read(join(root, 'brains', 'brain-sre'), 'brain.yaml')).replace('The brain-sre brain.', 'Local edit.'));

@@ -8,7 +8,7 @@ import { CliError, ErrorCode, type Warning } from '../output.js';
 import { SharedBrainManifestSchema } from '../schemas/brain.js';
 import { RegistryEntrySchema, type RegistryEntry } from '../schemas/registry.js';
 import { readMesh, readMounts } from '../workspace/mesh-edit.js';
-import { assertGitIdentity } from '../workspace/repo.js';
+import { assertGitIdentity, identityArgs } from '../workspace/repo.js';
 import { loadRegistry } from './cache.js';
 
 export interface RegisterData {
@@ -118,6 +118,7 @@ export async function registerBrain(o: { root: string; id: string; update: boole
   }
 
   await assertGitIdentity(root);
+  const identity = await identityArgs(root);
   const message = `${existing === undefined ? 'Register' : 'Update'} ${id}`;
   const dir = await mkdtemp(join(tmpdir(), 'brain-mesh-register-'));
   try {
@@ -128,7 +129,7 @@ export async function registerBrain(o: { root: string; id: string; update: boole
     await mkdir(join(work, 'brains'), { recursive: true });
     await writeFile(join(work, 'brains', `${id}.yaml`), stringify(entry), 'utf8');
     await gitOk(work, ['add', '--', `brains/${id}.yaml`]);
-    await gitOk(work, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', message]);
+    await gitOk(work, [...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', message]);
     const push = await git(work, ['push', '-q', 'origin', branch], { network: true });
     if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push of ${branch} to ${cloneUrl} failed: ${firstLine(push.stderr)}`);
     const body = `${entry.description}\n\nOwner: ${entry.owner}`;

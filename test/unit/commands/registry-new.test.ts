@@ -96,6 +96,17 @@ describe('registry new', () => {
     expect(r.json().warnings.map((w: { code: string }) => w.code)).toContain('W_REGISTRY_SETTINGS_SKIPPED');
   });
 
+  it("inside a workspace the registry's first commit uses the workspace's git identity", async () => {
+    await isolateGit();
+    const ws = await initWorkspace();
+    await git(ws.root, 'config', 'user.name', 'Workspace Person');
+    await git(ws.root, 'config', 'user.email', 'ws@example.invalid');
+    const bare = await emptyRemote(ws.base, 'registry');
+    const r = await run(['registry', 'new', bare, '--json'], ws.root, [registryNewCommand({ host: fakeHost() })]);
+    expect(r.code, r.out).toBe(0);
+    expect((await git(bare, 'log', '-1', '--format=%an <%ae>|%cn <%ce>', 'main')).trim()).toBe('Workspace Person <ws@example.invalid>|Workspace Person <ws@example.invalid>');
+  });
+
   it('a workspace problem stops it before anything is pushed', async () => {
     await isolateGit();
     const ws = await initWorkspace();
