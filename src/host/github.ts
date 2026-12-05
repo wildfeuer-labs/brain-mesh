@@ -52,10 +52,11 @@ const runGh: GhRunner = async (args, opts = {}) => {
   return { exitCode: r.exitCode ?? 1, stdout: String(r.stdout), stderr: String(r.stderr) };
 };
 
+// The host alias (github.com-<alias>, an SSH config Host) is allowed in the ssh and scp forms only.
 const REPO_URL = [
-  /^https?:\/\/github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
-  /^ssh:\/\/git@github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
-  /^git@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^https?:\/\/(?:[^@/\s]+@)?github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^ssh:\/\/git@github\.com(?::\d+)?(?:-[A-Za-z0-9_.-]+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
+  /^(?:[^@/\s:]+@)?github\.com(?:-[A-Za-z0-9_.-]+)?:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i,
 ];
 
 /** The github.com repo a clone URL names; null for other hosts, local paths and incomplete URLs. */
@@ -169,6 +170,8 @@ export function githubHost(run: GhRunner = runGh): Host {
     },
 
     repoOf: githubRepoOf,
+
+    cloneUrl: (repo) => `https://github.com/${repo.owner}/${repo.name}.git`,
 
     async permission(repo) {
       const r = await api(`repos/${repo.owner}/${repo.name}`);

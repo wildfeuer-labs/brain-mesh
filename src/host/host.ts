@@ -29,6 +29,8 @@ export interface Host {
   createPrivateRepo(name: string): Promise<string>;
   /** The repo a clone URL names on this host; null when the URL is not on this host. */
   repoOf(url: string): RepoRef | null;
+  /** The canonical clone URL of `repo` on this host (https, so it works without an SSH key). */
+  cloneUrl(repo: RepoRef): string;
   /** The authenticated user's access to `repo`; 'none' when the host answers 404. */
   permission(repo: RepoRef): Promise<Permission>;
   /** Whether `owner` ("@login" or "@org/team") exists and has write access to `repo`. */

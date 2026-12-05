@@ -166,6 +166,23 @@ describe('githubHost operations', () => {
     expect(githubHost(stub({})).repoOf('git@github.com:acme/brain-x.git')).toEqual(REPO);
   });
 
+  it('repoOf accepts a user, a port, no user, and an SSH host alias', () => {
+    for (const u of [
+      'https://user@github.com/acme/brain-x.git',
+      'ssh://git@github.com:22/acme/brain-x.git',
+      'github.com:acme/brain-x.git',
+      'git@github.com-work:acme/brain-x.git',
+      'ssh://git@github.com-work/acme/brain-x',
+    ]) expect(githubRepoOf(u), u).toEqual(REPO);
+    for (const u of ['https://gitlab.com/acme/brain-x.git', 'git@example.com:acme/brain-x.git', 'https://github.com-work/acme/brain-x.git']) {
+      expect(githubRepoOf(u), u).toBeNull();
+    }
+  });
+
+  it('cloneUrl is the canonical https URL', () => {
+    expect(githubHost(stub({})).cloneUrl(REPO)).toBe('https://github.com/acme/brain-x.git');
+  });
+
   it('permission', async () => {
     const perms = (p: Record<string, boolean>) => stub({ 'api repos/acme/brain-x --method GET': json({ permissions: p }) });
     const base = { admin: false, maintain: false, push: false, triage: false, pull: false };

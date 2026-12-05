@@ -46,6 +46,7 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
       return o.repoUrl ?? `https://github.com/${o.login ?? 'octo-user'}/${name}.git`;
     },
     repoOf: githubRepoOf,
+    cloneUrl: (repo) => `https://github.com/${repo.owner}/${repo.name}.git`,
     async permission(repo) {
       const key = `${repo.owner}/${repo.name}`;
       step(`permission ${key}`);
