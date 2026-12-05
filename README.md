@@ -2,6 +2,25 @@
 
 brain-mesh gives every user an AI workspace with a personal brain and mounted shared team brains, all plain markdown in git, usable from Claude Code, GitHub Copilot and Obsidian. See the [specification](docs/spec.md) and the [glossary](GLOSSARY.md).
 
+## Why brain-mesh
+
+Your team's knowledge lives in people's heads, chat threads, meeting notes and a wiki nobody trusts. Ask an AI assistant about it and it either knows nothing or forgets after the session. Writing things down takes effort, so people stop; what does get written goes stale, because nobody owns it.
+
+A markdown second brain in git is a good start, but it stays one person's brain. brain-mesh connects brains across teams: you keep a personal brain and mount the shared brains of the teams you work with, so your agent can find and add knowledge across team boundaries. Shared brains stay healthy as many people write to them, a new user starts with everything set up, and every user can extend the workspace with their own tools.
+
+### What sets it apart
+
+- **Brains connected across teams, with clear read and contribute roles.** Each team's knowledge lives in its own shared brain, and you mount the ones you need next to your personal brain. You mount a brain to *read* or to *contribute*: your agent never proposes changes to a brain you only read, and `contribute` is checked against your push rights. Notes link across brains, and when an answer lives in a brain you haven't mounted, the agent says which one. Your agent answers from your team's knowledge and the neighbouring teams' with sources, and when nothing answers a question it names the owner to ask. Brains are mounted by git URL for now; a registry to discover them is planned.
+- **Built-in health checks keep quality from drifting.** `brain-mesh doctor` checks every brain against more than 40 rules: notes in the right folders with the right type and required fields, no broken or dangling links, valid owners who can actually review, no code or client config hidden in a shared brain. With `--fix` it regenerates what can drift, such as tables of contents, cross-brain links, `CODEOWNERS` and agent instructions. Your agent runs it after every write, and a shared-brain change is checked again before its pull request opens. A brain with many writers keeps the same structure as on day one. `doctor` checks structure and consistency; whether a note is still true is the owner's call, and every shared change reaches them as a reviewed pull request.
+- **Ready to work from the first command.** `brain-mesh init` sets up a workspace with a structured personal brain, instructions for Claude Code and GitHub Copilot, an Obsidian vault and skills for the everyday work: *capture* a thought or transcript, *ingest* it into structured notes, *ask* a question across your brains, *contribute* a change to a team, *define a type* for a new kind of note. The agent shows its proposal and writes only what you approve. There is no structure to design and no prompt to write before you can start.
+- **A workspace you can extend.** Next to your notes, the workspace holds your own tooling: scripts and tools in `tools/` (scaffolded with TypeScript and tests), your own skills and agents, and extra agent instructions in `.local/`. A skill of your own can replace a core one of the same name. Teams can add their own note types and fields to a shared brain. `brain-mesh upgrade` brings new core features and leaves your additions in place, and shows the diff when a core skill you replaced has changed. Code stays in the workspace and never in a shared brain, so mounting a brain never runs someone else's code on your machine.
+
+All of it is plain markdown in git, with no server or database: brains are ordinary repositories that open in Obsidian, and shared changes go through pull requests that the brain's owner reviews.
+
+### How it works
+
+`brain-mesh init` creates your **workspace**, a private git repo holding your personal brain, the instructions and skills your agent follows, and `mesh.yaml`, which lists the shared brains you have mounted. Each shared brain is its own repo, cloned into `brains/<id>/`. The `brain-mesh` CLI does everything that must be exact: creating, mounting, syncing, committing and checking brains. Your agent does the judgement work, such as what a note says and where it goes, and you approve it.
+
 ## Get started
 
 Needs Node 22.12 or newer, git, and the GitHub CLI (`gh`) logged in. Install the `brain-mesh` command once:
