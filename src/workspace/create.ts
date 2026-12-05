@@ -12,8 +12,9 @@ const TOOLS = ['package.json', 'tsconfig.json', 'README.md'];
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `mesh.yaml` of a new workspace with no mounts. */
-export function meshYaml(user: string, pin: string): string {
-  return `# yaml-language-server: $schema=${MESH_SCHEMA_URL}\nversion: 1\nbrain_mesh: ${pin}\nuser: ${user}\nmounts: []\n`;
+export function meshYaml(user: string, pin: string, registry?: string): string {
+  const reg = registry === undefined ? '' : `registry: ${registry}\n`;
+  return `# yaml-language-server: $schema=${MESH_SCHEMA_URL}\nversion: 1\nbrain_mesh: ${pin}\nuser: ${user}\n${reg}mounts: []\n`;
 }
 
 /**
@@ -23,7 +24,7 @@ export function meshYaml(user: string, pin: string): string {
  */
 export async function createWorkspace(
   root: string,
-  o: { user: string; pin: string; core?: CoreSource },
+  o: { user: string; pin: string; registry?: string; core?: CoreSource },
 ): Promise<{ files: string[]; warnings: Warning[] }> {
   const core = o.core ?? packageCore();
   const files = new Set<string>();
@@ -34,7 +35,7 @@ export async function createWorkspace(
     files.add(rel);
   };
 
-  await put('mesh.yaml', meshYaml(o.user, o.pin));
+  await put('mesh.yaml', meshYaml(o.user, o.pin, o.registry));
   for (const [rel, text] of brainFiles(personalManifest(o.user), core.templatesDir)) await put(`brains/personal/${rel}`, text);
   for (const name of TOOLS) await put(`tools/${name}`, await readFile(join(core.templatesDir, 'tools', name), 'utf8'));
 

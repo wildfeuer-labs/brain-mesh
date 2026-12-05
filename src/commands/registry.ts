@@ -1,6 +1,12 @@
 import { appendFile } from 'node:fs/promises';
 import type { CommandDef } from '../main.js';
-import { CliError, ErrorCode } from '../output.js';
+import { renderingWorkspaceRoot, record } from './mount.js';
+import { CliError, ErrorCode, type Warning } from '../output.js';
+import { loadRegistry } from '../registry/cache.js';
+import { renderWorkspace } from '../render/workspace.js';
+import { readMesh, setRegistry } from '../workspace/mesh-edit.js';
+import { assertConfigClean, assertGitIdentity } from '../workspace/repo.js';
+import { absoluteUrl } from '../workspace/url.js';
 import { classifyChange, validateRegistry, type ChangeKind, type RegistryProblem } from '../registry/validate.js';
 
 export interface RegistryCheckData {
@@ -30,5 +36,40 @@ export const registryCheckCommand: CommandDef = {
     const data: RegistryCheckData = { valid, problems, change, auto_merge: autoMerge };
     const text = autoMerge ? `registry is valid; ${(change as { id: string }).id} is a plain addition (auto-merge)` : 'registry is valid';
     return { data, text };
+  },
+};
+
+/**
+ * Points the workspace at the registry `url`: checks git identity, a clean `mesh.yaml` and the
+ * registry itself before touching `mesh.yaml`, then sets it, renders, commits and pushes.
+ * The same URL again changes nothing (`commit: null`).
+ */
+export async function useRegistry(root: string, url: string): Promise<{ commit: string | null; pushed: boolean; warnings: Warning[]; brains: number }> {
+  await assertGitIdentity(root);
+  await assertConfigClean(root, 'registry use');
+  const loaded = await loadRegistry(root, url);
+  const warnings = [...loaded.warnings];
+  if ((await readMesh(root)).registry === url) return { commit: null, pushed: false, warnings, brains: loaded.entries.length };
+  await setRegistry(root, url);
+  warnings.push(...(await renderWorkspace(root)).warnings);
+  const r = await record(root, `Use registry ${url}`);
+  warnings.push(...r.warnings);
+  return { commit: r.commit, pushed: r.pushed, warnings, brains: loaded.entries.length };
+}
+
+/** `registry use <url>`: sets the registry of this workspace in mesh.yaml. */
+export const registryUseCommand: CommandDef = {
+  name: 'registry use',
+  description: 'set the brain registry of this workspace: record it in mesh.yaml, commit and push',
+  configure: (cmd) => {
+    cmd.argument('<url>', 'clone URL of the registry');
+  },
+  run: async (ctx, args) => {
+    const url = absoluteUrl(args[0]!, ctx.cwd);
+    const root = await renderingWorkspaceRoot(ctx.cwd);
+    const { brains, commit, pushed, warnings } = await useRegistry(root, url);
+    const data = { registry: url, brains, commit, pushed };
+    const text = commit === null ? `Registry is already ${url} (${brains} brains).` : `Using registry ${url} (${brains} brains)${pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`;
+    return { data, text, warnings };
   },
 };
