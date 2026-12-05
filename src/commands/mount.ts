@@ -106,7 +106,12 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       const registered = BrainId.safeParse(arg).success;
       let url: string;
       if (registered) {
-        const loaded = await loadRegistry(root);
+        const loaded = await loadRegistry(root).catch((err: unknown) => {
+          if (err instanceof CliError && err.code === ErrorCode.NoRegistry) {
+            throw new CliError(err.code, `${err.message}, or write ./${arg} to mount the local folder ${arg}`, err.exitCode);
+          }
+          throw err;
+        });
         warnings.push(...loaded.warnings);
         const entry = loaded.entries.find((e) => e.id === arg);
         if (entry === undefined) throw new CliError(ErrorCode.NotRegistered, `${arg} is not in the registry; run brain-mesh registry list to see what is, or pass a git URL or ./path`, ExitCode.Usage);

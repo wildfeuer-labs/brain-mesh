@@ -147,6 +147,7 @@ describe('mount <id>', () => {
     const { root } = await withRegistry({ use: false });
     const r = await mount(root, 'brain-sre');
     expect(r.json().error.code).toBe('E_NO_REGISTRY');
+    expect(r.json().error.message).toContain('./brain-sre');
     expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
   });
 
