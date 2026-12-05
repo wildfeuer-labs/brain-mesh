@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { read, run, write } from '../../helpers/cli.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { emptyRemote, initWorkspace, registryEntry, registryRemote } from '../../helpers/remotes.js';
+import { setPin } from '../../../src/workspace/mesh-edit.js';
 import { git } from '../../helpers/workspace.js';
 
 const commits = async (root: string) => Number((await git(root, 'rev-list', '--count', 'HEAD')).trim());
@@ -64,5 +65,15 @@ describe('registry use', () => {
     expect(r.code, r.out).toBe(0);
     expect(r.json().data.registry).toBe(url);
     expect(await read(root, 'mesh.yaml')).toContain(`registry: ${url}`);
+  });
+
+  it('refuses a workspace pinned to another version before changing anything', async () => {
+    const { root, url } = await setup();
+    await setPin(root, '0.0.1');
+    await git(root, 'commit', '-qam', 'pin');
+    const mesh = await read(root, 'mesh.yaml');
+    const { useRegistry } = await import('../../../src/commands/registry.js');
+    await expect(useRegistry(root, url)).rejects.toMatchObject({ code: 'E_PIN_MISMATCH' });
+    expect(await read(root, 'mesh.yaml')).toBe(mesh);
   });
 });

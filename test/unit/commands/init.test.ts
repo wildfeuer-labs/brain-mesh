@@ -314,3 +314,21 @@ describe('init --registry', () => {
     expect(r.json().error).toMatchObject({ code: 'E_USAGE', message: expect.stringContaining('registry use') });
   });
 });
+
+describe('init --registry with an awkward path', () => {
+  it('quotes a registry url that holds " #" and ": "', async () => {
+    await isolateGit();
+    const { folder, bare } = await setup();
+    const reg = await registryRemote(await tempDir('bm reg # x '), 'registry', [registryEntry('brain-a')]);
+    const r = await init(folder, fakeHost({ repoUrl: bare }), '--registry', reg);
+    expect(r.code, r.out).toBe(0);
+    const { parse } = await import('yaml');
+    expect((parse(await git(folder, 'show', 'HEAD:mesh.yaml')) as { registry: string }).registry).toBe(reg);
+  });
+
+  it('meshYaml keeps a url with ": " intact', async () => {
+    const { parse } = await import('yaml');
+    const url = 'C:/a b: c #d/reg.git';
+    expect((parse(meshYaml('octo', '1.0.0', url)) as { registry: string }).registry).toBe(url);
+  });
+});

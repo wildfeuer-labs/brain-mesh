@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { stringify } from 'yaml';
 import type { Warning } from '../output.js';
 import { brainFiles, personalManifest } from '../render/brain.js';
 import { packageCore, type CoreSource } from '../render/core.js';
@@ -13,7 +14,7 @@ const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `mesh.yaml` of a new workspace with no mounts. */
 export function meshYaml(user: string, pin: string, registry?: string): string {
-  const reg = registry === undefined ? '' : `registry: ${registry}\n`;
+  const reg = registry === undefined ? '' : `registry: ${stringify(registry).trimEnd()}\n`;
   return `# yaml-language-server: $schema=${MESH_SCHEMA_URL}\nversion: 1\nbrain_mesh: ${pin}\nuser: ${user}\n${reg}mounts: []\n`;
 }
 

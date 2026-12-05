@@ -1,6 +1,6 @@
 import { appendFile } from 'node:fs/promises';
 import type { CommandDef } from '../main.js';
-import { renderingWorkspaceRoot, record } from './mount.js';
+import { assertPinMatches, renderingWorkspaceRoot, record } from './mount.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
 import { renderWorkspace } from '../render/workspace.js';
@@ -40,11 +40,12 @@ export const registryCheckCommand: CommandDef = {
 };
 
 /**
- * Points the workspace at the registry `url`: checks git identity, a clean `mesh.yaml` and the
+ * Points the workspace at the registry `url`: checks the pin, git identity, a clean `mesh.yaml` and the
  * registry itself before touching `mesh.yaml`, then sets it, renders, commits and pushes.
  * The same URL again changes nothing (`commit: null`).
  */
 export async function useRegistry(root: string, url: string): Promise<{ commit: string | null; pushed: boolean; warnings: Warning[]; brains: number }> {
+  await assertPinMatches(root);
   await assertGitIdentity(root);
   await assertConfigClean(root, 'registry use');
   const loaded = await loadRegistry(root, url);

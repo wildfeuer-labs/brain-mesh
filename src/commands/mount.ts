@@ -41,6 +41,12 @@ export async function workspaceRoot(cwd: string): Promise<string> {
  */
 export async function renderingWorkspaceRoot(cwd: string): Promise<string> {
   const root = await workspaceRoot(cwd);
+  await assertPinMatches(root);
+  return root;
+}
+
+/** Throws `E_PIN_MISMATCH` when mesh.yaml pins another version than this CLI. */
+export async function assertPinMatches(root: string): Promise<void> {
   const pin = (await readMesh(root)).brain_mesh;
   if (pin !== packageVersion()) {
     throw new CliError(
@@ -48,7 +54,6 @@ export async function renderingWorkspaceRoot(cwd: string): Promise<string> {
       `this workspace is pinned to brain-mesh ${pin}, but this is ${packageVersion()}; run npx -y brain-mesh-ai-workspace@${pin} init, then use that version`,
     );
   }
-  return root;
 }
 
 /** The `description` of `brains/<id>/brain.yaml`; null when missing or unreadable. */
