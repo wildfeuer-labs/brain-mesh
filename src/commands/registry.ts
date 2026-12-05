@@ -1,10 +1,10 @@
 import { appendFile } from 'node:fs/promises';
 import type { CommandDef } from '../main.js';
-import { assertPinMatches, renderingWorkspaceRoot, record } from './mount.js';
+import { assertPinMatches, renderingWorkspaceRoot, record, workspaceRoot } from './mount.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
 import { renderWorkspace } from '../render/workspace.js';
-import { readMesh, setRegistry } from '../workspace/mesh-edit.js';
+import { readMesh, readMounts, setRegistry } from '../workspace/mesh-edit.js';
 import { assertConfigClean, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 import { classifyChange, validateRegistry, type ChangeKind, type RegistryProblem } from '../registry/validate.js';
@@ -72,5 +72,29 @@ export const registryUseCommand: CommandDef = {
     const data = { registry: url, brains, commit, pushed };
     const text = commit === null ? `Registry is already ${url} (${brains} brains).` : `Using registry ${url} (${brains} brains)${pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`;
     return { data, text, warnings };
+  },
+};
+
+/** `registry list [words...]`: the registered brains, those matching every word, with the mount mode of the mounted ones. */
+export const registryListCommand: CommandDef = {
+  name: 'registry list',
+  description: 'list the brains of the registry, optionally only those matching every word',
+  configure: (cmd) => {
+    cmd.argument('[words...]', 'keep only brains whose text contains every word (case-insensitive)');
+  },
+  run: async (ctx, args) => {
+    const root = await workspaceRoot(ctx.cwd);
+    const words = args.map((w) => w.toLowerCase());
+    const loaded = await loadRegistry(root);
+    const modes = new Map((await readMounts(root)).map((m) => [m.id, m.mode]));
+    const brains = loaded.entries
+      .filter((e) => {
+        const hay = [e.id, e.name, e.description, ...(e.topics ?? []), e.out_of_scope ?? ''].join('\n').toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((e) => ({ ...e, mounted: modes.get(e.id) ?? null }));
+    const text = brains.map((b) => `${b.id}  ${b.name}: ${b.description}${b.mounted === null ? '' : `  (mounted: ${b.mounted})`}`).join('\n');
+    return { data: { registry: loaded.url, stale: loaded.stale, brains }, text, warnings: loaded.warnings };
   },
 };
