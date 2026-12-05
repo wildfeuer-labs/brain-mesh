@@ -101,7 +101,12 @@ export const registryListCommand: CommandDef = {
       })
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((e) => ({ ...e, mounted: modes.get(e.id) ?? null }));
-    const text = brains.map((b) => `${b.id}  ${b.name}: ${b.description}${b.mounted === null ? '' : `  (mounted: ${b.mounted})`}`).join('\n');
+    const text =
+      loaded.entries.length === 0
+        ? 'The registry has no brains yet.'
+        : brains.length === 0
+          ? 'No registered brain matches.'
+          : brains.map((b) => `${b.id}  ${b.name}: ${b.description}${b.mounted === null ? '' : `  (mounted: ${b.mounted})`}`).join('\n');
     return { data: { registry: loaded.url, stale: loaded.stale, brains }, text, warnings: loaded.warnings };
   },
 };

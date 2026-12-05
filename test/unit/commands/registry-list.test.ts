@@ -54,6 +54,14 @@ describe('registry list', () => {
     expect(r.out).not.toContain('brain-platform  Platform: The brain-platform brain.  (mounted');
   });
 
+  it('says so when nothing matches, or when the registry is empty', async () => {
+    const { root, base } = await setup();
+    expect((await run(['registry', 'list', 'nothing-like-this'], root)).out).toContain('No registered brain matches.');
+    const empty = await registryRemote(base, 'empty-registry');
+    await useRegistry(root, empty);
+    expect((await run(['registry', 'list'], root)).out).toContain('The registry has no brains yet.');
+  });
+
   it('is E_NO_REGISTRY when no registry is set', async () => {
     await isolateGit();
     const { root } = await initWorkspace();
