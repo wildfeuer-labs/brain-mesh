@@ -6,6 +6,7 @@ import { fakeHost, type FakeHostOptions } from '../../helpers/host.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { emptyRemote, githubAlias, initWorkspace, sharedRemote } from '../../helpers/remotes.js';
 import { setPin } from '../../../src/workspace/mesh-edit.js';
+import { CliError } from '../../../src/output.js';
 import { git } from '../../helpers/workspace.js';
 
 const URL = 'https://github.com/acme/registry.git';
@@ -44,6 +45,34 @@ describe('registry new', () => {
     expect(w.message).toContain('allow auto-merge');
     expect(w.message).toContain('require a pull request');
     expect(w.message).toContain('`check`');
+  });
+
+  it.each([
+    ['the permission call fails', new CliError('E_OFFLINE', 'no network'), 0],
+    ['the ruleset call fails', new CliError('E_HOST', 'GitHub answered 422: Validation Failed'), 2],
+  ])('keeps going when %s after the push', async (_name, err, failAfter) => {
+    const { base, bare, cmds } = await setup({ permissions: { 'acme/registry': 'admin' }, failWith: err, failAfter });
+    const r = await run(['registry', 'new', URL, '--json'], base, cmds);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ settings: 'skipped', pushed: true });
+    expect((await git(bare, 'rev-list', '--count', 'main')).trim()).toBe('1');
+    const w = r.json().warnings.find((x: { code: string }) => x.code === 'W_REGISTRY_SETTINGS_SKIPPED');
+    expect(w.message).toContain(err.message);
+    expect(w.message).toContain('allow auto-merge');
+  });
+
+  it('inside a workspace a failing settings call still sets registry: in mesh.yaml', async () => {
+    const base = await tempDir('bm regnew ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    const bare = await emptyRemote(base, 'registry');
+    const h = fakeHost({ failWith: new CliError('E_GH_AUTH', 'gh is not logged in') });
+    const r = await run(['registry', 'new', URL, '--json'], ws.root, [registryNewCommand({ host: h })]);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ used: true, settings: 'skipped' });
+    expect((await git(bare, 'rev-list', '--count', 'main')).trim()).toBe('1');
+    expect(await read(ws.root, 'mesh.yaml')).toContain(`registry: ${URL}`);
+    expect(r.json().warnings.map((w: { code: string }) => w.code)).toContain('W_REGISTRY_SETTINGS_SKIPPED');
   });
 
   it('refuses a remote that has commits', async () => {

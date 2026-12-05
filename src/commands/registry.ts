@@ -106,11 +106,11 @@ export const registryListCommand: CommandDef = {
   },
 };
 
-const SETTINGS_SKIPPED: Warning = {
+/** `W_REGISTRY_SETTINGS_SKIPPED`, with `reason` when a host call failed, and the settings to change by hand. */
+const settingsSkipped = (reason?: string): Warning => ({
   code: 'W_REGISTRY_SETTINGS_SKIPPED',
-  message:
-    'the repo settings were not changed; an admin of the repo should allow auto-merge, add a ruleset on the default branch to require a pull request (no approvals needed) and the `check` status check, and turn on delete branch on merge',
-};
+  message: `the repo settings were not changed${reason === undefined ? '' : ` (${reason})`}; an admin of the repo should allow auto-merge, add a ruleset on the default branch to require a pull request (no approvals needed) and the \`check\` status check, and turn on delete branch on merge`,
+});
 
 /** The registry repo's first commit, pushed to `url` from a temporary folder that is removed afterwards. */
 async function pushNewRegistry(url: string): Promise<string> {
@@ -156,13 +156,19 @@ export function registryNewCommand(deps: { host: Host }): CommandDef {
 
       const warnings: Warning[] = [];
       let settings: 'applied' | 'skipped' = 'skipped';
+      let reason: string | undefined;
       const repo = deps.host.repoOf(url);
-      if (repo !== null && (await deps.host.permission(repo)) === 'admin') {
-        const a = await deps.host.setRepoSettings(repo, { allowAutoMerge: true, deleteBranchOnMerge: true });
-        const b = await deps.host.protectDefaultBranch(repo, 'check');
-        if (a === 'applied' && b === 'applied') settings = 'applied';
+      // The repo is pushed now: a failing settings call becomes a warning, never an error.
+      try {
+        if (repo !== null && (await deps.host.permission(repo)) === 'admin') {
+          const a = await deps.host.setRepoSettings(repo, { allowAutoMerge: true, deleteBranchOnMerge: true });
+          const b = await deps.host.protectDefaultBranch(repo, 'check');
+          if (a === 'applied' && b === 'applied') settings = 'applied';
+        }
+      } catch (err) {
+        reason = err instanceof Error ? err.message.trim().split('\n')[0]!.trim() : String(err);
       }
-      if (settings === 'skipped') warnings.push(SETTINGS_SKIPPED);
+      if (settings === 'skipped') warnings.push(settingsSkipped(reason));
 
       if (root !== null) {
         try {
