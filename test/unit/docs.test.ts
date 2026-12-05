@@ -45,7 +45,8 @@ describe('docs', () => {
 
   it('the README installs the release', async () => {
     const text = await readFile(join(ROOT, 'README.md'), 'utf8');
-    expect(text).toContain('npx -y brain-mesh-ai-workspace@latest init');
+    expect(text).toMatch(/npm install -g brain-mesh-ai-workspace\n/);
+    expect(text).toContain('brain-mesh init');
     expect(text).not.toContain('@next');
   });
 
@@ -58,6 +59,6 @@ describe('docs', () => {
   it('other machines sync before init after an upgrade', async () => {
     const text = await readFile(join(ROOT, 'docs', 'getting-started.md'), 'utf8');
     const upgrading = text.slice(text.indexOf('## 9. Upgrading'), text.indexOf('## 10.'));
-    expect(upgrading).toMatch(/other machines?[^\n]*`sync`[^\n]*then[^\n]*`init`/i);
+    expect(upgrading).toMatch(/other machines?[^\n]*`(brain-mesh )?sync`[^\n]*then[^\n]*`(brain-mesh )?init`/i);
   });
 });
