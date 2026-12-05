@@ -32,9 +32,11 @@ describe('core skills', () => {
 
   it('every CLI call in a skill names a real command', async () => {
     const commands = new Set(defaultCommands.map((c) => c.name));
+    const seconds = [...new Set(defaultCommands.filter((c) => c.name.includes(' ')).map((c) => c.name.split(' ')[1]!))];
+    const callRe = new RegExp(`\\{\\{cli\\}\\} ([a-z-]+(?: (?:${seconds.join('|')}))?)`, 'g');
     for (const n of NAMES) {
       const text = await skill(n);
-      const calls = [...text.matchAll(/\{\{cli\}\} ([a-z-]+(?: (?:new|publish|upgrade))?)/g)];
+      const calls = [...text.matchAll(callRe)];
       expect(calls.length, n).toBeGreaterThan(0);
       for (const c of calls) expect(commands, `${n}: ${c[0]}`).toContain(c[1]);
       for (const line of text.split('\n').filter((l) => l.includes('{{cli}} '))) expect(line, n).toContain('--json');
@@ -121,6 +123,12 @@ describe('core skills', () => {
 
   it('ask routes with mounts', async () => {
     expect(await skill('ask')).toContain('{{cli}} mounts --json');
+  });
+
+  it('ask offers registered brains when nothing answers', async () => {
+    const text = await skill('ask');
+    const section = text.slice(text.indexOf('## 5. No answer'));
+    for (const s of ['{{cli}} registry list --json', 'E_NO_REGISTRY', 'mount']) expect(section, s).toContain(s);
   });
 
   it('skills name only real agents', async () => {

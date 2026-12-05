@@ -32,6 +32,8 @@ Hits whose `match` is `summary` are the strongest. Open the top hits and the not
 
 ## 5. No answer
 
-Say plainly that the mounted brains don't answer it. Name who to ask: the `owner` in the frontmatter of the most relevant area's `README.md`, else the `owner` in that brain's `brain.yaml`.
+First look for a registered brain that might answer. Run `{{cli}} registry list --json <two to four key words from the question>`. For each brain that isn't mounted and whose description or topics fit, tell the user, for example "I don't have this, but `<id>` (<description>) might. Mount it to read?". Run `{{cli}} mount <id> --json` only after a yes, then search it and answer. When the result is `E_NO_REGISTRY`, or nothing fits, go on without mentioning the registry.
+
+Otherwise say plainly that the mounted brains don't answer it. Name who to ask: the `owner` in the frontmatter of the most relevant area's `README.md`, else the `owner` in that brain's `brain.yaml`.
 
 If the user then wants to keep what they learn elsewhere, suggest the `capture` skill.
