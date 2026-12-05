@@ -75,6 +75,7 @@ export async function validateRegistry(dir: string): Promise<{ entries: Registry
   const problems = await checkMarker(dir);
   const entries: RegistryEntry[] = [];
   for (const rel of await listFiles(join(dir, 'brains'))) {
+    if (rel === '.gitkeep') continue; // keeps brains/ in git while no brain is registered
     if (!/^[^/]+\.yaml$/.test(rel)) {
       problems.push({ path: `brains/${rel}`, message: 'only brains/<id>.yaml files belong here' });
       continue;

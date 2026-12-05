@@ -1,0 +1,36 @@
+name: registry
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      auto_merge: ${{ steps.check.outputs.auto_merge }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: check
+        run: npx -y brain-mesh-ai-workspace@{{pin}} registry check --base ${{ github.event.pull_request.base.sha }}
+
+  merge:
+    needs: check
+    if: needs.check.outputs.auto_merge == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge the plain addition
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash

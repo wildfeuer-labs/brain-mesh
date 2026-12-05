@@ -1,11 +1,18 @@
-import { appendFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { git, gitOk } from '../git.js';
+import type { Host } from '../host/host.js';
+import { packageVersion } from '../meta.js';
+import { registryFiles } from '../registry/scaffold.js';
+import { findWorkspaceRoot } from '../workspace/find.js';
 import type { CommandDef } from '../main.js';
 import { assertPinMatches, renderingWorkspaceRoot, record, workspaceRoot } from './mount.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
 import { renderWorkspace } from '../render/workspace.js';
 import { readMesh, readMounts, setRegistry } from '../workspace/mesh-edit.js';
-import { assertConfigClean, assertGitIdentity } from '../workspace/repo.js';
+import { assertConfigClean, assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 import { classifyChange, validateRegistry, type ChangeKind, type RegistryProblem } from '../registry/validate.js';
 
@@ -98,3 +105,76 @@ export const registryListCommand: CommandDef = {
     return { data: { registry: loaded.url, stale: loaded.stale, brains }, text, warnings: loaded.warnings };
   },
 };
+
+const SETTINGS_SKIPPED: Warning = {
+  code: 'W_REGISTRY_SETTINGS_SKIPPED',
+  message:
+    'the repo settings were not changed; an admin of the repo should allow auto-merge, add a ruleset on the default branch to require a pull request (no approvals needed) and the `check` status check, and turn on delete branch on merge',
+};
+
+/** The registry repo's first commit, pushed to `url` from a temporary folder that is removed afterwards. */
+async function pushNewRegistry(url: string): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'brain-mesh-registry-'));
+  try {
+    const files = { ...(await registryFiles(packageVersion())), 'brains/.gitkeep': '' };
+    for (const [rel, text] of Object.entries(files)) {
+      const abs = join(dir, ...rel.split('/'));
+      await mkdir(dirname(abs), { recursive: true });
+      await writeFile(abs, text, 'utf8');
+    }
+    await gitOk(dir, ['init', '-q', '-b', 'main']);
+    await gitOk(dir, ['add', '-A']);
+    await gitOk(dir, ['-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Set up brain-mesh registry']);
+    const commit = await gitOk(dir, ['rev-parse', 'HEAD']);
+    const push = await git(dir, ['push', '-q', url, 'main'], { network: true });
+    if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${push.stderr.trim().split('\n')[0]}`);
+    return commit;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** `registry new <git-url>`: fills an empty repo with a registry, sets up its auto-merge rules, and uses it when run in a workspace. */
+export function registryNewCommand(deps: { host: Host }): CommandDef {
+  return {
+    name: 'registry new',
+    description: 'set up an empty repo as a brain registry with an auto-merge workflow, and use it in this workspace if there is one',
+    configure: (cmd) => {
+      cmd.argument('<git-url>', 'clone URL of an empty repo');
+    },
+    run: async (ctx, args) => {
+      const url = absoluteUrl(args[0]!, ctx.cwd);
+      const root = await findWorkspaceRoot(ctx.cwd);
+      if (root !== null) {
+        // Workspace problems stop the command before anything is pushed.
+        await assertPinMatches(root);
+        await assertGitIdentity(root);
+        await assertConfigClean(root, 'registry new');
+      }
+      await assertEmptyRemote(ctx.cwd, url, 'registry new');
+      const commit = await pushNewRegistry(url);
+
+      const warnings: Warning[] = [];
+      let settings: 'applied' | 'skipped' = 'skipped';
+      const repo = deps.host.repoOf(url);
+      if (repo !== null && (await deps.host.permission(repo)) === 'admin') {
+        const a = await deps.host.setRepoSettings(repo, { allowAutoMerge: true, deleteBranchOnMerge: true });
+        const b = await deps.host.protectDefaultBranch(repo, 'check');
+        if (a === 'applied' && b === 'applied') settings = 'applied';
+      }
+      if (settings === 'skipped') warnings.push(SETTINGS_SKIPPED);
+
+      if (root !== null) {
+        try {
+          warnings.push(...(await useRegistry(root, url)).warnings);
+        } catch (err) {
+          const hint = `; ${url} is set up as a registry: run brain-mesh registry use ${url}`;
+          throw err instanceof CliError ? new CliError(err.code, err.message + hint, err.exitCode) : err;
+        }
+      }
+      const data = { url, settings, used: root !== null, commit, pushed: true };
+      const text = `Set up ${url} as a brain registry${settings === 'applied' ? '' : ' (repo settings not changed)'}${root !== null ? ' and use it in this workspace' : ''}.`;
+      return { data, text, warnings };
+    },
+  };
+}

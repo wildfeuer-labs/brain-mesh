@@ -6,7 +6,7 @@ import { commitCommandFor } from './commit.js';
 import { doctorCommand } from './doctor.js';
 import { initCommand } from './init.js';
 import { mountCommand, mountsCommand, unmountCommand } from './mount.js';
-import { registryCheckCommand, registryListCommand, registryUseCommand } from './registry.js';
+import { registryCheckCommand, registryListCommand, registryNewCommand, registryUseCommand } from './registry.js';
 import { searchCommand } from './search.js';
 import { syncCommand } from './sync.js';
 import { upgradeCommandFor } from './upgrade.js';
@@ -31,6 +31,7 @@ export function commandsFor(host: Host, warm?: Warm): readonly CommandDef[] {
     upgradeCommandFor(),
     registryCheckCommand,
     registryListCommand,
+    registryNewCommand({ host }),
     registryUseCommand,
   ];
 }
