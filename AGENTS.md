@@ -11,9 +11,10 @@ Every change reaches `main` through a pull request. Nobody commits or pushes to 
    - `fix/<slug>`, `docs/<slug>` or `chore/<slug>` for anything else.
 2. **Commit on the branch.** Use small commits with a conventional prefix (`feat:`, `fix:`, `docs:`, `chore:`, `test:`) and a subject that says what changed. Never commit secrets or `.claude/settings.local.json`.
 3. **Check before pushing.** `npm run typecheck` and `npx vitest run` are green. Files keep LF endings (`.gitattributes`); a small edit must not show as a whole-file rewrite in `git diff --stat`.
-4. **Push and open a pull request against `main`.** `git push -u origin <branch>`, then `gh pr create --base main`. The description says what changed and why, links the plan or breakdown items it closes, and lists any manual checks (scenarios) still open.
-5. **Merge when CI is green and Ramon has approved.** CI runs on Windows and Linux with Node 22 and 24. Agents never merge a pull request on their own and never enable auto-merge.
-6. **Clean up.** After the merge, delete the branch on GitHub and locally, and `git pull` on `main`.
+4. **Check the README before opening the pull request.** Read [README.md](README.md) against your change. A new or changed command, flag, error code or behaviour updates the *Commands* table. A new capability users would care about also updates *Why brain-mesh*: its feature list and the benefit it gives. Fix any part the change makes wrong or unclear, and commit it on the branch. Say in the PR description that you checked, even when nothing needed to change.
+5. **Push and open a pull request against `main`.** `git push -u origin <branch>`, then `gh pr create --base main`. The description says what changed and why, links the plan or breakdown items it closes, and lists any manual checks (scenarios) still open.
+6. **Merge when CI is green and Ramon has approved.** CI runs on Windows and Linux with Node 22 and 24. Agents never merge a pull request on their own and never enable auto-merge.
+7. **Clean up.** After the merge, delete the branch on GitHub and locally, and `git pull` on `main`.
 
 Never force-push to `main`. Force-push a feature branch only when you are its only user and the PR has no review yet.
 
