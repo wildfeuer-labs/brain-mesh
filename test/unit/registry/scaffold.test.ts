@@ -36,7 +36,7 @@ describe('registryFiles', () => {
     expect(merge).toContain('contents: write');
     expect(merge).toContain('pull-requests: write');
     expect(merge).toContain(
-      'gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash',
+      'gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash --delete-branch',
     );
     expect(merge).toContain('HEAD_SHA: ${{ github.event.pull_request.head.sha }}');
     expect(merge).toContain('GH_TOKEN: ${{ github.token }}');
