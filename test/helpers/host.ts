@@ -1,5 +1,5 @@
 import { githubRepoOf } from '../../src/host/github.js';
-import type { Host, OwnerStatus, Permission, PullRequestInput } from '../../src/host/host.js';
+import type { Host, OwnerStatus, Permission, PullRequestInput, SettingOutcome } from '../../src/host/host.js';
 import type { CliError } from '../../src/output.js';
 
 export interface FakeHostOptions {
@@ -16,8 +16,10 @@ export interface FakeHostOptions {
   failAfter?: number;
   /** Thrown by `createPullRequest` after it records the call. */
   prError?: CliError;
-  /** What `setRepoSettings` and `protectDefaultBranch` answer; default 'applied'. */
+  /** 'forbidden' refuses every setting with reason 'HTTP 403'; default: all applied. */
   settingsResult?: 'applied' | 'forbidden';
+  /** One setting's answer, over `settingsResult`. */
+  settings?: { autoMerge?: SettingOutcome; deleteBranchOnMerge?: SettingOutcome; ruleset?: SettingOutcome };
   /** Open pull requests, keyed `owner/name head`, as URLs. */
   openPrs?: Record<string, string>;
 }
@@ -31,6 +33,7 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
   const prs: PullRequestInput[] = [];
   const calls: string[] = [];
   let ok = 0;
+  const base: SettingOutcome = o.settingsResult === 'forbidden' ? { applied: false, reason: 'HTTP 403' } : { applied: true };
   const step = (call: string) => {
     calls.push(call);
     if (o.failWith !== undefined && ok >= (o.failAfter ?? 0)) throw o.failWith;
@@ -70,11 +73,11 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
     },
     async setRepoSettings(repo) {
       step(`settings ${repo.owner}/${repo.name}`);
-      return o.settingsResult ?? 'applied';
+      return { autoMerge: o.settings?.autoMerge ?? base, deleteBranchOnMerge: o.settings?.deleteBranchOnMerge ?? base };
     },
     async protectDefaultBranch(repo, check) {
       step(`ruleset ${repo.owner}/${repo.name} ${check}`);
-      return o.settingsResult ?? 'applied';
+      return o.settings?.ruleset ?? base;
     },
     async findPullRequest(repo, head) {
       const key = `${repo.owner}/${repo.name}`;

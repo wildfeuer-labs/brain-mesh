@@ -262,26 +262,41 @@ describe('githubHost operations', () => {
 
   it('setRepoSettings', async () => {
     const PATCH = 'api repos/acme/brain-x --method PATCH --input -';
-    const run = stub({ [PATCH]: json({}) });
-    expect(await githubHost(run).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).toBe('applied');
+    const S = { allowAutoMerge: true, deleteBranchOnMerge: true };
+    const run = stub({ [PATCH]: json({ allow_auto_merge: true, delete_branch_on_merge: true }) });
+    expect(await githubHost(run).setRepoSettings(REPO, S)).toEqual({ autoMerge: { applied: true }, deleteBranchOnMerge: { applied: true } });
     expect(JSON.parse(run.inputs[0]!)).toEqual({ allow_auto_merge: true, delete_branch_on_merge: true });
+    // A response without the fields says nothing against them.
+    expect(await githubHost(stub({ [PATCH]: json({}) })).setRepoSettings(REPO, S)).toEqual({ autoMerge: { applied: true }, deleteBranchOnMerge: { applied: true } });
     for (const status of [403, 404]) {
-      expect(await githubHost(stub({ [PATCH]: http(status) })).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).toBe('forbidden');
+      const refused = { applied: false, reason: 'Must have admin rights to Repository.' };
+      expect(await githubHost(stub({ [PATCH]: http(status, { message: 'Must have admin rights to Repository.' }) })).setRepoSettings(REPO, S)).toEqual({ autoMerge: refused, deleteBranchOnMerge: refused });
     }
-    await expect(githubHost(stub({ [PATCH]: http(500) })).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).rejects.toMatchObject({ code: 'E_HOST' });
+    await expect(githubHost(stub({ [PATCH]: http(500) })).setRepoSettings(REPO, S)).rejects.toMatchObject({ code: 'E_HOST' });
+  });
+
+  it('setRepoSettings reports auto-merge that GitHub accepted but left off', async () => {
+    // Real answer for a private repo of an org on GitHub Free: 200, auto-merge still off.
+    const PATCH = 'api repos/acme/brain-x --method PATCH --input -';
+    const r = await githubHost(stub({ [PATCH]: json({ private: true, allow_auto_merge: false, delete_branch_on_merge: true }) })).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true });
+    expect(r.deleteBranchOnMerge).toEqual({ applied: true });
+    expect(r.autoMerge).toMatchObject({ applied: false, reason: expect.stringContaining('GitHub left it off') });
+    expect(r.autoMerge).toMatchObject({ reason: expect.stringContaining('private') });
   });
 
   it('protectDefaultBranch', async () => {
     const POST = 'api repos/acme/brain-x/rulesets --method POST --input -';
     const run = stub({ [POST]: json({ id: 1 }) });
-    expect(await githubHost(run).protectDefaultBranch(REPO, 'check')).toBe('applied');
+    expect(await githubHost(run).protectDefaultBranch(REPO, 'check')).toEqual({ applied: true });
     const body = JSON.parse(run.inputs[0]!);
     expect(body).toMatchObject({ target: 'branch', enforcement: 'active', conditions: { ref_name: { include: ['~DEFAULT_BRANCH'] } } });
     expect(body.rules.map((r: { type: string }) => r.type)).toEqual(['pull_request', 'required_status_checks', 'non_fast_forward', 'deletion']);
     expect(body.rules[0].parameters.required_approving_review_count).toBe(0);
     expect(body.rules[1].parameters.required_status_checks).toEqual([{ context: 'check' }]);
-    expect(await githubHost(stub({ [POST]: http(403) })).protectDefaultBranch(REPO, 'check')).toBe('forbidden');
-    expect(await githubHost(stub({ [POST]: http(404) })).protectDefaultBranch(REPO, 'check')).toBe('forbidden');
+    // Real answer for a private repo of an org on GitHub Free.
+    const plan = 'Upgrade to GitHub Pro or make this repository public to enable this feature.';
+    expect(await githubHost(stub({ [POST]: http(403, { message: plan }) })).protectDefaultBranch(REPO, 'check')).toEqual({ applied: false, reason: plan });
+    expect(await githubHost(stub({ [POST]: http(404, null) })).protectDefaultBranch(REPO, 'check')).toEqual({ applied: false, reason: 'HTTP 404' });
   });
 
   it('findPullRequest', async () => {

@@ -10,6 +10,9 @@ export type Permission = 'admin' | 'maintain' | 'write' | 'triage' | 'read' | 'n
 /** Whether an owner exists and has write access; 'unknown' when the host would not say (e.g. 403). */
 export type OwnerStatus = 'ok' | 'not-found' | 'no-write' | 'unknown';
 
+/** One repo setting: applied, or not with the host's reason (e.g. no admin rights, or the plan lacks it). */
+export type SettingOutcome = { applied: true } | { applied: false; reason: string };
+
 export interface PullRequestInput {
   repo: RepoRef;
   head: string;
@@ -37,13 +40,19 @@ export interface Host {
   ownerStatus(owner: string, repo: RepoRef): Promise<OwnerStatus>;
   /** Opens a pull request. Throws `E_PR_CREATE` with the host's reason (e.g. one already exists for `head`). */
   createPullRequest(pr: PullRequestInput): Promise<{ number: number; url: string }>;
-  /** Turns on auto-merge and delete-branch-on-merge for `repo`; 'forbidden' when the host answers 403 or 404 (not an admin). */
-  setRepoSettings(repo: RepoRef, s: { allowAutoMerge: boolean; deleteBranchOnMerge: boolean }): Promise<'applied' | 'forbidden'>;
+  /**
+   * Turns on auto-merge and delete-branch-on-merge for `repo`, each with its outcome. A 403 or 404 refuses
+   * both with the host's message; a setting the host accepted but left unchanged is not applied.
+   */
+  setRepoSettings(
+    repo: RepoRef,
+    s: { allowAutoMerge: boolean; deleteBranchOnMerge: boolean },
+  ): Promise<{ autoMerge: SettingOutcome; deleteBranchOnMerge: SettingOutcome }>;
   /**
    * Adds a ruleset on the default branch: a pull request is required (no approvals), the status check
-   * `requiredCheck` must pass, and force pushes and deletion are blocked. 'forbidden' on 403 or 404.
+   * `requiredCheck` must pass, and force pushes and deletion are blocked. A 403 or 404 is not applied, with the host's message.
    */
-  protectDefaultBranch(repo: RepoRef, requiredCheck: string): Promise<'applied' | 'forbidden'>;
+  protectDefaultBranch(repo: RepoRef, requiredCheck: string): Promise<SettingOutcome>;
   /** The URL of the open pull request from branch `head` of `repo` itself; null when there is none. */
   findPullRequest(repo: RepoRef, head: string): Promise<string | null>;
 }

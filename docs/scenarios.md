@@ -326,7 +326,7 @@ Runs by hand in the dogfood workspace, from its current pin to the new version (
 
 ## Registry
 
-These run by hand against github.com, with `bm` as in **Mounts**, in the order R1 to R4. They need the sandbox from **Shared brains** (`wildfeuer-labs/brain-sandbox`, mounted and published), an empty repo `wildfeuer-labs/brain-registry` where you are an admin, and the version under test published: the registry's workflow runs that version through `npx`. Afterwards, delete the scratch repo with `gh repo delete wildfeuer-labs/brain-registry` and the second workspace's repo.
+These run by hand against github.com, with `bm` as in **Mounts**, in the order R1 to R4. They need the sandbox from **Shared brains** (`wildfeuer-labs/brain-sandbox`, mounted and published), an empty repo `wildfeuer-labs/brain-registry` where you are an admin (public, or the organisation on a paid plan: on GitHub Free a private repo gets no ruleset and no auto-merge), and the version under test published: the registry's workflow runs that version through `npx`. Afterwards, delete the scratch repo with `gh repo delete wildfeuer-labs/brain-registry` and the second workspace's repo.
 
 ### R1 Set up a registry
 
@@ -336,7 +336,7 @@ These run by hand against github.com, with `bm` as in **Mounts**, in the order R
 
 **Pass when:**
 - the repo holds one commit "Set up brain-mesh registry" with `registry.yaml`, `brains/`, `README.md` and `.github/workflows/registry.yml`, which names the version under test;
-- `settings` is `applied`: auto-merge and delete branch on merge are on, and the default branch has a ruleset requiring a pull request and the `check` status;
+- `settings` is `applied`: auto-merge and delete branch on merge are on, and the default branch has a ruleset requiring a pull request and the `check` status. On a private repo of an organisation on GitHub Free, `settings` is `partial` instead: delete branch on merge is on, and `W_REGISTRY_SETTINGS_SKIPPED` gives GitHub's reason for the ruleset and for auto-merge;
 - `mesh.yaml` has `registry:` with the URL, committed and pushed;
 - the same command on a non-empty repo refuses with `E_REMOTE_NOT_EMPTY`.
 
