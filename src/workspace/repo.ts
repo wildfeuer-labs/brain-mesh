@@ -26,6 +26,19 @@ export async function assertGitIdentity(root: string): Promise<void> {
   }
 }
 
+/**
+ * `-c user.name=… -c user.email=…` for the identity git resolves in the workspace `root`, so a commit
+ * made in a temporary clone has the same author as the workspace's own commits. Unset keys are left out.
+ */
+export async function identityArgs(root: string): Promise<string[]> {
+  const args: string[] = [];
+  for (const key of ['user.name', 'user.email']) {
+    const r = await git(root, ['config', key]);
+    if (r.exitCode === 0 && r.stdout.trim() !== '') args.push('-c', `${key}=${r.stdout.trim()}`);
+  }
+  return args;
+}
+
 /** The text outside the managed block of `.gitignore`, or null when the block cannot be told apart (e.g. conflict markers). */
 function outsideManagedBlock(text: string): string | null {
   const r = replaceBlock(text, 'managed', '', 'append', 'hash');

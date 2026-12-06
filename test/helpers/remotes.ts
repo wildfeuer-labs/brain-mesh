@@ -1,5 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { stringify } from 'yaml';
+import type { RegistryEntry } from '../../src/schemas/registry.js';
 import { brainFiles, sharedManifest } from '../../src/render/brain.js';
 import { tempDir, writeTree } from './fixtures.js';
 import { git } from './workspace.js';
@@ -65,4 +67,32 @@ export async function initWorkspace(base?: string): Promise<{ base: string; root
 export function githubAlias(base: string, org = 'acme'): string[] {
   const local = base.split('\\').join('/').replace(/\/?$/, '/');
   return [`[url "${local}"]`, `\tinsteadOf = https://github.com/${org}/`];
+}
+
+/** A registry entry for brain `id`, valid by default. */
+export const registryEntry = (id: string, over: Partial<RegistryEntry> = {}): RegistryEntry => ({
+  id,
+  name: id,
+  url: `https://github.com/acme/${id}.git`,
+  description: `The ${id} brain.`,
+  owner: '@acme/team',
+  ...over,
+});
+
+/** The files of a registry holding `entries`: `registry.yaml` and one `brains/<id>.yaml` each. */
+export const registryFiles = (entries: RegistryEntry[] = []): Record<string, string> => ({
+  'registry.yaml': 'version: 1\n',
+  ...Object.fromEntries(entries.map((e) => [`brains/${e.id}.yaml`, stringify(e)])),
+});
+
+/** A bare repo `<base>/<name>.git` whose `main` holds a registry of `entries`; returns its path. */
+export async function registryRemote(base: string, name: string, entries: RegistryEntry[] = []): Promise<string> {
+  const bare = await emptyRemote(base, name);
+  const work = await tempDir('bm registry work ');
+  await writeTree(work, registryFiles(entries));
+  await git(work, 'init', '-q', '-b', 'main');
+  await git(work, 'add', '-A');
+  await git(work, 'commit', '-q', '-m', 'first');
+  await git(work, 'push', '-q', bare, 'main');
+  return bare;
 }

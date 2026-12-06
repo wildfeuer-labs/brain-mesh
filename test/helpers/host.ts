@@ -16,11 +16,15 @@ export interface FakeHostOptions {
   failAfter?: number;
   /** Thrown by `createPullRequest` after it records the call. */
   prError?: CliError;
+  /** What `setRepoSettings` and `protectDefaultBranch` answer; default 'applied'. */
+  settingsResult?: 'applied' | 'forbidden';
+  /** Open pull requests, keyed `owner/name head`, as URLs. */
+  openPrs?: Record<string, string>;
 }
 
 /**
  * A host that answers from memory. `created` lists the repo names it was asked to create;
- * `calls` records `permission o/r`, `ownerStatus @x o/r` and `pr o/r head`.
+ * `calls` records `permission o/r`, `ownerStatus @x o/r`, `pr o/r head`, `settings o/r`, `ruleset o/r check` and `findPr o/r head`.
  */
 export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; calls: string[]; prs: PullRequestInput[] } {
   const created: string[] = [];
@@ -46,6 +50,7 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
       return o.repoUrl ?? `https://github.com/${o.login ?? 'octo-user'}/${name}.git`;
     },
     repoOf: githubRepoOf,
+    cloneUrl: (repo) => `https://github.com/${repo.owner}/${repo.name}.git`,
     async permission(repo) {
       const key = `${repo.owner}/${repo.name}`;
       step(`permission ${key}`);
@@ -62,6 +67,19 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
       prs.push(pr);
       if (o.prError !== undefined) throw o.prError;
       return { number: prs.length, url: `https://github.com/${key}/pull/${prs.length}` };
+    },
+    async setRepoSettings(repo) {
+      step(`settings ${repo.owner}/${repo.name}`);
+      return o.settingsResult ?? 'applied';
+    },
+    async protectDefaultBranch(repo, check) {
+      step(`ruleset ${repo.owner}/${repo.name} ${check}`);
+      return o.settingsResult ?? 'applied';
+    },
+    async findPullRequest(repo, head) {
+      const key = `${repo.owner}/${repo.name}`;
+      step(`findPr ${key} ${head}`);
+      return o.openPrs?.[`${key} ${head}`] ?? null;
     },
   };
 }

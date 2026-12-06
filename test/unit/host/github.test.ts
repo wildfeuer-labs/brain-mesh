@@ -166,6 +166,23 @@ describe('githubHost operations', () => {
     expect(githubHost(stub({})).repoOf('git@github.com:acme/brain-x.git')).toEqual(REPO);
   });
 
+  it('repoOf accepts a user, a port, no user, and an SSH host alias', () => {
+    for (const u of [
+      'https://user@github.com/acme/brain-x.git',
+      'ssh://git@github.com:22/acme/brain-x.git',
+      'github.com:acme/brain-x.git',
+      'git@github.com-work:acme/brain-x.git',
+      'ssh://git@github.com-work/acme/brain-x',
+    ]) expect(githubRepoOf(u), u).toEqual(REPO);
+    for (const u of ['https://gitlab.com/acme/brain-x.git', 'git@example.com:acme/brain-x.git', 'https://github.com-work/acme/brain-x.git']) {
+      expect(githubRepoOf(u), u).toBeNull();
+    }
+  });
+
+  it('cloneUrl is the canonical https URL', () => {
+    expect(githubHost(stub({})).cloneUrl(REPO)).toBe('https://github.com/acme/brain-x.git');
+  });
+
   it('permission', async () => {
     const perms = (p: Record<string, boolean>) => stub({ 'api repos/acme/brain-x --method GET': json({ permissions: p }) });
     const base = { admin: false, maintain: false, push: false, triage: false, pull: false };
@@ -241,5 +258,36 @@ describe('githubHost operations', () => {
       code: 'E_PR_CREATE',
       message: expect.stringContaining('A pull request already exists for acme:b.'),
     });
+  });
+
+  it('setRepoSettings', async () => {
+    const PATCH = 'api repos/acme/brain-x --method PATCH --input -';
+    const run = stub({ [PATCH]: json({}) });
+    expect(await githubHost(run).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).toBe('applied');
+    expect(JSON.parse(run.inputs[0]!)).toEqual({ allow_auto_merge: true, delete_branch_on_merge: true });
+    for (const status of [403, 404]) {
+      expect(await githubHost(stub({ [PATCH]: http(status) })).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).toBe('forbidden');
+    }
+    await expect(githubHost(stub({ [PATCH]: http(500) })).setRepoSettings(REPO, { allowAutoMerge: true, deleteBranchOnMerge: true })).rejects.toMatchObject({ code: 'E_HOST' });
+  });
+
+  it('protectDefaultBranch', async () => {
+    const POST = 'api repos/acme/brain-x/rulesets --method POST --input -';
+    const run = stub({ [POST]: json({ id: 1 }) });
+    expect(await githubHost(run).protectDefaultBranch(REPO, 'check')).toBe('applied');
+    const body = JSON.parse(run.inputs[0]!);
+    expect(body).toMatchObject({ target: 'branch', enforcement: 'active', conditions: { ref_name: { include: ['~DEFAULT_BRANCH'] } } });
+    expect(body.rules.map((r: { type: string }) => r.type)).toEqual(['pull_request', 'required_status_checks', 'non_fast_forward', 'deletion']);
+    expect(body.rules[0].parameters.required_approving_review_count).toBe(0);
+    expect(body.rules[1].parameters.required_status_checks).toEqual([{ context: 'check' }]);
+    expect(await githubHost(stub({ [POST]: http(403) })).protectDefaultBranch(REPO, 'check')).toBe('forbidden');
+    expect(await githubHost(stub({ [POST]: http(404) })).protectDefaultBranch(REPO, 'check')).toBe('forbidden');
+  });
+
+  it('findPullRequest', async () => {
+    const GET = 'api repos/acme/brain-x/pulls?head=acme:feature&state=open --method GET';
+    expect(await githubHost(stub({ [GET]: json([{ html_url: 'https://github.com/acme/brain-x/pull/3' }]) })).findPullRequest(REPO, 'feature')).toBe('https://github.com/acme/brain-x/pull/3');
+    expect(await githubHost(stub({ [GET]: json([]) })).findPullRequest(REPO, 'feature')).toBeNull();
+    await expect(githubHost(stub({ [GET]: http(500) })).findPullRequest(REPO, 'feature')).rejects.toMatchObject({ code: 'E_HOST' });
   });
 });

@@ -18,7 +18,9 @@ How v1 of [the spec](../spec.md) (section 11, "v1: company rollout") gets built.
 | 18 | **CI checks for shared brains.** Thin workflow files that run `doctor` and the deterministic people-policy check on PRs (spec 9.4, "CI checks"). | A shared brain's PR with a `doctor` error fails its check. |
 | 19 | **Copilot parity.** Copilot runs the full scenario checklist, not only the smoke test (spec 9.2). | Copilot passes the scenario checklist. |
 
-Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. Version 0.2.1 waits for publishing; the remaining minors stay listed in both breakdowns.
+Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. 0.2.1 is on `latest`; the remaining minors stay listed in both breakdowns.
+
+Chunk 16 status: done in code. `registry new`, `registry use`, `registry list`, `registry check`, `register`, `mount <id>` and `init --registry` work, the ask skill offers registered brains, and the registry repo's workflow merges plain additions. Folded in four minors: `Owner`, `githubRepoOf`, the unreachable-URL test and `skills.test.ts`. The R scenarios and the 0.3.0 release are still to do.
 
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 
@@ -59,7 +61,7 @@ Generated text and skills:
 
 - [ ] The types block says "needs owner" more strongly than the schema does, and appends a period after `:` or `)`.
 - [ ] `define-type` step 4 says "its steps 3 to 7 commit them"; only the contribute skill's last step commits.
-- [ ] `skills.test.ts` hardcodes the subcommand words (`new|publish|upgrade`); derive them from `defaultCommands`.
+- [x] `skills.test.ts` hardcodes the subcommand words (`new|publish|upgrade`); derive them from `defaultCommands`. (Fixed in chunk 16.)
 
 Tests:
 
