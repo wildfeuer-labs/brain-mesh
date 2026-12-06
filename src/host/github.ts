@@ -1,7 +1,7 @@
 import { execa } from 'execa';
 import type { RunResult } from '../git.js';
 import { CliError, ErrorCode } from '../output.js';
-import type { Host, OwnerStatus, Permission, RepoRef } from './host.js';
+import type { Host, OwnerStatus, Permission, RepoRef, SettingOutcome } from './host.js';
 
 /** Runs `gh` with `args` (and `input` on stdin); throws `E_GH_MISSING` when gh cannot be started. */
 export type GhRunner = (args: readonly string[], opts?: { input?: string }) => Promise<RunResult>;
@@ -84,11 +84,17 @@ const canWrite = (json: unknown) => {
   return p.admin === true || p.maintain === true || p.push === true;
 };
 
-/** 'applied' for a 2xx answer, 'forbidden' for 403 and 404 (no admin rights); anything else is an `E_HOST` error. */
-function settled(status: number, what: string): 'applied' | 'forbidden' {
-  if (status === 200) return 'applied';
-  if (status === 403 || status === 404) return 'forbidden';
-  throw new CliError(ErrorCode.Host, `could not ${what} (HTTP ${status})`);
+/**
+ * Applied for a 2xx answer; not applied for 403 and 404 (no admin rights, or the plan lacks the
+ * feature), with GitHub's message as the reason; anything else is an `E_HOST` error.
+ */
+function settled(r: { status: number; json: unknown }, what: string): SettingOutcome {
+  if (r.status === 200) return { applied: true };
+  if (r.status === 403 || r.status === 404) {
+    const m = (r.json as { message?: unknown } | null)?.message;
+    return { applied: false, reason: typeof m === 'string' && m.trim() !== '' ? m.trim() : `HTTP ${r.status}` };
+  }
+  throw new CliError(ErrorCode.Host, `could not ${what} (HTTP ${r.status})`);
 }
 
 /** The github.com host through an installed, logged-in `gh` (spec 3). */
@@ -224,7 +230,17 @@ export function githubHost(run: GhRunner = runGh): Host {
     async setRepoSettings(repo, s) {
       const full = `${repo.owner}/${repo.name}`;
       const r = await api(`repos/${full}`, { method: 'PATCH', body: { allow_auto_merge: s.allowAutoMerge, delete_branch_on_merge: s.deleteBranchOnMerge } });
-      return settled(r.status, `change the settings of ${full}`);
+      const out = settled(r, `change the settings of ${full}`);
+      if (!out.applied) return { autoMerge: out, deleteBranchOnMerge: out };
+      // GitHub answers 200 and leaves a setting off when the plan lacks it (auto-merge on a private repo on GitHub Free).
+      const j = (r.json ?? {}) as { allow_auto_merge?: unknown; delete_branch_on_merge?: unknown; private?: unknown };
+      const check = (field: unknown, wanted: boolean, hint = ''): SettingOutcome =>
+        typeof field !== 'boolean' || field === wanted ? { applied: true } : { applied: false, reason: `GitHub left it off${hint}` };
+      const planHint = j.private === true ? ', since private repos need a paid GitHub plan for it' : '';
+      return {
+        autoMerge: check(j.allow_auto_merge, s.allowAutoMerge, planHint),
+        deleteBranchOnMerge: check(j.delete_branch_on_merge, s.deleteBranchOnMerge),
+      };
     },
 
     async protectDefaultBranch(repo, requiredCheck) {
@@ -242,7 +258,7 @@ export function githubHost(run: GhRunner = runGh): Host {
         ],
       };
       const r = await api(`repos/${full}/rulesets`, { method: 'POST', body });
-      return settled(r.status, `add a ruleset to ${full}`);
+      return settled(r, `add a ruleset to ${full}`);
     },
 
     async findPullRequest(repo, head) {

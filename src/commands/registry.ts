@@ -2,7 +2,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { git, gitOk } from '../git.js';
-import type { Host } from '../host/host.js';
+import type { Host, SettingOutcome } from '../host/host.js';
 import { packageVersion } from '../meta.js';
 import { registryFiles } from '../registry/scaffold.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
@@ -111,11 +111,67 @@ export const registryListCommand: CommandDef = {
   },
 };
 
-/** `W_REGISTRY_SETTINGS_SKIPPED`, with `reason` when a host call failed, and the settings to change by hand. */
-const settingsSkipped = (reason?: string): Warning => ({
-  code: 'W_REGISTRY_SETTINGS_SKIPPED',
-  message: `the repo settings were not changed${reason === undefined ? '' : ` (${reason})`}; an admin of the repo should allow auto-merge, add a ruleset on the default branch to require a pull request (no approvals needed) and the \`check\` status check, and turn on delete branch on merge`,
-});
+/** The repo settings `registry new` applies, with the step an admin takes by hand when one is not applied. */
+const SETTINGS = [
+  { key: 'autoMerge', name: 'auto-merge', done: 'allowed auto-merge', step: 'allow auto-merge' },
+  { key: 'deleteBranchOnMerge', name: 'delete branch on merge', done: 'turned on delete branch on merge', step: 'turn on delete branch on merge' },
+  {
+    key: 'ruleset',
+    name: 'ruleset',
+    done: 'added the ruleset',
+    step: 'add a ruleset on the default branch to require a pull request (no approvals needed) and the `check` status check',
+  },
+] as const;
+type SettingKey = (typeof SETTINGS)[number]['key'];
+
+/** `W_REGISTRY_SETTINGS_SKIPPED`: what was changed, why each other setting was not, and the steps left for an admin. */
+function settingsSkipped(outcomes: Record<SettingKey, SettingOutcome>): Warning {
+  const done = SETTINGS.filter((s) => outcomes[s.key].applied);
+  const left = SETTINGS.filter((s) => !outcomes[s.key].applied);
+  const why = left.map((s) => `${s.name}: ${(outcomes[s.key] as { reason: string }).reason}`).join('; ');
+  const head = done.length === 0 ? 'the repo settings were not changed' : `brain-mesh ${done.map((s) => s.done).join(' and ')}, but not the rest`;
+  return {
+    code: 'W_REGISTRY_SETTINGS_SKIPPED',
+    message: `${head} (${why}); an admin of the repo should ${left.map((s) => s.step).join(', and ')}`,
+  };
+}
+
+/** Error text of a failed host call, first line only. */
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message.trim().split('\n')[0]!.trim() : String(err));
+
+/**
+ * Applies the registry's repo settings, each on its own: the repo is pushed already, so a failing
+ * call becomes that setting's reason, never an error, and does not stop the others.
+ */
+async function applySettings(host: Host, url: string): Promise<Record<SettingKey, SettingOutcome>> {
+  const all = (reason: string): Record<SettingKey, SettingOutcome> => {
+    const o: SettingOutcome = { applied: false, reason };
+    return { autoMerge: o, deleteBranchOnMerge: o, ruleset: o };
+  };
+  const repo = host.repoOf(url);
+  if (repo === null) return all('not a GitHub repo');
+  let permission: Awaited<ReturnType<Host['permission']>>;
+  try {
+    permission = await host.permission(repo);
+  } catch (err) {
+    return all(reasonOf(err));
+  }
+  if (permission !== 'admin') return all(`you are not an admin of ${repo.owner}/${repo.name} (you have ${permission})`);
+  const out = all('not tried');
+  try {
+    const r = await host.setRepoSettings(repo, { allowAutoMerge: true, deleteBranchOnMerge: true });
+    out.autoMerge = r.autoMerge;
+    out.deleteBranchOnMerge = r.deleteBranchOnMerge;
+  } catch (err) {
+    out.autoMerge = out.deleteBranchOnMerge = { applied: false, reason: reasonOf(err) };
+  }
+  try {
+    out.ruleset = await host.protectDefaultBranch(repo, 'check');
+  } catch (err) {
+    out.ruleset = { applied: false, reason: reasonOf(err) };
+  }
+  return out;
+}
 
 /**
  * The registry repo's first commit, pushed to `url` from a temporary folder that is removed afterwards.
@@ -163,20 +219,11 @@ export function registryNewCommand(deps: { host: Host }): CommandDef {
       const commit = await pushNewRegistry(url, root === null ? [] : await identityArgs(root));
 
       const warnings: Warning[] = [];
-      let settings: 'applied' | 'skipped' = 'skipped';
-      let reason: string | undefined;
-      const repo = deps.host.repoOf(url);
-      // The repo is pushed now: a failing settings call becomes a warning, never an error.
-      try {
-        if (repo !== null && (await deps.host.permission(repo)) === 'admin') {
-          const a = await deps.host.setRepoSettings(repo, { allowAutoMerge: true, deleteBranchOnMerge: true });
-          const b = await deps.host.protectDefaultBranch(repo, 'check');
-          if (a === 'applied' && b === 'applied') settings = 'applied';
-        }
-      } catch (err) {
-        reason = err instanceof Error ? err.message.trim().split('\n')[0]!.trim() : String(err);
-      }
-      if (settings === 'skipped') warnings.push(settingsSkipped(reason));
+      const outcomes = await applySettings(deps.host, url);
+      const applied = SETTINGS.filter((s) => outcomes[s.key].applied).map((s) => s.name);
+      const skipped = SETTINGS.filter((s) => !outcomes[s.key].applied).map((s) => s.name);
+      const settings = skipped.length === 0 ? 'applied' : applied.length === 0 ? 'skipped' : 'partial';
+      if (settings !== 'applied') warnings.push(settingsSkipped(outcomes));
 
       if (root !== null) {
         try {
@@ -186,8 +233,9 @@ export function registryNewCommand(deps: { host: Host }): CommandDef {
           throw err instanceof CliError ? new CliError(err.code, err.message + hint, err.exitCode) : err;
         }
       }
-      const data = { url, settings, used: root !== null, commit, pushed: true };
-      const text = `Set up ${url} as a brain registry${settings === 'applied' ? '' : ' (repo settings not changed)'}${root !== null ? ' and use it in this workspace' : ''}.`;
+      const data = { url, settings, applied, skipped, used: root !== null, commit, pushed: true };
+      const note = settings === 'applied' ? '' : settings === 'partial' ? ' (some repo settings not changed)' : ' (repo settings not changed)';
+      const text = `Set up ${url} as a brain registry${note}${root !== null ? ' and use it in this workspace' : ''}.`;
       return { data, text, warnings };
     },
   };

@@ -47,18 +47,52 @@ describe('registry new', () => {
     expect(w.message).toContain('`check`');
   });
 
+  it('names what was changed and why the rest was not, as on a private repo on GitHub Free', async () => {
+    const plan = 'Upgrade to GitHub Pro or make this repository public to enable this feature.';
+    const { base, cmds } = await setup({
+      permissions: { 'acme/registry': 'admin' },
+      settings: { autoMerge: { applied: false, reason: 'GitHub left it off: private repos need a paid plan for auto-merge' }, ruleset: { applied: false, reason: plan } },
+    });
+    const r = await run(['registry', 'new', URL, '--json'], base, cmds);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ settings: 'partial', applied: ['delete branch on merge'], skipped: ['auto-merge', 'ruleset'] });
+    const w = r.json().warnings.find((x: { code: string }) => x.code === 'W_REGISTRY_SETTINGS_SKIPPED');
+    expect(w.message).toContain('turned on delete branch on merge');
+    expect(w.message).toContain(plan);
+    expect(w.message).toContain('private repos need a paid plan');
+    expect(w.message).toContain('allow auto-merge');
+    expect(w.message).toContain('`check`');
+    expect(w.message).not.toContain('turn on delete branch on merge');
+    expect(w.message).not.toContain('not an admin');
+  });
+
+  it('says why when you are not an admin', async () => {
+    const { base, cmds } = await setup({ permissions: { 'acme/registry': 'write' } });
+    const r = await run(['registry', 'new', URL, '--json'], base, cmds);
+    expect(r.json().data).toMatchObject({ settings: 'skipped', applied: [], skipped: ['auto-merge', 'delete branch on merge', 'ruleset'] });
+    const w = r.json().warnings.find((x: { code: string }) => x.code === 'W_REGISTRY_SETTINGS_SKIPPED');
+    expect(w.message).toContain('you are not an admin of acme/registry (you have write)');
+  });
+
+  it('a failing settings call does not stop the ruleset call', async () => {
+    const { base, h, cmds } = await setup({ permissions: { 'acme/registry': 'admin' }, failWith: new CliError('E_HOST', 'could not change the settings (HTTP 500)'), failAfter: 1 });
+    const r = await run(['registry', 'new', URL, '--json'], base, cmds);
+    expect(r.code, r.out).toBe(0);
+    expect(h.calls).toEqual(expect.arrayContaining(['settings acme/registry', 'ruleset acme/registry check']));
+  });
+
   it.each([
-    ['the permission call fails', new CliError('E_OFFLINE', 'no network'), 0],
-    ['the ruleset call fails', new CliError('E_HOST', 'GitHub answered 422: Validation Failed'), 2],
-  ])('keeps going when %s after the push', async (_name, err, failAfter) => {
+    ['the permission call fails', new CliError('E_OFFLINE', 'no network'), 0, 'skipped'],
+    ['the ruleset call fails', new CliError('E_HOST', 'GitHub answered 422: Validation Failed'), 2, 'partial'],
+  ])('keeps going when %s after the push', async (_name, err, failAfter, settings) => {
     const { base, bare, cmds } = await setup({ permissions: { 'acme/registry': 'admin' }, failWith: err, failAfter });
     const r = await run(['registry', 'new', URL, '--json'], base, cmds);
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ settings: 'skipped', pushed: true });
+    expect(r.json().data).toMatchObject({ settings, pushed: true });
     expect((await git(bare, 'rev-list', '--count', 'main')).trim()).toBe('1');
     const w = r.json().warnings.find((x: { code: string }) => x.code === 'W_REGISTRY_SETTINGS_SKIPPED');
     expect(w.message).toContain(err.message);
-    expect(w.message).toContain('allow auto-merge');
+    expect(w.message).toContain('`check`');
   });
 
   it('inside a workspace a failing settings call still sets registry: in mesh.yaml', async () => {
