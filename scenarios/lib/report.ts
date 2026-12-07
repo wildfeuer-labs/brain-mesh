@@ -55,7 +55,7 @@ export function reportText(run: RunInfo, outcomes: Outcome[]): string {
       for (const l of reasonLines(o)) lines.push(`  ${l}`);
       if (o.note) lines.push(`  ${o.note}`);
       const failed = o.attempts.find((a) => !a.ok);
-      if (failed) lines.push(`  look at: ${failed.dir}`);
+      if (failed && failed.dir !== '') lines.push(`  look at: ${failed.dir}`);
     }
     for (const link of o.links) lines.push(`  ${link}`);
   }

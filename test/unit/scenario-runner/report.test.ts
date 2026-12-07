@@ -30,6 +30,12 @@ describe('report', () => {
     expect(rest.indexOf('  look at: d1')).toBeGreaterThan(rest.indexOf('  attempt 2: pass'));
   });
 
+  it('no look-at line for an attempt without a folder (its ctx was never made)', () => {
+    const text = reportText(run, [outcome({ verdict: 'fail', attempts: [{ n: 1, ok: false, failure: 'setup: boom', dir: '' }] })]);
+    expect(text).toContain('  attempt 1: setup: boom');
+    expect(text).not.toContain('look at');
+  });
+
   it('report lists by-hand items', () => {
     const text = reportText(run, []);
     expect(text).toContain('By hand (not run by this script):');
