@@ -129,7 +129,8 @@ export default scenario({
     const guardedAfter = await digests(skipPersonal);
     const changed = GUARDED.filter((_, i) => guardedAfter[i] !== guardedBefore[i]);
     const form = skipPersonal ? 'brains/ without brains/personal (the dry run predicted a personal-brain upgrade)' : 'brains/';
-    out.push(described('.local, tools and brains unchanged', changed.length === 0, `compared .local, tools and ${form}; ${changed.length === 0 ? 'unchanged' : `changed by the upgrade: ${changed.join(', ')}`}`));
+    const guardedName = skipPersonal ? '.local, tools and brains (brains/personal skipped) unchanged' : '.local, tools and brains unchanged';
+    out.push(described(guardedName, changed.length === 0, `compared .local, tools and ${form}; ${changed.length === 0 ? 'unchanged' : `changed between before the dry run and after the upgrade: ${changed.join(', ')}`}`));
     const remote = await git(bare, 'rev-parse', 'refs/heads/main');
     out.push(result('upgrade reached the remote', remote === (await headOf(root)), `remote main ${remote}, local ${await headOf(root)}`));
 
