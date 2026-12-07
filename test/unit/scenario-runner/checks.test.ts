@@ -264,8 +264,25 @@ describe('turn checks', () => {
     const t = turn({ toolCalls: [{ ...call('PowerShell', { command: cmd }, `Exit code 1\n${failed}`), isError: true }] });
     expect(await cliRuns(/search\b.*--json/, 'search')(ctxFor(ws), t)).toMatchObject({
       ok: false,
-      detail: 'expected search to run at least once, ran 0 times in 1 matching call',
+      detail: 'expected search to run at least once, ran 1 time (1 failed) in 1 matching call',
     });
+  });
+
+  it('cliRuns with an exact count counts failed runs too and needs one success', async () => {
+    const cmd = 'npx -y brain-mesh-ai-workspace@0.4.0 search cache --brain personal --json';
+    const failed = '{"ok":false,"command":"search","error":{"code":"E_NO_WORKSPACE","message":"no mesh.yaml found"}}';
+    const env = '{"ok":true,"command":"search","data":{"hits":[]}}';
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const re = /search\b.*--json/;
+    const errored = { ...call('PowerShell', { command: cmd }, `Exit code 1\n${failed}`), isError: true };
+    const t = turn({ toolCalls: [errored, call('Bash', { command: cmd }, env)] });
+    expect(await cliRuns(re, 'search', 1)(ctxFor(ws), t)).toMatchObject({
+      ok: false,
+      detail: 'expected search to run 1 time, ran 2 times (1 failed) in 2 matching calls',
+    });
+    expect((await cliRuns(re, 'search')(ctxFor(ws), t)).ok).toBe(true);
+    const onlyFailed = await cliRuns(re, 'search', 1)(ctxFor(ws), turn({ toolCalls: [errored] }));
+    expect(onlyFailed).toMatchObject({ ok: false, detail: 'expected search to run 1 time, ran 1 time (1 failed) in 1 matching call' });
   });
 
   it('toolResultMatches', async () => {

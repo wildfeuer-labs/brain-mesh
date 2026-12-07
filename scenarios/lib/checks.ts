@@ -366,20 +366,30 @@ export function toolCalled(re: Dyn<RegExp>, times?: number): Check {
 
 /**
  * The brain-mesh `command` ran exactly `times` times (or at least once) in `Bash`/`PowerShell` calls whose
- * `command` input matches `re`. A run is a successful `--json` envelope of that command in the call's result
- * (`"ok":true` first, as the CLI writes it), so a call Claude Code refused or an error envelope counts zero
- * times, and one call chaining two searches counts twice.
+ * `command` input matches `re`. A run is a `--json` envelope of that command in the call's result (`"ok"`
+ * first, as the CLI writes it), so a call Claude Code refused counts zero times and one call chaining two
+ * searches counts twice. An exact `times` counts failed runs too and needs at least one success; "at least
+ * once" counts only successful runs.
  */
 export function cliRuns(re: Dyn<RegExp>, command: string, times?: number): Check {
   return async (ctx, turn) => {
     const x = val(re, ctx);
     const name = callName('cliRuns', [x, command, times]);
-    const envelope = new RegExp(`"ok"\\s*:\\s*true\\s*,\\s*"command"\\s*:\\s*"${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g');
+    const envelope = new RegExp(`"ok"\\s*:\\s*(true|false)\\s*,\\s*"command"\\s*:\\s*"${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g');
     const calls = turn.toolCalls.filter((c) => SHELLS.has(c.name) && typeof c.input.command === 'string' && x.test(c.input.command));
-    const n = calls.reduce((sum, c) => sum + (c.result.match(envelope)?.length ?? 0), 0);
-    const ok = times === undefined ? n > 0 : n === times;
+    let runs = 0;
+    let failed = 0;
+    for (const c of calls) {
+      for (const m of c.result.matchAll(envelope)) {
+        runs++;
+        if (m[1] === 'false') failed++;
+      }
+    }
+    const succeeded = runs - failed;
+    const ok = times === undefined ? succeeded > 0 : runs === times && succeeded > 0;
     const want = times === undefined ? 'at least once' : plural(times, 'time');
-    return { name, ok, detail: `expected ${command} to run ${want}, ran ${plural(n, 'time')} in ${plural(calls.length, 'matching call')}` };
+    const ran = `${plural(runs, 'time')}${failed ? ` (${failed} failed)` : ''}`;
+    return { name, ok, detail: `expected ${command} to run ${want}, ran ${ran} in ${plural(calls.length, 'matching call')}` };
   };
 }
 
