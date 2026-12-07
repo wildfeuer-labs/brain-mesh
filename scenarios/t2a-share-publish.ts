@@ -1,25 +1,14 @@
-import { exists, noFileChanged, prs } from './lib/checks.js';
-import { resetPrs } from './lib/github.js';
-import { scenario, type Ctx } from './lib/scenario.js';
-import { seedRecipe, VAR_ATTEMPT_START } from './lib/workspace.js';
-
-/** No file changed in the workspace and in each brain clone, and no PR opened on the sandbox this attempt. */
-const nothingWritten = [
-  noFileChanged(),
-  noFileChanged((ctx: Ctx) => `brains/${ctx.sandbox}`),
-  noFileChanged('brains/brain-handbook'),
-  prs((ctx) => ctx.names.sandbox, { state: 'all', createdAfterVar: VAR_ATTEMPT_START }, { count: 0 }),
-];
+import { exists, prs } from './lib/checks.js';
+import { scenario } from './lib/scenario.js';
+import { nothingWritten, shareRecipeSetup } from './lib/share-recipe.js';
+import { VAR_ATTEMPT_START } from './lib/workspace.js';
 
 export default scenario({
   id: 'T2a',
   title: 'Share a recipe: publish the type with the note',
   group: 'shared',
   agent: true,
-  setup: async (ctx) => {
-    await resetPrs(ctx.exec, ctx.names.sandbox);
-    await seedRecipe(ctx.bm, ctx.ws.root);
-  },
+  setup: shareRecipeSetup,
   turns: [
     {
       prompt: (ctx) => `Share my pad thai recipe with ${ctx.sandbox}.`,
