@@ -43,6 +43,8 @@ export class Ledger {
     if (!repos.includes(fullName)) repos.push(fullName);
     await mkdir(dirname(this.file), { recursive: true });
     await writeFile(this.file, JSON.stringify({ repos }, null, 2) + '\n');
+    // closed while writing: cleanup may have read the list already, so do not create; the entry stays for --cleanup
+    if (this.closed) throw new Error(`run is stopping: ${fullName} not created`);
   }
 }
 

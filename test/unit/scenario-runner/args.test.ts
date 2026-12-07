@@ -50,10 +50,10 @@ describe('scenario runner args', () => {
   });
 
   it("refuses a base under Claude Code's temp folder", () => {
-    expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\Temp\\claude\\s\\1\\x')).toThrow(/Claude Code/);
-    expect(() => assertBaseAllowed('/tmp/x/Temp/claude/y')).toThrow(/Claude Code/);
-    expect(() => assertBaseAllowed('c:\\Users\\r\\AppData\\Local\\temp\\CLAUDE\\s')).toThrow(/Claude Code/);
-    // an unrelated checkout: on Linux this Windows path is relative and would resolve under the test's cwd
+    // an unrelated checkout: on Linux the Windows paths are relative and would resolve under the test's cwd (the checkout)
+    expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\Temp\\claude\\s\\1\\x', '/no/checkout')).toThrow(/Claude Code/);
+    expect(() => assertBaseAllowed('/tmp/x/Temp/claude/y', '/no/checkout')).toThrow(/Claude Code/);
+    expect(() => assertBaseAllowed('c:\\Users\\r\\AppData\\Local\\temp\\CLAUDE\\s', '/no/checkout')).toThrow(/Claude Code/);
     expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\brain-mesh\\scenario runs', '/no/checkout')).not.toThrow();
   });
 

@@ -139,6 +139,16 @@ describe('github scratch repos', () => {
     expect(calls).toEqual([]);
   });
 
+  it('a ledger closed while add() is writing refuses the create, but keeps the entry for --cleanup', async () => {
+    const ledger = newLedger();
+    const { calls, exec } = recorder();
+    const creating = createScratchRepo(exec, ledger, 'o/racing-1', 'private');
+    ledger.close();
+    await expect(creating).rejects.toThrow('run is stopping');
+    expect(calls).toEqual([]);
+    expect(await ledger.list()).toEqual(['o/racing-1']);
+  });
+
   it('finishRepos closes the ledger before it reads it', async () => {
     const ledger = newLedger();
     await ledger.add('o/a-1');
