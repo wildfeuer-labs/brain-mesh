@@ -1,6 +1,6 @@
 # Scenario runner design
 
-Status: draft, 2026-12-07. Approach, main parts and shielding decided with Ramon; the per-scenario sorting, the model choice and the builder details are proposals marked as such.
+Status: approved by Ramon on 2026-12-07, including the per-scenario sorting and the model proposal. Calls marked "my call" are the designer's; builder details are left open.
 
 ## Intent
 
