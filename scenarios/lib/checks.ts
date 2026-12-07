@@ -68,19 +68,59 @@ const matchesEntry = (path: string, e: string | RegExp) => (e instanceof RegExp 
 
 // ---------------------------------------------------------------- files
 
+/** Files matching `glob` (workspace-relative) that were not there before the turn; null without a before state. */
+export async function addedFiles(ctx: Ctx, glob: string): Promise<string[] | null> {
+  const before = ctx.vars[VAR_FILES_BEFORE];
+  if (before === undefined) return null;
+  const had = new Set(before.split('\n'));
+  const re = globToRegExp(glob);
+  return (await listFiles(ctx.ws.root)).filter((f) => re.test(f) && !had.has(f));
+}
+
+const noFilesBefore = (name: string): CheckResult => ({ name, ok: false, detail: `no before state (${VAR_FILES_BEFORE})` });
+
 /** Exactly `count` files matching `glob` (workspace-relative) exist now that were not there before the turn. */
 export function newFiles(glob: Dyn<string>, count: number): Check {
   return async (ctx) => {
     const g = val(glob, ctx);
     const name = callName('newFiles', [g, count]);
-    const before = ctx.vars[VAR_FILES_BEFORE];
-    if (before === undefined) return { name, ok: false, detail: `no before state (${VAR_FILES_BEFORE})` };
-    const had = new Set(before.split('\n'));
-    const re = globToRegExp(g);
-    const found = (await listFiles(ctx.ws.root)).filter((f) => re.test(f) && !had.has(f));
+    const found = await addedFiles(ctx, g);
+    if (found === null) return noFilesBefore(name);
     const detail = `expected ${plural(count, 'new file')}, found ${found.length}${found.length ? `: ${found.join(', ')}` : ''}`;
     return { name, ok: found.length === count, detail };
   };
+}
+
+/**
+ * At least one file matching `glob` (workspace-relative) is new since before the turn, and `test` finds no
+ * problem in any of them. `test` gets each new file's text and path and returns its problems; `what` names
+ * the test in the check's name.
+ */
+export function eachNewFile(
+  glob: Dyn<string>,
+  what: string,
+  test: (text: string, rel: string, ctx: Ctx) => string[] | Promise<string[]>,
+): Check {
+  return async (ctx) => {
+    const g = val(glob, ctx);
+    const name = callName('eachNewFile', [g, what]);
+    const found = await addedFiles(ctx, g);
+    if (found === null) return noFilesBefore(name);
+    if (found.length === 0) return { name, ok: false, detail: `no new file matches ${g}` };
+    const problems: string[] = [];
+    for (const f of found) {
+      const text = await readFile(abs(ctx, f), 'utf8');
+      for (const p of await test(text, f, ctx)) problems.push(`${f}: ${p}`);
+    }
+    return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${found.join(', ')}: ${what}` };
+  };
+}
+
+/** The YAML frontmatter of a note's text, or null when it has none; throws when it is not YAML. */
+export function frontmatterOf(text: string): Record<string, unknown> | null {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
+  if (!m) return null;
+  return (parseYaml(m[1]!) as Record<string, unknown> | null) ?? {};
 }
 
 /** The file `rel` exists and its text matches `re`. */
@@ -122,14 +162,13 @@ export function frontmatter(rel: Dyn<string>, expect: Dyn<Record<string, string 
     const name = callName('frontmatter', [r, e]);
     const text = await readFile(abs(ctx, r), 'utf8').catch(() => null);
     if (text === null) return { name, ok: false, detail: `${r} does not exist` };
-    const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-    let fm: Record<string, unknown> = {};
+    let fm: Record<string, unknown> | null;
     try {
-      fm = m ? ((parseYaml(m[1]!) as Record<string, unknown> | null) ?? {}) : {};
+      fm = frontmatterOf(text);
     } catch (err) {
       return { name, ok: false, detail: `${r} frontmatter is not YAML: ${(err as Error).message}` };
     }
-    if (!m) return { name, ok: false, detail: `${r} has no frontmatter` };
+    if (!fm) return { name, ok: false, detail: `${r} has no frontmatter` };
     const bad: string[] = [];
     const good: string[] = [];
     for (const [k, want] of Object.entries(e)) {
@@ -322,6 +361,25 @@ export function toolCalled(re: Dyn<RegExp>, times?: number): Check {
     const ok = times === undefined ? n > 0 : n === times;
     const want = times === undefined ? 'at least once' : plural(times, 'time');
     return { name, ok, detail: `expected ${x} ${want}, called ${plural(n, 'time')}` };
+  };
+}
+
+/**
+ * The brain-mesh `command` ran exactly `times` times (or at least once) in `Bash`/`PowerShell` calls whose
+ * `command` input matches `re`. A run is a successful `--json` envelope of that command in the call's result
+ * (`"ok":true` first, as the CLI writes it), so a call Claude Code refused or an error envelope counts zero
+ * times, and one call chaining two searches counts twice.
+ */
+export function cliRuns(re: Dyn<RegExp>, command: string, times?: number): Check {
+  return async (ctx, turn) => {
+    const x = val(re, ctx);
+    const name = callName('cliRuns', [x, command, times]);
+    const envelope = new RegExp(`"ok"\\s*:\\s*true\\s*,\\s*"command"\\s*:\\s*"${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g');
+    const calls = turn.toolCalls.filter((c) => SHELLS.has(c.name) && typeof c.input.command === 'string' && x.test(c.input.command));
+    const n = calls.reduce((sum, c) => sum + (c.result.match(envelope)?.length ?? 0), 0);
+    const ok = times === undefined ? n > 0 : n === times;
+    const want = times === undefined ? 'at least once' : plural(times, 'time');
+    return { name, ok, detail: `expected ${command} to run ${want}, ran ${plural(n, 'time')} in ${plural(calls.length, 'matching call')}` };
   };
 }
 

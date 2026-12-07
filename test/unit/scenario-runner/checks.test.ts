@@ -4,10 +4,13 @@ import type { Exec, ToolCall, TurnResult } from '../../../scenarios/lib/claude.j
 import { scratchNames } from '../../../scenarios/lib/github.js';
 import {
   answerMatches,
+  cliRuns,
   commitsSince,
+  eachNewFile,
   exists,
   fileMatches,
   frontmatter,
+  frontmatterOf,
   gone,
   headUnchanged,
   lastCommit,
@@ -195,6 +198,20 @@ describe('file checks', () => {
     expect(r).toMatchObject({ ok: false, detail: 'expected 0 new files, found 1: brains/personal/y.md' });
   });
 
+  it('eachNewFile tests every new file and needs at least one', async () => {
+    const ws = await repo();
+    const vars = await snapshot(ws.root);
+    const ctx = ctxFor(ws, { vars });
+    const hasType = (text: string) => (frontmatterOf(text)?.type ? [] : ['no type']);
+    const none = await eachNewFile('brains/personal/**/*.md', 'has a type', hasType)(ctx, turn());
+    expect(none).toMatchObject({ ok: false, detail: 'no new file matches brains/personal/**/*.md' });
+    await writeTree(ws.root, { 'brains/personal/b.md': '---\ntype: note\n---\n# B\n', 'brains/personal/c.md': '# C\n' });
+    const r = await eachNewFile('brains/personal/**/*.md', 'has a type', hasType)(ctx, turn());
+    expect(r).toEqual({ name: "eachNewFile('brains/personal/**/*.md', 'has a type')", ok: false, detail: 'brains/personal/c.md: no type' });
+    const ok = await eachNewFile(() => 'brains/personal/b.md', 'has a type', hasType)(ctx, turn());
+    expect(ok).toMatchObject({ ok: true, detail: 'brains/personal/b.md: has a type' });
+  });
+
   it('fileMatches, gone and exists, with ctx-dependent paths', async () => {
     const ws = await repo();
     const ctx = ctxFor(ws);
@@ -218,6 +235,37 @@ describe('turn checks', () => {
     expect((await toolCalled(/search .* --brain personal --json/)(ctxFor(ws), t)).ok).toBe(true);
     expect((await toolCalled(/search/, 2)(ctxFor(ws), t)).ok).toBe(true);
     expect((await toolCalled(/commit/)(ctxFor(ws), t)).ok).toBe(false);
+  });
+
+  it('cliRuns counts envelopes in results: a refused call is zero runs, a chained call two', async () => {
+    const one = 'npx -y brain-mesh-ai-workspace@0.4.0 search cache --brain personal --json';
+    const two = `${one}; npx -y brain-mesh-ai-workspace@0.4.0 search queue --brain personal --json`;
+    const env = '{"ok":true,"command":"search","data":{"hits":[]}}';
+    const refused = { ...call('Bash', { command: two }, "A variable in this command can't be checked before it runs"), isError: true };
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const re = /search\b.*--json/;
+    const t1 = turn({ toolCalls: [refused, call('Bash', { command: one }, env)] });
+    expect(await cliRuns(re, 'search', 1)(ctxFor(ws), t1)).toEqual({
+      name: "cliRuns(/search\\b.*--json/, 'search', 1)",
+      ok: true,
+      detail: 'expected search to run 1 time, ran 1 time in 2 matching calls',
+    });
+    const t2 = turn({ toolCalls: [call('PowerShell', { command: two }, `${env}\n${env}`)] });
+    const r = await cliRuns(re, 'search', 1)(ctxFor(ws), t2);
+    expect(r).toMatchObject({ ok: false, detail: 'expected search to run 1 time, ran 2 times in 1 matching call' });
+    expect((await cliRuns(re, 'search')(ctxFor(ws), t2)).ok).toBe(true);
+    expect((await cliRuns(re, 'search')(ctxFor(ws), turn({ toolCalls: [refused] }))).ok).toBe(false);
+  });
+
+  it('cliRuns counts only successful runs: an error envelope is not a run', async () => {
+    const cmd = 'npx -y brain-mesh-ai-workspace@0.4.0 search cache --brain personal --json';
+    const failed = '{"ok":false,"command":"search","error":{"code":"E_NO_WORKSPACE","message":"no mesh.yaml found"}}';
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const t = turn({ toolCalls: [{ ...call('PowerShell', { command: cmd }, `Exit code 1\n${failed}`), isError: true }] });
+    expect(await cliRuns(/search\b.*--json/, 'search')(ctxFor(ws), t)).toMatchObject({
+      ok: false,
+      detail: 'expected search to run at least once, ran 0 times in 1 matching call',
+    });
   });
 
   it('toolResultMatches', async () => {
