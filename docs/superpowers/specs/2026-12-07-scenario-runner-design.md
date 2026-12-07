@@ -1,6 +1,6 @@
 # Scenario runner design
 
-Status: draft, 2026-12-07. Approach and main parts decided with Ramon; the per-scenario sorting and the builder details are proposals marked as such.
+Status: draft, 2026-12-07. Approach, main parts and shielding decided with Ramon; the per-scenario sorting, the model choice and the builder details are proposals marked as such.
 
 ## Intent
 
@@ -123,6 +123,17 @@ Checks are named functions that return `{ ok, detail }`; `detail` says what was 
 - A turn has a timeout (proposal: 10 minutes). A timeout fails the attempt with "timeout after turn N".
 - The runner records `claude --version` and the model the stream reports, for the report and the run-log rows.
 
+### Shielded from Ramon's own setup
+
+Decided with Ramon: every `claude -p` the runner starts, agent turns and grader alike, runs without his user-level Claude Code setup (user settings, `~/.claude/CLAUDE.md`, hooks, plugins, skills, MCP connectors). Only what the workspace itself brings loads: its `.claude/` settings, skills and agents, and its `AGENTS.md`. A result then depends on brain-mesh and the model, not on what else is installed on his machine.
+
+- The runs pass `--setting-sources project,local` and `--strict-mcp-config` with no MCP config.
+- Preflight proves it: one `claude -p` in a fresh scenario workspace, whose stream `init` event must list no MCP servers, no plugins, and no skills or slash commands besides the workspace's own. If anything user-level still shows up (for example the user CLAUDE.md, which settings sources may not cover), the run stops and says what leaked. Finding the switch that removes it is the builder's job; if none exists without touching Ramon's login, it goes back to Ramon.
+- The grader runs the same way, plus `--tools ""`.
+- The report records what the `init` event listed, so a later change in Claude Code that lets something through shows up.
+
+**Model** *(my proposal, for Ramon to confirm when approving the doc)*: the agent turns use the account's default model, recorded per run in the report and the run-log rows, so a model change shows up next to earlier rows. The grader gets a fixed model (`--model`, one constant), so its judgement doesn't drift between releases.
+
 ### Grading
 
 After a turn's exact checks pass, if the turn has rubric lines, a second `claude -p` grades it:
@@ -191,7 +202,7 @@ Before anything runs, and fail fast with the fix for each:
 
 - the version is published; `npx -y brain-mesh-ai-workspace@<version> version --json` works (this also warms the npm cache);
 - `gh auth status` is logged in to github.com with `repo`, `delete_repo` and `read:org`; Ramon is a member of `wildfeuer-labs/brain-sandbox-writers`;
-- `claude --version` works and `claude -p` answers a one-word prompt;
+- `claude --version` works, and a shielded `claude -p` in a fresh workspace answers and loads nothing user-level (see *Shielded from Ramon's own setup*);
 - the run folder is not under `…\Temp\claude\…`;
 - git has an identity.
 
