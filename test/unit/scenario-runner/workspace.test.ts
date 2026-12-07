@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Exec } from '../../../scenarios/lib/claude.js';
-import { SetupError, npxBm, personalSetup, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
+import { SetupError, npxBm, personalSetup, previousVersion, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
 import { run } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
@@ -112,5 +112,35 @@ describe('statusOf', () => {
     expect(await readFile(join(root, 'a.md'), 'utf8')).toBe('# A\r\nline\r\n');
     await utimes(join(root, 'a.md'), new Date(2030, 0, 1), new Date(2030, 0, 1));
     expect(await statusOf(root)).toBe('');
+  });
+});
+
+describe('previousVersion', () => {
+  const versions = ['0.1.0-alpha.6', '0.2.0-alpha.1', '0.3.0-alpha.1', '0.4.0-alpha.0'];
+  const exec = (calls: string[][] = []): Exec => async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return { code: 0, stdout: JSON.stringify(versions), stderr: '', timedOut: false };
+  };
+
+  it('picks the newest published before', async () => {
+    const calls: string[][] = [];
+    expect(await previousVersion(exec(calls), '0.4.0-alpha.0')).toBe('0.3.0-alpha.1');
+    expect(calls).toEqual([['npm', 'view', 'brain-mesh-ai-workspace', 'versions', '--json']]);
+    expect(await previousVersion(exec(), '0.1.0-alpha.6')).toBeNull();
+  });
+
+  it('compares by semver, prereleases included, and needs a strictly earlier one', async () => {
+    expect(await previousVersion(exec(), '0.3.0')).toBe('0.3.0-alpha.1');
+    expect(await previousVersion(exec(), '0.3.0-alpha.1')).toBe('0.2.0-alpha.1');
+  });
+
+  it('reads a single version npm prints as a string', async () => {
+    const one: Exec = async () => ({ code: 0, stdout: '"0.1.0"', stderr: '', timedOut: false });
+    expect(await previousVersion(one, '0.2.0')).toBe('0.1.0');
+  });
+
+  it('throws when npm fails', async () => {
+    const bad: Exec = async () => ({ code: 1, stdout: '', stderr: 'offline', timedOut: false });
+    await expect(previousVersion(bad, '0.2.0')).rejects.toThrow(/offline/);
   });
 });

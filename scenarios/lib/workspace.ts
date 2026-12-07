@@ -1,6 +1,7 @@
 import { cp, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { execa } from 'execa';
+import { lt, rcompare, valid } from 'semver';
 import { FIXTURES_DIR } from '../../test/helpers/paths.js';
 import type { Exec } from './claude.js';
 
@@ -60,6 +61,15 @@ export function npxBm(exec: Exec, version: string): Bm {
     const message = `${r.stdout}${r.stderr}`.slice(0, 500);
     return { code: r.code, env: { ok: false, command: '?', error: { code: 'E_RUNNER_PARSE', message } }, stdout: r.stdout };
   };
+}
+
+/** The greatest published brain-mesh-ai-workspace version strictly below `version` (semver order, prereleases included); null when none. */
+export async function previousVersion(exec: Exec, version: string): Promise<string | null> {
+  const r = await exec('npm', ['view', 'brain-mesh-ai-workspace', 'versions', '--json']);
+  if (r.code !== 0) throw new Error(`npm view brain-mesh-ai-workspace versions failed: ${(r.stderr || r.stdout).trim().slice(0, 300)}`);
+  const parsed: unknown = JSON.parse(r.stdout);
+  const all = (Array.isArray(parsed) ? parsed : [parsed]).filter((v): v is string => typeof v === 'string' && valid(v) !== null);
+  return all.filter((v) => lt(v, version)).sort(rcompare)[0] ?? null;
 }
 
 /** Runs one CLI step of a setup; throws `SetupError` naming the step when the envelope is not ok. */
