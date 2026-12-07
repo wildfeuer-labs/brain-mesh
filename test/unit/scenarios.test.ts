@@ -19,6 +19,17 @@ describe('personal scenarios', () => {
     expect(r.code).toBe(0);
   });
 
+  it('recipe seed passes doctor', async () => {
+    const root = await tempDir('bm scenario ');
+    await createWorkspace(root, { user: 'octo-user', pin: '0.4.2' });
+    for (const seed of ['personal', 'recipe']) {
+      await cp(join(FIXTURES_DIR, 'scenarios', seed), join(root, 'brains', 'personal'), { recursive: true });
+    }
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(r.json().data.findings).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+
   it('every scenario has setup, prompt and pass criteria', async () => {
     const text = await readFile(CHECKLIST, 'utf8');
     const sections = text.split(/^### /m).slice(1);

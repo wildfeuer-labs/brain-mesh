@@ -311,6 +311,16 @@ describe('turn checks', () => {
     expect((await toolResultMatches('PowerShell', /"ok":true/)(ctxFor(ws), t)).ok).toBe(false);
   });
 
+  it('toolResultMatches takes several tool names', async () => {
+    const t = turn({ toolCalls: [call('PowerShell', { command: 'x' }, '{"ok":true,"route":"direct"}')] });
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const good = await toolResultMatches(['Bash', 'PowerShell'], /"route":"direct"/)(ctxFor(ws), t);
+    expect(good).toMatchObject({ name: "toolResultMatches(['Bash', 'PowerShell'], /\"route\":\"direct\"/)", ok: true });
+    const bad = await toolResultMatches(['Bash', 'Read'], /"route":"direct"/)(ctxFor(ws), t);
+    expect(bad.ok).toBe(false);
+    expect(bad.detail).toContain('Bash or Read');
+  });
+
   it('answerMatches', async () => {
     const t = turn({ answer: 'The layer TTL goes from 7 to 3 days.' });
     const ws = { root: '.', bare: '.', seedHead: '' };

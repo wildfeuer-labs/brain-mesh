@@ -422,14 +422,16 @@ export function cliRuns(re: Dyn<RegExp>, command: string, times?: number): Check
   };
 }
 
-/** Some call of tool `toolName` returned a result matching `re`. */
-export function toolResultMatches(toolName: string, re: Dyn<RegExp>): Check {
+/** Some call of tool `toolName` (or of any tool in a list, e.g. `['Bash', 'PowerShell']`) returned a result matching `re`. */
+export function toolResultMatches(toolName: string | string[], re: Dyn<RegExp>): Check {
   return async (ctx, turn) => {
     const x = val(re, ctx);
     const name = callName('toolResultMatches', [toolName, x]);
-    const calls = turn.toolCalls.filter((c) => c.name === toolName);
+    const names = typeof toolName === 'string' ? [toolName] : toolName;
+    const tools = names.join(' or ');
+    const calls = turn.toolCalls.filter((c) => names.includes(c.name));
     const ok = calls.some((c) => x.test(c.result));
-    return { name, ok, detail: ok ? `a ${toolName} result matches ${x}` : `no ${toolName} result of ${calls.length} matches ${x}` };
+    return { name, ok, detail: ok ? `a ${tools} result matches ${x}` : `no ${tools} result of ${calls.length} matches ${x}` };
   };
 }
 

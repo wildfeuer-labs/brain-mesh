@@ -1,0 +1,10 @@
+description: A recipe to cook again, with its cuisine, servings and difficulty.
+fields:
+  cuisine:
+    kind: string
+    required: true
+  servings:
+    kind: number
+  difficulty:
+    kind: enum
+    values: [easy, medium, hard]

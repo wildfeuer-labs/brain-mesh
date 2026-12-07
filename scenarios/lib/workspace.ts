@@ -63,7 +63,7 @@ export function npxBm(exec: Exec, version: string): Bm {
 }
 
 /** Runs one CLI step of a setup; throws `SetupError` naming the step when the envelope is not ok. */
-async function step(bm: Bm, cwd: string, args: string[]): Promise<Envelope> {
+export async function step(bm: Bm, cwd: string, args: string[]): Promise<Envelope> {
   const r = await bm([...args, '--json'], cwd);
   if (!r.env.ok) {
     const e = r.env.error;
@@ -73,7 +73,7 @@ async function step(bm: Bm, cwd: string, args: string[]): Promise<Envelope> {
 }
 
 /** `doctor <brain> --fix`; throws `SetupError` unless it reports 0 errors (`data.counts.errors`). */
-async function doctorClean(bm: Bm, cwd: string, brain: string): Promise<void> {
+export async function doctorClean(bm: Bm, cwd: string, brain: string): Promise<void> {
   const r = await bm(['doctor', brain, '--fix', '--json'], cwd);
   const errors = r.env.data?.counts?.errors;
   if (typeof errors !== 'number') {
@@ -111,6 +111,13 @@ async function seedPersonal(bm: Bm, dir: string, extraInbox: string[] = []): Pro
   await doctorClean(bm, ws.root, 'personal');
   await step(bm, ws.root, ['commit', '-m', 'Seed scenario notes']);
   return ws;
+}
+
+/** T2's seed: the recipe type and the pad thai note merged into `brains/personal`, doctor-clean and committed. */
+export async function seedRecipe(bm: Bm, root: string): Promise<void> {
+  await copySeed('recipe', join(root, 'brains', 'personal'));
+  await doctorClean(bm, root, 'personal');
+  await step(bm, root, ['commit', '-m', 'Seed the recipe type and a recipe']);
 }
 
 /** scenarios.md Setup: a workspace pushing to `<dir>/remote.git`, seeded and committed. */
