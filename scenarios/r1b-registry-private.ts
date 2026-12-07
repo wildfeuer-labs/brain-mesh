@@ -5,14 +5,14 @@ import { scenario } from './lib/scenario.js';
 import { SetupError } from './lib/workspace.js';
 
 const WARNING = 'W_REGISTRY_SETTINGS_SKIPPED';
-/** Reasons brain-mesh writes itself, which are not GitHub's. */
-const OWN_REASONS = /^(not tried|not a GitHub repo)$/;
+/** Reasons brain-mesh writes itself (registry.ts `applySettings`), which are not GitHub's. */
+export const OWN_REASONS = /^(not tried$|not a GitHub repo$|you are not an admin of )/;
 
 const result = (name: string, ok: boolean, detail: string): CheckResult => ({ name, ok, detail: ok ? '' : detail });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The reason the warning gives for `setting` (`<setting>: <reason>` up to the next `;` or `)`), or null. */
-function reasonFor(text: string, setting: string): string | null {
+export function reasonFor(text: string, setting: string): string | null {
   const m = new RegExp(`(?:^|[(;]\\s*)${setting}: ([^;)]+)`).exec(text);
   return m ? m[1]!.trim() : null;
 }

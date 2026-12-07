@@ -1,15 +1,19 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import type { CheckResult } from './lib/checks.js';
 import { scenario } from './lib/scenario.js';
-import { git, personalSetup, SetupError } from './lib/workspace.js';
+import { personalSetup, SetupError } from './lib/workspace.js';
 
 /** `ctx.vars` key holding R3's second workspace (JSON `Workspace`), which R4 asks in. */
 export const R3_WS = 'run:r3Ws';
 
 const result = (name: string, ok: boolean, detail: string): CheckResult => ({ name, ok, detail: ok ? '' : detail });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const exists = (p: string) => stat(p).then(() => true, () => false);
+
+interface Mesh { registry?: string; mounts?: { id: string; url?: string }[] }
+const meshOf = async (root: string) => parseYaml(await readFile(join(root, 'mesh.yaml'), 'utf8').catch(() => '')) as Mesh | null;
 
 export default scenario({
   id: 'R3',
@@ -37,6 +41,9 @@ export default scenario({
     const use = await ctx.bm(['registry', 'use', ctx.registryUrl, '--json'], root);
     out.push(result('registry use ok', use.env.ok, `registry use: ${JSON.stringify(use.env.error ?? use.stdout.slice(0, 300))}`));
     out.push(result('registry use reports one brain', use.env.data?.brains === 1, `brains: ${JSON.stringify(use.env.data?.brains)}`));
+    out.push(result('registry use records the registry', use.env.data?.registry === ctx.registryUrl, `data.registry is ${JSON.stringify(use.env.data?.registry)}, expected ${ctx.registryUrl}`));
+    const recorded = (await meshOf(root))?.registry;
+    out.push(result('mesh.yaml registry', recorded === ctx.registryUrl, `mesh.yaml registry is ${JSON.stringify(recorded)}, expected ${ctx.registryUrl}`));
 
     const list = await ctx.bm(['registry', 'list', 'sandbox', '--json'], root);
     const rows: { id: string; description?: string; mounted?: unknown }[] = list.env.data?.brains ?? [];
@@ -52,9 +59,10 @@ export default scenario({
     const mount = await ctx.bm(['mount', id, '--json'], root);
     out.push(result('mount ok', mount.env.ok, `mount: ${JSON.stringify(mount.env.error ?? mount.stdout.slice(0, 300))}`));
     out.push(result('mount mode read', mount.env.data?.mode === 'read', `mode was ${mount.env.data?.mode}`));
-    const cloned = await git(join(root, 'brains', id), 'rev-parse', '--git-dir').then(() => true, () => false);
-    out.push(result('cloned into brains/', cloned, `brains/${id}/ is no git clone`));
-    const mesh = parseYaml(await readFile(join(root, 'mesh.yaml'), 'utf8').catch(() => '')) as { mounts?: { id: string; url?: string }[] } | null;
+    // its own .git: rev-parse alone would find the workspace repo above a plain folder
+    const cloned = await exists(join(root, 'brains', id, '.git'));
+    out.push(result('cloned into brains/', cloned, `brains/${id}/ has no .git, so it is no clone`));
+    const mesh = await meshOf(root);
     const entry = (mesh?.mounts ?? []).find((m) => m.id === id);
     out.push(result('mesh.yaml has the entry URL', entry?.url === brainUrl, entry ? `mesh.yaml url is ${JSON.stringify(entry.url)}, expected ${brainUrl}` : `${id} is not in mesh.yaml mounts`));
 
