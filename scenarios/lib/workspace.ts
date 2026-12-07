@@ -157,8 +157,14 @@ export async function publishSandbox(bm: Bm, dir: string, o: { id: string; url: 
 
 /** HEAD sha, or '' in a repo without commits. */
 export const headOf = (dir: string) => git(dir, 'rev-parse', '-q', '--verify', 'HEAD').catch(() => '');
-/** `git status --porcelain -uall` with unquoted non-ASCII paths. */
-export const statusOf = (dir: string) => git(dir, '-c', 'core.quotePath=false', 'status', '--porcelain', '-uall');
+/**
+ * `git status --porcelain -uall` with unquoted non-ASCII paths, under the repo's own line-ending setting
+ * (no `core.autocrlf=false`): clones the CLI made under the user's `autocrlf=true` hold CRLF files, which
+ * the override reports as modified whenever the index stat data is stale (right after checkout), and as
+ * clean once any other git call has refreshed the index.
+ */
+export const statusOf = async (dir: string) =>
+  (await execa('git', ['-c', 'core.quotePath=false', 'status', '--porcelain', '-uall'], { cwd: dir })).stdout;
 
 /** Workspace-relative posix paths of every file under `root`, skipping `.git` folders, sorted. */
 export async function listFiles(root: string): Promise<string[]> {

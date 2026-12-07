@@ -328,6 +328,21 @@ export function pushed(dir?: Dyn<string>): Check {
   };
 }
 
+/** The repo `dir` is on `branch` and `git status --porcelain` is empty. */
+export function cleanOnBranch(branch: string, dir?: Dyn<string>): Check {
+  return async (ctx) => {
+    const d = dir === undefined ? undefined : val(dir, ctx);
+    const name = callName('cleanOnBranch', [branch, d]);
+    const path = abs(ctx, d ?? '');
+    const on = (await git(path, 'rev-parse', '--abbrev-ref', 'HEAD')).trim();
+    const dirty = lines(await statusOf(path));
+    const problems: string[] = [];
+    if (on !== branch) problems.push(`on ${on}, not ${branch}`);
+    if (dirty.length) problems.push(`not clean: ${dirty.join(', ')}`);
+    return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `clean on ${branch}` };
+  };
+}
+
 // ---------------------------------------------------------------- CLI
 
 /** `doctor [brain] --json` reports exactly `n` errors (its `data.counts.errors`). */
@@ -404,6 +419,26 @@ export function toolResultMatches(toolName: string, re: Dyn<RegExp>): Check {
   };
 }
 
+/**
+ * The `Agent` tool ran the subagent `subagent` (its `subagent_type`), and one of its results matches `re`
+ * and, given `lacks`, does not match `lacks`.
+ */
+export function agentResultMatches(subagent: string, re: Dyn<RegExp>, lacks?: Dyn<RegExp>): Check {
+  return async (ctx, turn) => {
+    const x = val(re, ctx);
+    const l = lacks === undefined ? undefined : val(lacks, ctx);
+    const name = callName('agentResultMatches', [subagent, x, l]);
+    const results = turn.toolCalls.filter((c) => c.name === 'Agent' && c.input.subagent_type === subagent).map((c) => c.result);
+    if (results.length === 0) return { name, ok: false, detail: `${subagent} was not called` };
+    const good = results.find((t) => x.test(t) && !(l && l.test(t)));
+    if (good !== undefined) return { name, ok: true, detail: `a ${subagent} result matches ${x}${l ? ` and not ${l}` : ''}` };
+    const last = results[results.length - 1]!;
+    const head = last.length > 300 ? `${last.slice(0, 300)}…` : last;
+    const why = x.test(last) && l ? `matches ${l}` : `does not match ${x}`;
+    return { name, ok: false, detail: `${subagent} result ${why}: ${JSON.stringify(head)}` };
+  };
+}
+
 /** The agent's final answer matches `re`. */
 export function answerMatches(re: Dyn<RegExp>): Check {
   return async (ctx, turn) => {
@@ -426,8 +461,10 @@ export interface PrFilter {
 }
 
 export interface PrExpect {
-  /** Exactly this many PRs pass the filter; without it, at least one must. */
+  /** Exactly this many PRs pass the filter; without it, at least `atLeast` must. */
   count?: number;
+  /** Without `count`: at least this many PRs pass the filter (default 1; 0 lets "no PR" pass). */
+  atLeast?: number;
   /** Each PR has, for every RegExp, a changed file whose path matches it. */
   files?: RegExp[];
   /** Each PR's body matches. */
@@ -436,19 +473,24 @@ export interface PrExpect {
   diffLacks?: RegExp;
 }
 
-interface PrRow { number: number; headRefName: string; createdAt: string; body: string; files: { path: string }[] | null }
+interface PrRow { number: number; headRefName: string; createdAt: string; body: string; files: { path: string }[] | null; url: string }
+
+/** `ctx.vars` key under which `prs` records the URL of a PR it kept; the report lists `link:*` values. */
+export const prLinkKey = (repo: string, n: number) => `link:pr:${repo}#${n}`;
 
 /**
  * Pull requests of `repo` (`owner/name`) via `gh pr list --json`, narrowed by `filter`, then checked
- * against `expect`; the diff is read with `gh pr diff` only when `diffLacks` is given.
+ * against `expect`; the diff is read with `gh pr diff` only when `diffLacks` is given. The URL of every PR
+ * kept by the filter goes into `ctx.vars` (`prLinkKey`), so the report links it.
  */
-export function prs(repo: Dyn<string>, filter: PrFilter, expect: PrExpect): Check {
+export function prs(repo: Dyn<string>, filterArg: Dyn<PrFilter>, expect: PrExpect): Check {
   return async (ctx) => {
     const r = val(repo, ctx);
+    const filter = val(filterArg, ctx);
     const name = callName('prs', [r, filter, expect]);
     const list = await ctx.exec('gh', [
       'pr', 'list', '--repo', r, '--state', filter.state ?? 'open',
-      '--json', 'number,headRefName,createdAt,body,files', '--limit', '100',
+      '--json', 'number,headRefName,createdAt,body,files,url', '--limit', '100',
     ]);
     if (list.code !== 0) return { name, ok: false, detail: `gh pr list failed: ${list.stderr.trim() || list.stdout.trim()}` };
     let rows: PrRow[];
@@ -463,9 +505,11 @@ export function prs(repo: Dyn<string>, filter: PrFilter, expect: PrExpect): Chec
       rows = rows.filter((p) => Date.parse(p.createdAt) >= Date.parse(since));
     }
     if (filter.headPrefix !== undefined) rows = rows.filter((p) => p.headRefName.startsWith(filter.headPrefix!));
+    for (const p of rows) if (p.url) ctx.vars[prLinkKey(r, p.number)] = p.url;
     const ids = rows.map((p) => `#${p.number}`).join(', ');
-    if (expect.count !== undefined ? rows.length !== expect.count : rows.length === 0) {
-      const want = expect.count !== undefined ? plural(expect.count, 'PR') : 'at least 1 PR';
+    const atLeast = expect.atLeast ?? 1;
+    if (expect.count !== undefined ? rows.length !== expect.count : rows.length < atLeast) {
+      const want = expect.count !== undefined ? plural(expect.count, 'PR') : `at least ${plural(atLeast, 'PR')}`;
       return { name, ok: false, detail: `expected ${want}, found ${rows.length}${ids ? `: ${ids}` : ''}` };
     }
     const problems: string[] = [];
@@ -481,7 +525,7 @@ export function prs(repo: Dyn<string>, filter: PrFilter, expect: PrExpect): Chec
         else if (expect.diffLacks.test(diff.stdout)) problems.push(`#${p.number} diff matches ${expect.diffLacks}`);
       }
     }
-    const heads = rows.map((p) => `#${p.number} (${p.headRefName})`).join(', ');
+    const heads = rows.map((p) => `#${p.number} (${p.headRefName})`).join(', ') || 'no PR';
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : heads };
   };
 }

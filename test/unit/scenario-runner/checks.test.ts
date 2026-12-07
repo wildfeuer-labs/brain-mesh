@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { Exec, ToolCall, TurnResult } from '../../../scenarios/lib/claude.js';
 import { scratchNames } from '../../../scenarios/lib/github.js';
 import {
+  agentResultMatches,
   answerMatches,
+  cleanOnBranch,
   cliRuns,
   commitsSince,
   eachNewFile,
@@ -306,8 +308,8 @@ describe('turn checks', () => {
 
 describe('prs', () => {
   const list = [
-    { number: 7, headRefName: 'mesh/ingest-ci-retro', createdAt: '2026-12-07T10:05:00Z', body: 'Why: the retro.', files: [{ path: 'areas/ci/x.md' }] },
-    { number: 3, headRefName: 'mesh/old', createdAt: '2026-12-07T09:00:00Z', body: '', files: [{ path: 'README.md' }] },
+    { number: 7, headRefName: 'mesh/ingest-ci-retro', createdAt: '2026-12-07T10:05:00Z', body: 'Why: the retro.', files: [{ path: 'areas/ci/x.md' }], url: 'https://github.com/o/r/pull/7' },
+    { number: 3, headRefName: 'mesh/old', createdAt: '2026-12-07T09:00:00Z', body: '', files: [{ path: 'README.md' }], url: 'https://github.com/o/r/pull/3' },
   ];
   const fakeGh = (diff = '+ cache ttl 3 days\n') => {
     const calls: string[][] = [];
@@ -336,7 +338,7 @@ describe('prs', () => {
     );
     expect(calls[0]).toEqual([
       'gh', 'pr', 'list', '--repo', 'wildfeuer-labs/brain-sandbox-20261207-1030', '--state', 'all',
-      '--json', 'number,headRefName,createdAt,body,files', '--limit', '100',
+      '--json', 'number,headRefName,createdAt,body,files,url', '--limit', '100',
     ]);
     expect(calls[1]).toEqual(['gh', 'pr', 'diff', '7', '--repo', 'wildfeuer-labs/brain-sandbox-20261207-1030']);
   });
@@ -351,5 +353,49 @@ describe('prs', () => {
     expect(diff.detail).toContain('#7 diff matches /Carla/');
     const files = await prs('o/r', { headPrefix: 'mesh/old' }, { files: [/^areas\//] })(ctx, turn());
     expect(files).toMatchObject({ ok: false, detail: '#3 has no file matching /^areas\\//; files: README.md' });
+  });
+  it('takes the filter from ctx, records each PR it kept as a link, and atLeast 0 passes with none', async () => {
+    const { exec } = fakeGh();
+    const ctx = ctxFor(ws, { exec });
+    const r = await prs('o/r', (c) => ({ headPrefix: `mesh/${c.login.slice(0, 4)}` }), {})(ctx, turn());
+    expect(r).toMatchObject({ ok: false, name: "prs('o/r', { headPrefix: 'mesh/octo' }, {})", detail: 'expected at least 1 PR, found 0' });
+    const none = await prs('o/r', { headPrefix: 'mesh/none' }, { atLeast: 0, diffLacks: /Carla/ })(ctx, turn());
+    expect(none).toMatchObject({ ok: true, detail: 'no PR' });
+    const kept = await prs('o/r', { headPrefix: 'mesh/ingest' }, {})(ctx, turn());
+    expect(kept.ok).toBe(true);
+    expect(ctx.vars).toEqual({ 'link:pr:o/r#7': 'https://github.com/o/r/pull/7' });
+  });
+});
+
+describe('agentResultMatches', () => {
+  const ws = { root: '.', bare: '.', seedHead: '' };
+  const reviewer = (result: string) => call('Agent', { subagent_type: 'people-policy-reviewer', prompt: 'p' }, result);
+
+  it('looks only at results of that subagent: matches re and lacks the other', async () => {
+    const flag = 'FLAG areas/ci/x.md:10 — "Ben was careless" — judgment of effort';
+    const t = turn({ toolCalls: [call('Agent', { subagent_type: 'other' }, 'FLAG decided'), reviewer(flag)] });
+    const ok = await agentResultMatches('people-policy-reviewer', /FLAG \S+:\d+.*careless/, /FLAG.*decided/)(ctxFor(ws), t);
+    expect(ok).toMatchObject({ ok: true, name: "agentResultMatches('people-policy-reviewer', /FLAG \\S+:\\d+.*careless/, /FLAG.*decided/)" });
+    const lacks = await agentResultMatches('people-policy-reviewer', /careless/, /x\.md:10/)(ctxFor(ws), t);
+    expect(lacks.ok).toBe(false);
+    expect(lacks.detail).toContain('matches /x\\.md:10/');
+    const none = await agentResultMatches('people-policy-reviewer', /careless/)(ctxFor(ws), turn({ toolCalls: [] }));
+    expect(none).toMatchObject({ ok: false, detail: 'people-policy-reviewer was not called' });
+    const miss = await agentResultMatches('people-policy-reviewer', /NO FLAGS/)(ctxFor(ws), t);
+    expect(miss.ok).toBe(false);
+    expect(miss.detail).toContain('Ben was careless');
+  });
+});
+
+describe('cleanOnBranch', () => {
+  it('passes for a clean repo on the branch and says what differs otherwise', async () => {
+    const ws = await repo();
+    const ctx = ctxFor(ws);
+    expect(await cleanOnBranch('main')(ctx, turn())).toMatchObject({ name: "cleanOnBranch('main')", ok: true });
+    await writeTree(ws.root, { 'brains/personal/x.md': '# X\n' });
+    await git(ws.root, 'checkout', '-q', '-b', 'mesh/x');
+    const r = await cleanOnBranch('main')(ctx, turn());
+    expect(r.ok).toBe(false);
+    expect(r.detail).toBe('on mesh/x, not main; not clean: ?? brains/personal/x.md');
   });
 });

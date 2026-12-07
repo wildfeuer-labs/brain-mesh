@@ -1,9 +1,10 @@
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { execa } from 'execa';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Exec } from '../../../scenarios/lib/claude.js';
-import { SetupError, npxBm, personalSetup, publishSandbox, sharedSetup, type Bm } from '../../../scenarios/lib/workspace.js';
+import { SetupError, npxBm, personalSetup, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
 import { run } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
@@ -92,5 +93,24 @@ describe('npxBm', () => {
     expect(r.env.error?.code).toBe('E_RUNNER_PARSE');
     expect(r.env.error?.message).toContain('npm ERR! 404');
     expect(r.env.error?.message).toContain('not found');
+  });
+});
+
+describe('statusOf', () => {
+  it("uses the repo's own line-ending setting, so a CRLF checkout with autocrlf=true reads clean", async () => {
+    const root = join(await tempDir('bm status '), 'clone');
+    await mkdir(root, { recursive: true });
+    await git(root, 'init', '-q', '-b', 'main');
+    await git(root, 'config', 'core.autocrlf', 'true');
+    await writeFile(join(root, 'a.md'), '# A\nline\n');
+    await git(root, 'add', '-A');
+    await git(root, 'commit', '-q', '-m', 'seed');
+    // a checkout under autocrlf=true writes CRLF (the index records its size); a stale mtime then makes
+    // status compare content, as right after a clone
+    await rm(join(root, 'a.md'));
+    await execa('git', ['checkout', '--', 'a.md'], { cwd: root });
+    expect(await readFile(join(root, 'a.md'), 'utf8')).toBe('# A\r\nline\r\n');
+    await utimes(join(root, 'a.md'), new Date(2030, 0, 1), new Date(2030, 0, 1));
+    expect(await statusOf(root)).toBe('');
   });
 });
