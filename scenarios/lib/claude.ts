@@ -200,12 +200,16 @@ export function parseStream(text: string): Omit<TurnResult, 'timedOut' | 'exitCo
   return { sessionId, answer, toolCalls: [...calls.values()], init };
 }
 
+/** Where claude's stderr goes beside a log file: `turn-1.jsonl` -> `turn-1.stderr.txt`, `grade-1.json` -> `grade-1.stderr.txt`. */
+export const stderrFile = (logFile: string) => logFile.replace(/\.[^./\\]*$/, '') + '.stderr.txt';
+
 export async function runTurn(
   exec: Exec,
   o: { cwd: string; prompt: string; sessionId: string; first: boolean; tools: string; logFile: string },
 ): Promise<TurnResult> {
   const r = await exec('claude', agentArgs(o), { cwd: o.cwd, timeoutMs: TURN_TIMEOUT_MS });
   await writeFile(o.logFile, r.stdout);
+  await writeFile(stderrFile(o.logFile), r.stderr);
   const parsed = parseStream(r.stdout);
   return { ...parsed, sessionId: parsed.sessionId || o.sessionId, timedOut: r.timedOut, exitCode: r.code };
 }
@@ -257,6 +261,7 @@ export async function grade(
 ): Promise<GradeResult> {
   const r = await exec('claude', graderArgs(), { cwd: o.cwd, timeoutMs: TURN_TIMEOUT_MS, input: gradePrompt(o) });
   await writeFile(o.logFile, r.stdout);
+  await writeFile(stderrFile(o.logFile), r.stderr);
   if (r.timedOut) return { pass: false, failed: [], reason: 'no grader output: the grader timed out' };
   let out: any;
   try {

@@ -10,7 +10,9 @@ import {
   gradePrompt,
   leaks,
   parseStream,
+  runTurn,
   shieldedEnv,
+  stderrFile,
   type Exec,
   type InitInfo,
 } from '../../../scenarios/lib/claude.js';
@@ -111,6 +113,16 @@ describe('claude turns', () => {
     const r = await grade(fakeExec(fixture('grader-output.json')), { ...gradeOpts, logFile });
     expect(r.pass).toBe(false);
     expect(r.failed.length).toBe(2);
+  });
+
+  it("runTurn and grade save claude's stderr beside their logs", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'claude stderr '));
+    const exec: Exec = async () => ({ code: 1, stdout: '{"structured_output":{"pass":true,"failed":[],"reason":"ok"}}', stderr: 'warning: x\n', timedOut: false });
+    await runTurn(exec, { cwd: dir, prompt: 'hi', sessionId: 's', first: true, tools: 'Read', logFile: join(dir, 'turn-2.jsonl') });
+    await grade(exec, { ...gradeOpts, logFile: join(dir, 'grade-2.json') });
+    expect(readFileSync(join(dir, 'turn-2.stderr.txt'), 'utf8')).toBe('warning: x\n');
+    expect(readFileSync(join(dir, 'grade-2.stderr.txt'), 'utf8')).toBe('warning: x\n');
+    expect(stderrFile('C:\\a.b\\turn-1')).toBe('C:\\a.b\\turn-1.stderr.txt');
   });
 
   it('grade fails closed', async () => {
