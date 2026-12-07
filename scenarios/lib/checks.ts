@@ -315,6 +315,20 @@ export function lastCommit(re: Dyn<RegExp>, onlyFiles?: Dyn<(string | RegExp)[]>
   };
 }
 
+/** The last commit of the repo `dir` deletes the file `rel` (relative to `dir`): committed, not only gone from disk. */
+export function lastCommitDeletes(rel: Dyn<string>, dir?: Dyn<string>): Check {
+  return async (ctx) => {
+    const r = val(rel, ctx);
+    const d = dir === undefined ? undefined : val(dir, ctx);
+    const name = callName('lastCommitDeletes', [r, d]);
+    const path = abs(ctx, d ?? '');
+    const deleted = (await git(path, 'diff-tree', '--no-commit-id', '-r', '--diff-filter=D', '--name-only', '-z', 'HEAD')).split('\0');
+    const subject = (await git(path, 'log', '-1', '--format=%s')).trim();
+    const ok = deleted.includes(r);
+    return { name, ok, detail: ok ? `${JSON.stringify(subject)} deletes ${r}` : `the last commit does not delete ${r} (last commit: ${JSON.stringify(subject)})` };
+  };
+}
+
 /** HEAD of the repo `dir` is its origin's `main` (for the workspace root: the bare remote). */
 export function pushed(dir?: Dyn<string>): Check {
   return async (ctx) => {

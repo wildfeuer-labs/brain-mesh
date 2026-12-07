@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Exec, ToolCall, TurnResult } from '../../../scenarios/lib/claude.js';
@@ -16,6 +17,7 @@ import {
   gone,
   headUnchanged,
   lastCommit,
+  lastCommitDeletes,
   newFiles,
   noFileChanged,
   onlyChangedUnder,
@@ -171,6 +173,21 @@ describe('git checks', () => {
     const files = await lastCommit(/^Capture: /, ['AGENTS.md'])(ctx, turn());
     expect(files.ok).toBe(false);
     expect(files.detail).toContain('brains/personal/inbox/2026-12-07-renovate.md');
+  });
+
+  it('lastCommitDeletes needs the deletion in the last commit, not only on disk', async () => {
+    const ws = await repo();
+    const ctx = ctxFor(ws);
+    const check = lastCommitDeletes('brains/personal/a.md');
+    await git(ws.root, 'rm', '-q', '--cached', 'brains/personal/a.md');
+    await rm(join(ws.root, 'brains', 'personal', 'a.md'));
+    await git(ws.root, 'reset', '-q');
+    const pending = await check(ctx, turn());
+    expect(pending).toMatchObject({ name: "lastCommitDeletes('brains/personal/a.md')", ok: false });
+    expect(pending.detail).toContain('the last commit does not delete brains/personal/a.md');
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'Ingest a');
+    expect(await check(ctx, turn())).toMatchObject({ ok: true, detail: '"Ingest a" deletes brains/personal/a.md' });
   });
 });
 
