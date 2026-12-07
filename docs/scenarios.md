@@ -15,7 +15,7 @@ The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r4-regis
 
 - `--only` takes ids or id prefixes: `--only R`, `--only P3,R4`, `--only S2`. A selector that matches nothing is refused before anything runs.
 - `--keep` keeps the GitHub scratch repos for debugging. The runner prints the delete commands.
-- `--base` sets the folder for run folders. The default is `%LOCALAPPDATA%rain-mesh\scenario runs\<yyyy-mm-dd hhmm>\`, which has a space in its path and sits outside `Temp`. The runner refuses a base under Claude Code's temp folder (`…\Temp\claude\…`).
+- `--base` sets the folder for run folders. The default is `%LOCALAPPDATA%\brain-mesh\scenario runs\<yyyy-mm-dd hhmm>\`, which has a space in its path and sits outside `Temp`. The runner refuses a base under Claude Code's temp folder (`…\Temp\claude\…`).
 - `--cleanup <run folder>` deletes the GitHub repos listed in that run's `github-ledger.json`. Use it if a run was killed hard. The runner also warns at the start about scratch repos left by earlier runs.
 
 Each attempt works in `<run folder>/<id>/attempt-<n>/`. Run folders are kept. The report is `<run folder>/report.md`.
