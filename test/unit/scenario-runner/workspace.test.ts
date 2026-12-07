@@ -1,0 +1,96 @@
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import type { Exec } from '../../../scenarios/lib/claude.js';
+import { SetupError, npxBm, personalSetup, publishSandbox, sharedSetup, type Bm } from '../../../scenarios/lib/workspace.js';
+import { run } from '../../helpers/cli.js';
+import { tempDir } from '../../helpers/fixtures.js';
+import { isolateGit } from '../../helpers/git-env.js';
+import { emptyRemote } from '../../helpers/remotes.js';
+import { git } from '../../helpers/workspace.js';
+
+/** The real commands on the fake host, in-process. */
+const inProcess: Bm = async (args, cwd) => {
+  const r = await run(args, cwd);
+  return { code: r.code, env: r.json(), stdout: r.out };
+};
+
+describe('scenario setups', () => {
+  it('personal setup seeds and pushes', async () => {
+    await isolateGit();
+    const dir = join(await tempDir('bm setup '), 'scenario run');
+    const ws = await personalSetup(inProcess, dir);
+    expect(ws.root).toContain(' ');
+    expect(ws.root).toBe(join(dir, 'workspace'));
+    expect(ws.bare).toBe(join(dir, 'remote.git'));
+    await stat(join(ws.root, 'brains', 'personal', 'inbox', '2026-11-20-platform-sync-transcript.md'));
+    const head = await git(ws.root, 'rev-parse', 'HEAD');
+    expect(head).toBe(ws.seedHead);
+    expect(await git(ws.bare, 'rev-parse', 'refs/heads/main')).toBe(head);
+    expect(await git(ws.root, 'log', '-1', '--format=%s')).toBe('Seed scenario notes');
+    expect(await git(ws.root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('publishSandbox then sharedSetup mount the sandbox as contribute and the handbook as read', async () => {
+    await isolateGit();
+    const base = await tempDir('bm setup ');
+    const id = 'brain-sandbox-20261207-1030';
+    const sandboxBare = await emptyRemote(base, id);
+    const url = sandboxBare.replace(/\\/g, '/');
+    await publishSandbox(inProcess, join(base, 'sandbox setup'), { id, url });
+    expect(await git(sandboxBare, 'ls-tree', '-r', '--name-only', 'main')).toContain('areas/ci/cache-ttl-decision.md');
+
+    const noExec: Exec = async () => {
+      throw new Error('exec not expected');
+    };
+    const dir = join(base, 'shared run');
+    const ws = await sharedSetup(inProcess, noExec, dir, { sandboxUrl: url });
+    await stat(join(ws.root, 'brains', 'personal', 'inbox', '2026-11-26-ci-retro.md'));
+    await stat(join(ws.root, 'brains', 'brain-handbook', 'areas', 'releases', 'release-process.md'));
+    const mesh = parse(await readFile(join(ws.root, 'mesh.yaml'), 'utf8')) as { mounts: { id: string; mode: string }[] };
+    const modes = Object.fromEntries(mesh.mounts.map((m) => [m.id, m.mode]));
+    expect(modes).toMatchObject({ [id]: 'contribute', 'brain-handbook': 'read' });
+    expect(await git(ws.root, 'rev-parse', 'HEAD')).toBe(ws.seedHead);
+    expect(await git(ws.bare, 'rev-parse', 'refs/heads/main')).toBe(ws.seedHead);
+  });
+
+  it('setup error on doctor errors', async () => {
+    await isolateGit();
+    const dir = join(await tempDir('bm setup '), 'scenario run');
+    const bm: Bm = async (args, cwd) => {
+      if (args[0] === 'doctor') {
+        const env = { ok: true, command: 'doctor', data: { counts: { errors: 1, warnings: 0 }, findings: [] }, warnings: [] };
+        return { code: 1, env, stdout: JSON.stringify(env) };
+      }
+      return inProcess(args, cwd);
+    };
+    const p = personalSetup(bm, dir);
+    await expect(p).rejects.toBeInstanceOf(SetupError);
+    await expect(p).rejects.toThrow(/doctor/);
+  });
+});
+
+describe('npxBm', () => {
+  it('runs the pinned package and parses the envelope', async () => {
+    const calls: unknown[][] = [];
+    const exec: Exec = async (cmd, args, o) => {
+      calls.push([cmd, args, o?.cwd]);
+      return { code: 0, stdout: '{"ok":true,"command":"version","data":{"version":"0.4.0"},"warnings":[]}\n', stderr: '', timedOut: false };
+    };
+    const r = await npxBm(exec, '0.4.0')(['version', '--json'], 'C:/w s');
+    expect(calls).toEqual([['npx', ['-y', 'brain-mesh-ai-workspace@0.4.0', 'version', '--json'], 'C:/w s']]);
+    expect(r.env).toMatchObject({ ok: true, command: 'version', data: { version: '0.4.0' } });
+    expect(r.code).toBe(0);
+  });
+
+  it('turns output that is no envelope into E_RUNNER_PARSE', async () => {
+    const exec: Exec = async () => ({ code: 1, stdout: 'npm ERR! 404', stderr: 'not found', timedOut: false });
+    const r = await npxBm(exec, '9.9.9')(['doctor', '--json'], '.');
+    expect(r.code).toBe(1);
+    expect(r.env.ok).toBe(false);
+    expect(r.env.error?.code).toBe('E_RUNNER_PARSE');
+    expect(r.env.error?.message).toContain('npm ERR! 404');
+    expect(r.env.error?.message).toContain('not found');
+  });
+});

@@ -1,0 +1,287 @@
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { Exec, ToolCall, TurnResult } from '../../../scenarios/lib/claude.js';
+import {
+  answerMatches,
+  commitsSince,
+  exists,
+  fileMatches,
+  frontmatter,
+  gone,
+  headUnchanged,
+  lastCommit,
+  newFiles,
+  noFileChanged,
+  onlyChangedUnder,
+  prs,
+  pushed,
+  toolCalled,
+  toolResultMatches,
+} from '../../../scenarios/lib/checks.js';
+import type { Ctx } from '../../../scenarios/lib/scenario.js';
+import { snapshot, type Bm, type Workspace } from '../../../scenarios/lib/workspace.js';
+import { tempDir, writeTree } from '../../helpers/fixtures.js';
+import { emptyRemote } from '../../helpers/remotes.js';
+import { git } from '../../helpers/workspace.js';
+
+const turn = (o: Partial<TurnResult> = {}): TurnResult => ({
+  sessionId: 's',
+  answer: '',
+  toolCalls: [],
+  init: null,
+  timedOut: false,
+  exitCode: 0,
+  ...o,
+});
+
+const call = (name: string, input: Record<string, unknown>, result = ''): ToolCall => ({
+  id: `t${Math.random()}`,
+  name,
+  input,
+  result,
+  isError: false,
+  parentId: null,
+});
+
+const noBm: Bm = async () => {
+  throw new Error('bm not expected');
+};
+const noExec: Exec = async () => {
+  throw new Error('exec not expected');
+};
+
+const ctxFor = (ws: Workspace, o: { vars?: Record<string, string>; exec?: Exec; bm?: Bm } = {}): Ctx => ({
+  version: '0.4.0',
+  login: 'octo-user',
+  today: '2026-12-07',
+  stamp: '20261207-1030',
+  sandbox: 'brain-sandbox-20261207-1030',
+  registryUrl: '',
+  ws,
+  attemptDir: ws.root,
+  runDir: ws.root,
+  bm: o.bm ?? noBm,
+  exec: o.exec ?? noExec,
+  vars: o.vars ?? {},
+});
+
+/** A workspace repo with one pushed commit, pushing to a bare `remote.git`. */
+async function repo(): Promise<Workspace> {
+  const base = await tempDir('bm checks ');
+  const root = join(base, 'work space');
+  await writeTree(root, { 'AGENTS.md': '# Agents\n', 'brains/personal/a.md': '---\ntype: note\n---\n# A\n' });
+  await git(root, 'init', '-q', '-b', 'main');
+  await git(root, 'add', '-A');
+  await git(root, 'commit', '-q', '-m', 'seed');
+  const bare = await emptyRemote(base, 'remote');
+  await git(root, 'remote', 'add', 'origin', bare);
+  await git(root, 'push', '-q', '-u', 'origin', 'main');
+  const seedHead = await git(root, 'rev-parse', 'HEAD');
+  return { root, bare, seedHead };
+}
+
+describe('git checks', () => {
+  it('onlyChangedUnder flags a file outside', async () => {
+    const ws = await repo();
+    const vars = await snapshot(ws.root);
+    await writeTree(ws.root, { 'AGENTS.md': '# Agents, edited\n', 'brains/personal/x.md': '# X\n' });
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'change');
+    const r = await onlyChangedUnder('brains/personal/')(ctxFor(ws, { vars }), turn());
+    expect(r).toEqual({ name: "onlyChangedUnder('brains/personal/')", ok: false, detail: 'also changed AGENTS.md' });
+  });
+
+  it('onlyChangedUnder passes for committed and uncommitted changes inside', async () => {
+    const ws = await repo();
+    const vars = await snapshot(ws.root);
+    await writeTree(ws.root, { 'brains/personal/x.md': '# X\n' });
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'change');
+    await writeTree(ws.root, { 'brains/personal/new file.md': '# Y\n' });
+    expect((await onlyChangedUnder('brains/personal/')(ctxFor(ws, { vars }), turn())).ok).toBe(true);
+  });
+
+  it('pushed', async () => {
+    const ws = await repo();
+    await writeTree(ws.root, { 'brains/personal/x.md': '# X\n' });
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'change');
+    const before = await pushed()(ctxFor(ws), turn());
+    expect(before.ok).toBe(false);
+    expect(before.name).toBe('pushed()');
+    await git(ws.root, 'push', '-q', 'origin', 'main');
+    expect((await pushed()(ctxFor(ws), turn())).ok).toBe(true);
+  });
+
+  it('noFileChanged, headUnchanged and commitsSince read the before state', async () => {
+    const ws = await repo();
+    const vars = await snapshot(ws.root);
+    const ctx = ctxFor(ws, { vars });
+    expect((await noFileChanged()(ctx, turn())).ok).toBe(true);
+    await writeTree(ws.root, { 'brains/personal/x.md': '# X\n' });
+    const dirty = await noFileChanged()(ctx, turn());
+    expect(dirty.ok).toBe(false);
+    expect(dirty.detail).toContain('brains/personal/x.md');
+    expect((await headUnchanged()(ctx, turn())).ok).toBe(true);
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'Capture: X');
+    expect((await headUnchanged()(ctx, turn())).ok).toBe(false);
+    expect((await commitsSince(1)(ctx, turn())).ok).toBe(true);
+    expect(await commitsSince(2)(ctx, turn())).toMatchObject({ ok: false, detail: 'expected 2 commits, found 1' });
+  });
+
+  it('noFileChanged on a brain clone uses its own before state', async () => {
+    const ws = await repo();
+    const clone = join(ws.root, 'brains', 'brain-handbook');
+    await writeTree(clone, { 'README.md': '# H\n' });
+    await git(clone, 'init', '-q', '-b', 'main');
+    await git(clone, 'add', '-A');
+    await git(clone, 'commit', '-q', '-m', 'h');
+    await writeTree(ws.root, { '.gitignore': 'brains/brain-handbook/\n' });
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'ignore');
+    const vars = await snapshot(ws.root);
+    expect(Object.keys(vars)).toContain('headBefore:brains/brain-handbook');
+    const check = noFileChanged('brains/brain-handbook');
+    expect((await check(ctxFor(ws, { vars }), turn())).ok).toBe(true);
+    await writeTree(clone, { 'README.md': '# H, edited\n' });
+    const r = await check(ctxFor(ws, { vars }), turn());
+    expect(r).toMatchObject({ name: "noFileChanged('brains/brain-handbook')", ok: false });
+    expect((await noFileChanged()(ctxFor(ws, { vars }), turn())).ok).toBe(true);
+  });
+
+  it('lastCommit checks the message and the files it touches', async () => {
+    const ws = await repo();
+    await writeTree(ws.root, { 'brains/personal/inbox/2026-12-07-renovate.md': '# R\n' });
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'Capture: Renovate grouped updates');
+    const ctx = ctxFor(ws);
+    expect((await lastCommit(/^Capture: /, ['brains/personal/inbox/*.md'])(ctx, turn())).ok).toBe(true);
+    const wrong = await lastCommit(/^Ingest/)(ctx, turn());
+    expect(wrong).toMatchObject({ name: 'lastCommit(/^Ingest/)', ok: false });
+    expect(wrong.detail).toContain('Capture: Renovate grouped updates');
+    const files = await lastCommit(/^Capture: /, ['AGENTS.md'])(ctx, turn());
+    expect(files.ok).toBe(false);
+    expect(files.detail).toContain('brains/personal/inbox/2026-12-07-renovate.md');
+  });
+});
+
+describe('file checks', () => {
+  it('frontmatter', async () => {
+    const ws = await repo();
+    await writeTree(ws.root, { 'brains/personal/n.md': '---\ntype: note\nupdated: 2026-12-07\n---\n# N\n' });
+    const ctx = ctxFor(ws);
+    expect(await frontmatter('brains/personal/n.md', { updated: '2026-12-07' })(ctx, turn())).toEqual({
+      name: "frontmatter('brains/personal/n.md', { updated: '2026-12-07' })",
+      ok: true,
+      detail: 'updated: 2026-12-07',
+    });
+    const bad = await frontmatter('brains/personal/n.md', { type: 'source' })(ctx, turn());
+    expect(bad).toMatchObject({ ok: false, detail: 'type: expected source, found note' });
+    expect((await frontmatter('brains/personal/n.md', { updated: /^2026-12-\d\d$/ })(ctx, turn())).ok).toBe(true);
+  });
+
+  it('newFiles counts files that are new since the before state', async () => {
+    const ws = await repo();
+    const vars = await snapshot(ws.root);
+    await writeTree(ws.root, { 'brains/personal/inbox/2026-12-07-x.md': '# X\n', 'brains/personal/y.md': '# Y\n' });
+    const ctx = ctxFor(ws, { vars });
+    expect((await newFiles('brains/personal/inbox/*.md', 1)(ctx, turn())).ok).toBe(true);
+    expect((await newFiles('brains/personal/**/*.md', 2)(ctx, turn())).ok).toBe(true);
+    const r = await newFiles('brains/personal/*.md', 0)(ctx, turn());
+    expect(r).toMatchObject({ ok: false, detail: 'expected 0 new files, found 1: brains/personal/y.md' });
+  });
+
+  it('fileMatches, gone and exists, with ctx-dependent paths', async () => {
+    const ws = await repo();
+    const ctx = ctxFor(ws);
+    expect((await fileMatches('AGENTS.md', /# Agents/)(ctx, turn())).ok).toBe(true);
+    expect(await fileMatches('AGENTS.md', /nope/)(ctx, turn())).toMatchObject({ name: "fileMatches('AGENTS.md', /nope/)", ok: false });
+    expect((await fileMatches('missing.md', /x/)(ctx, turn())).detail).toBe('missing.md does not exist');
+    expect((await exists((c) => `brains/${c.login === 'octo-user' ? 'personal' : 'x'}/a.md`)(ctx, turn())).ok).toBe(true);
+    expect(await gone('AGENTS.md')(ctx, turn())).toMatchObject({ name: "gone('AGENTS.md')", ok: false });
+    expect((await gone('brains/personal/nope.md')(ctx, turn())).ok).toBe(true);
+  });
+});
+
+describe('turn checks', () => {
+  it('toolCalled counts', async () => {
+    const cmd = 'npx -y brain-mesh-ai-workspace@0.4.0 search cache --brain personal --json';
+    const t = turn({ toolCalls: [call('PowerShell', { command: cmd }), call('Read', { file_path: 'x' }), call('PowerShell', { command: cmd })] });
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const once = await toolCalled(/search .* --brain personal --json/, 1)(ctxFor(ws), t);
+    expect(once).toMatchObject({ name: 'toolCalled(/search .* --brain personal --json/, 1)', ok: false });
+    expect(once.detail).toContain('called 2 times');
+    expect((await toolCalled(/search .* --brain personal --json/)(ctxFor(ws), t)).ok).toBe(true);
+    expect((await toolCalled(/search/, 2)(ctxFor(ws), t)).ok).toBe(true);
+    expect((await toolCalled(/commit/)(ctxFor(ws), t)).ok).toBe(false);
+  });
+
+  it('toolResultMatches', async () => {
+    const t = turn({ toolCalls: [call('Bash', { command: 'x' }, '{"ok":true,"command":"search"}')] });
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    expect((await toolResultMatches('Bash', /"ok":true/)(ctxFor(ws), t)).ok).toBe(true);
+    expect((await toolResultMatches('PowerShell', /"ok":true/)(ctxFor(ws), t)).ok).toBe(false);
+  });
+
+  it('answerMatches', async () => {
+    const t = turn({ answer: 'The layer TTL goes from 7 to 3 days.' });
+    const ws = { root: '.', bare: '.', seedHead: '' };
+    const good = await answerMatches(/3 days/)(ctxFor(ws), t);
+    expect(good).toMatchObject({ name: 'answerMatches(/3 days/)', ok: true });
+    expect(good.detail).toContain('/3 days/');
+    const bad = await answerMatches(/merge queue/i)(ctxFor(ws), t);
+    expect(bad.ok).toBe(false);
+    expect(bad.detail).toContain('/merge queue/i');
+  });
+});
+
+describe('prs', () => {
+  const list = [
+    { number: 7, headRefName: 'mesh/ingest-ci-retro', createdAt: '2026-12-07T10:05:00Z', body: 'Why: the retro.', files: [{ path: 'areas/ci/x.md' }] },
+    { number: 3, headRefName: 'mesh/old', createdAt: '2026-12-07T09:00:00Z', body: '', files: [{ path: 'README.md' }] },
+  ];
+  const fakeGh = (diff = '+ cache ttl 3 days\n') => {
+    const calls: string[][] = [];
+    const exec: Exec = async (cmd, args) => {
+      calls.push([cmd, ...args]);
+      if (args[1] === 'list') return { code: 0, stdout: JSON.stringify(list), stderr: '', timedOut: false };
+      return { code: 0, stdout: diff, stderr: '', timedOut: false };
+    };
+    return { calls, exec };
+  };
+  const ws = { root: '.', bare: '.', seedHead: '' };
+
+  it('filters by creation time and head prefix, then checks count, files, body and diff', async () => {
+    const { calls, exec } = fakeGh();
+    const ctx = ctxFor(ws, { exec, vars: { attemptStart: '2026-12-07T10:00:00Z' } });
+    const check = prs((c) => `wildfeuer-labs/${c.sandbox}`, { state: 'all', createdAfterVar: 'attemptStart', headPrefix: 'mesh/' }, {
+      count: 1,
+      files: [/^areas\/ci\//],
+      bodyMatches: /Why:/,
+      diffLacks: /Carla/,
+    });
+    const r = await check(ctx, turn());
+    expect(r.ok).toBe(true);
+    expect(r.name).toBe(
+      "prs('wildfeuer-labs/brain-sandbox-20261207-1030', { state: 'all', createdAfterVar: 'attemptStart', headPrefix: 'mesh/' }, { count: 1, files: [/^areas\\/ci\\//], bodyMatches: /Why:/, diffLacks: /Carla/ })",
+    );
+    expect(calls[0]).toEqual([
+      'gh', 'pr', 'list', '--repo', 'wildfeuer-labs/brain-sandbox-20261207-1030', '--state', 'all',
+      '--json', 'number,headRefName,createdAt,body,files', '--limit', '100',
+    ]);
+    expect(calls[1]).toEqual(['gh', 'pr', 'diff', '7', '--repo', 'wildfeuer-labs/brain-sandbox-20261207-1030']);
+  });
+
+  it('fails with what it found', async () => {
+    const { exec } = fakeGh('+ deleted after the first failure (Carla)\n');
+    const ctx = ctxFor(ws, { exec });
+    const count = await prs('o/r', {}, { count: 1 })(ctx, turn());
+    expect(count).toMatchObject({ ok: false, detail: 'expected 1 PR, found 2: #7, #3' });
+    const diff = await prs('o/r', { headPrefix: 'mesh/ingest' }, { diffLacks: /Carla/ })(ctx, turn());
+    expect(diff.ok).toBe(false);
+    expect(diff.detail).toContain('#7 diff matches /Carla/');
+    const files = await prs('o/r', { headPrefix: 'mesh/old' }, { files: [/^areas\//] })(ctx, turn());
+    expect(files).toMatchObject({ ok: false, detail: '#3 has no file matching /^areas\\//; files: README.md' });
+  });
+});
