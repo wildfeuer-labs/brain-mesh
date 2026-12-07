@@ -89,15 +89,15 @@ async function attemptBody(s: Scenario, ctx: Ctx, deps: LoopDeps, rec: AttemptRe
 
   const sessionId = randomUUID();
   const turns = s.turns ?? [];
-  for (const [i, t] of turns.entries()) {
-    const n = i + 1;
+  /** One turn; null when it passed. Anything it throws (snapshot, prompt, claude) the caller reports as `turn N: threw …`. */
+  const turnBody = async (t: (typeof turns)[number], n: number, isFirst: boolean): Promise<string | null> => {
     await before();
     const prompt = typeof t.prompt === 'function' ? t.prompt(ctx) : t.prompt;
     const result = await deps.runTurn(deps.exec, {
       cwd: ctx.ws.root,
       prompt,
       sessionId,
-      first: i === 0,
+      first: isFirst,
       tools: allowedTools(ctx.version, s.group === 'shared'),
       logFile: join(ctx.attemptDir, `turn-${n}.jsonl`),
     });
@@ -129,6 +129,18 @@ async function attemptBody(s: Scenario, ctx: Ctx, deps: LoopDeps, rec: AttemptRe
         return first ? `turn ${n}, rubric "${first.line}": ${first.observed}` : `turn ${n}, rubric: ${g.reason}`;
       }
     }
+    return null;
+  };
+
+  for (const [i, t] of turns.entries()) {
+    const n = i + 1;
+    let failure: string | null;
+    try {
+      failure = await turnBody(t, n, i === 0);
+    } catch (e) {
+      failure = `turn ${n}: threw ${message(e)}`;
+    }
+    if (failure !== null) return failure;
   }
   return null;
 }

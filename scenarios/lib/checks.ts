@@ -20,6 +20,24 @@ export type Check = (ctx: Ctx, turn: TurnResult) => Promise<CheckResult>;
 /** A factory argument that may depend on run values (sandbox id, login, today). */
 export type Dyn<T> = T | ((ctx: Ctx) => T);
 const val = <T>(d: Dyn<T>, ctx: Ctx): T => (typeof d === 'function' ? (d as (ctx: Ctx) => T)(ctx) : d);
+const opt = <T>(d: Dyn<T> | undefined, ctx: Ctx): T | undefined => (d === undefined ? undefined : val(d, ctx));
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * `body` as a check named `name` (resolved per ctx): a throw from `body` becomes a failed result
+ * `threw <message>` under that name, so the failure reason names the check that threw.
+ */
+export function named(name: Dyn<string>, body: Check): Check {
+  const check: Check = async (ctx, turn) => {
+    try {
+      return await body(ctx, turn);
+    } catch (e) {
+      return { name: val(name, ctx), ok: false, detail: `threw ${errorText(e)}` };
+    }
+  };
+  if (typeof name === 'string') Object.defineProperty(check, 'name', { value: name });
+  return check;
+}
 
 /** Prints a factory argument as it would be written in a scenario file: `'x'`, `/re/`, `[…]`, `{ k: … }`. */
 function show(v: unknown): string {
@@ -81,14 +99,14 @@ const noFilesBefore = (name: string): CheckResult => ({ name, ok: false, detail:
 
 /** Exactly `count` files matching `glob` (workspace-relative) exist now that were not there before the turn. */
 export function newFiles(glob: Dyn<string>, count: number): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('newFiles', [val(glob, ctx), count]), async (ctx) => {
     const g = val(glob, ctx);
     const name = callName('newFiles', [g, count]);
     const found = await addedFiles(ctx, g);
     if (found === null) return noFilesBefore(name);
     const detail = `expected ${plural(count, 'new file')}, found ${found.length}${found.length ? `: ${found.join(', ')}` : ''}`;
     return { name, ok: found.length === count, detail };
-  };
+  });
 }
 
 /**
@@ -101,7 +119,7 @@ export function eachNewFile(
   what: string,
   test: (text: string, rel: string, ctx: Ctx) => string[] | Promise<string[]>,
 ): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('eachNewFile', [val(glob, ctx), what]), async (ctx) => {
     const g = val(glob, ctx);
     const name = callName('eachNewFile', [g, what]);
     const found = await addedFiles(ctx, g);
@@ -113,7 +131,7 @@ export function eachNewFile(
       for (const p of await test(text, f, ctx)) problems.push(`${f}: ${p}`);
     }
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${found.join(', ')}: ${what}` };
-  };
+  });
 }
 
 /** The YAML frontmatter of a note's text, or null when it has none; throws when it is not YAML. */
@@ -125,7 +143,7 @@ export function frontmatterOf(text: string): Record<string, unknown> | null {
 
 /** The file `rel` exists and its text matches `re`. */
 export function fileMatches(rel: Dyn<string>, re: Dyn<RegExp>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('fileMatches', [val(rel, ctx), val(re, ctx)]), async (ctx) => {
     const r = val(rel, ctx);
     const x = val(re, ctx);
     const name = callName('fileMatches', [r, x]);
@@ -133,30 +151,30 @@ export function fileMatches(rel: Dyn<string>, re: Dyn<RegExp>): Check {
     if (text === null) return { name, ok: false, detail: `${r} does not exist` };
     const ok = x.test(text);
     return { name, ok, detail: ok ? `${r} matches ${x}` : `${x} not found in ${r}` };
-  };
+  });
 }
 
 /** The path `rel` does not exist. */
 export function gone(rel: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('gone', [val(rel, ctx)]), async (ctx) => {
     const r = val(rel, ctx);
     const there = await isFile(abs(ctx, r));
     return { name: callName('gone', [r]), ok: !there, detail: there ? `${r} still exists` : `${r} is gone` };
-  };
+  });
 }
 
 /** The path `rel` exists. */
 export function exists(rel: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('exists', [val(rel, ctx)]), async (ctx) => {
     const r = val(rel, ctx);
     const there = await isFile(abs(ctx, r));
     return { name: callName('exists', [r]), ok: there, detail: there ? `${r} exists` : `${r} does not exist` };
-  };
+  });
 }
 
 /** The YAML frontmatter of `rel` has each key of `expect`: equal to a string, or matching a RegExp. */
 export function frontmatter(rel: Dyn<string>, expect: Dyn<Record<string, string | RegExp>>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('frontmatter', [val(rel, ctx), val(expect, ctx)]), async (ctx) => {
     const r = val(rel, ctx);
     const e = val(expect, ctx);
     const name = callName('frontmatter', [r, e]);
@@ -179,7 +197,7 @@ export function frontmatter(rel: Dyn<string>, expect: Dyn<Record<string, string 
       else bad.push(`${k}: expected ${want instanceof RegExp ? String(want) : want}, found ${found}`);
     }
     return { name, ok: bad.length === 0, detail: bad.length ? bad.join('; ') : good.join('; ') };
-  };
+  });
 }
 
 // ---------------------------------------------------------------- git
@@ -214,7 +232,7 @@ const noBefore = (name: string, where: string): CheckResult => ({ name, ok: fals
 
 /** Nothing changed in the repo `dir` since before the turn: same HEAD, same `git status --porcelain`. */
 export function noFileChanged(dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('noFileChanged', [opt(dir, ctx)]), async (ctx) => {
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('noFileChanged', [d]);
     const repo = repoOf(ctx, d ?? '');
@@ -230,12 +248,12 @@ export function noFileChanged(dir?: Dyn<string>): Check {
     if (changed.length) problems.push(`changed: ${changed.join(', ')}`);
     if (cleared.length) problems.push(`no longer pending: ${cleared.join(', ')}`);
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `no change in ${repo.where}` };
-  };
+  });
 }
 
 /** HEAD of the repo `dir` is where it was before the turn. */
 export function headUnchanged(dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('headUnchanged', [opt(dir, ctx)]), async (ctx) => {
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('headUnchanged', [d]);
     const repo = repoOf(ctx, d ?? '');
@@ -243,7 +261,7 @@ export function headUnchanged(dir?: Dyn<string>): Check {
     const head = await headOf(repo.path);
     const ok = head === repo.head;
     return { name, ok, detail: ok ? `HEAD still ${head.slice(0, 7)}` : `HEAD moved from ${repo.head.slice(0, 7)} to ${head.slice(0, 7)}` };
-  };
+  });
 }
 
 /**
@@ -251,7 +269,7 @@ export function headUnchanged(dir?: Dyn<string>): Check {
  * new), lies under `prefix`. Paths and `prefix` are relative to the repo `dir`.
  */
 export function onlyChangedUnder(prefix: Dyn<string>, dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('onlyChangedUnder', [val(prefix, ctx), opt(dir, ctx)]), async (ctx) => {
     const p = val(prefix, ctx);
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('onlyChangedUnder', [p, d]);
@@ -271,20 +289,20 @@ export function onlyChangedUnder(prefix: Dyn<string>, dir?: Dyn<string>): Check 
     const outside = all.filter((f) => !f.startsWith(p));
     if (outside.length) return { name, ok: false, detail: `also changed ${outside.join(', ')}` };
     return { name, ok: true, detail: all.length ? `changed only under ${p}: ${all.join(', ')}` : 'nothing changed' };
-  };
+  });
 }
 
 /** Exactly `n` commits were added to the repo `dir` since before the turn (`headBefore..HEAD`). */
 export function commitsSince(n: number, dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('commitsSince', [n, opt(dir, ctx)]), async (ctx) => {
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('commitsSince', [n, d]);
     const repo = repoOf(ctx, d ?? '');
     if (repo.head === undefined) return noBefore(name, repo.where);
     const range = repo.head === '' ? 'HEAD' : `${repo.head}..HEAD`;
-    const found = Number(await git(repo.path, 'rev-list', '--count', range).catch(() => '0'));
+    const found = Number(await git(repo.path, 'rev-list', '--count', range));
     return { name, ok: found === n, detail: `expected ${plural(n, 'commit')}, found ${found}` };
-  };
+  });
 }
 
 /**
@@ -293,7 +311,7 @@ export function commitsSince(n: number, dir?: Dyn<string>): Check {
  * matches a touched file.
  */
 export function lastCommit(re: Dyn<RegExp>, onlyFiles?: Dyn<(string | RegExp)[]>, dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('lastCommit', [val(re, ctx), opt(onlyFiles, ctx), opt(dir, ctx)]), async (ctx) => {
     const x = val(re, ctx);
     const files = onlyFiles === undefined ? undefined : val(onlyFiles, ctx);
     const d = dir === undefined ? undefined : val(dir, ctx);
@@ -312,12 +330,12 @@ export function lastCommit(re: Dyn<RegExp>, onlyFiles?: Dyn<(string | RegExp)[]>
       }
     }
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `${JSON.stringify(subject)} touches ${touched.join(', ')}` };
-  };
+  });
 }
 
 /** The last commit of the repo `dir` deletes the file `rel` (relative to `dir`): committed, not only gone from disk. */
 export function lastCommitDeletes(rel: Dyn<string>, dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('lastCommitDeletes', [val(rel, ctx), opt(dir, ctx)]), async (ctx) => {
     const r = val(rel, ctx);
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('lastCommitDeletes', [r, d]);
@@ -326,12 +344,12 @@ export function lastCommitDeletes(rel: Dyn<string>, dir?: Dyn<string>): Check {
     const subject = (await git(path, 'log', '-1', '--format=%s')).trim();
     const ok = deleted.includes(r);
     return { name, ok, detail: ok ? `${JSON.stringify(subject)} deletes ${r}` : `the last commit does not delete ${r} (last commit: ${JSON.stringify(subject)})` };
-  };
+  });
 }
 
 /** HEAD of the repo `dir` is its origin's `main` (for the workspace root: the bare remote). */
 export function pushed(dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('pushed', [opt(dir, ctx)]), async (ctx) => {
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('pushed', [d]);
     const path = abs(ctx, d ?? '');
@@ -339,12 +357,12 @@ export function pushed(dir?: Dyn<string>): Check {
     const remote = (await git(path, 'ls-remote', 'origin', 'refs/heads/main').catch((e: Error) => `error: ${e.message}`)).split(/\s/)[0] ?? '';
     const ok = head !== '' && remote === head;
     return { name, ok, detail: ok ? `origin main = HEAD = ${head.slice(0, 7)}` : `origin main is ${remote.slice(0, 7) || '(none)'}, HEAD is ${head.slice(0, 7)}` };
-  };
+  });
 }
 
 /** The repo `dir` is on `branch` and `git status --porcelain` is empty. */
 export function cleanOnBranch(branch: string, dir?: Dyn<string>): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('cleanOnBranch', [branch, opt(dir, ctx)]), async (ctx) => {
     const d = dir === undefined ? undefined : val(dir, ctx);
     const name = callName('cleanOnBranch', [branch, d]);
     const path = abs(ctx, d ?? '');
@@ -354,14 +372,14 @@ export function cleanOnBranch(branch: string, dir?: Dyn<string>): Check {
     if (on !== branch) problems.push(`on ${on}, not ${branch}`);
     if (dirty.length) problems.push(`not clean: ${dirty.join(', ')}`);
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : `clean on ${branch}` };
-  };
+  });
 }
 
 // ---------------------------------------------------------------- CLI
 
 /** `doctor [brain] --json` reports exactly `n` errors (its `data.counts.errors`). */
 export function doctorErrors(brain: Dyn<string | null>, n: number): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('doctorErrors', [val(brain, ctx), n]), async (ctx) => {
     const b = val(brain, ctx);
     const name = callName('doctorErrors', [b, n]);
     const r = await ctx.bm(['doctor', ...(b ? [b] : []), '--json'], ctx.ws.root);
@@ -374,7 +392,7 @@ export function doctorErrors(brain: Dyn<string | null>, n: number): Check {
       .filter((f) => f.severity === 'error')
       .map((f) => `${f.code} ${f.path ?? ''}`.trim());
     return { name, ok: errors === n, detail: `expected ${plural(n, 'error')}, found ${errors}${found.length ? `: ${found.join(', ')}` : ''}` };
-  };
+  });
 }
 
 // ---------------------------------------------------------------- tool calls and answer
@@ -383,14 +401,14 @@ const SHELLS = new Set(['Bash', 'PowerShell']);
 
 /** `Bash`/`PowerShell` calls whose `command` input matches `re`: exactly `times`, or at least once. */
 export function toolCalled(re: Dyn<RegExp>, times?: number): Check {
-  return async (ctx, turn) => {
+  return named((ctx) => callName('toolCalled', [val(re, ctx), times]), async (ctx, turn) => {
     const x = val(re, ctx);
     const name = callName('toolCalled', [x, times]);
     const n = turn.toolCalls.filter((c) => SHELLS.has(c.name) && typeof c.input.command === 'string' && x.test(c.input.command)).length;
     const ok = times === undefined ? n > 0 : n === times;
     const want = times === undefined ? 'at least once' : plural(times, 'time');
     return { name, ok, detail: `expected ${x} ${want}, called ${plural(n, 'time')}` };
-  };
+  });
 }
 
 /**
@@ -401,7 +419,7 @@ export function toolCalled(re: Dyn<RegExp>, times?: number): Check {
  * once" counts only successful runs.
  */
 export function cliRuns(re: Dyn<RegExp>, command: string, times?: number): Check {
-  return async (ctx, turn) => {
+  return named((ctx) => callName('cliRuns', [val(re, ctx), command, times]), async (ctx, turn) => {
     const x = val(re, ctx);
     const name = callName('cliRuns', [x, command, times]);
     const envelope = new RegExp(`"ok"\\s*:\\s*(true|false)\\s*,\\s*"command"\\s*:\\s*"${command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`, 'g');
@@ -419,12 +437,12 @@ export function cliRuns(re: Dyn<RegExp>, command: string, times?: number): Check
     const want = times === undefined ? 'at least once' : plural(times, 'time');
     const ran = `${plural(runs, 'time')}${failed ? ` (${failed} failed)` : ''}`;
     return { name, ok, detail: `expected ${command} to run ${want}, ran ${ran} in ${plural(calls.length, 'matching call')}` };
-  };
+  });
 }
 
 /** Some call of tool `toolName` (or of any tool in a list, e.g. `['Bash', 'PowerShell']`) returned a result matching `re`. */
 export function toolResultMatches(toolName: string | string[], re: Dyn<RegExp>): Check {
-  return async (ctx, turn) => {
+  return named((ctx) => callName('toolResultMatches', [toolName, val(re, ctx)]), async (ctx, turn) => {
     const x = val(re, ctx);
     const name = callName('toolResultMatches', [toolName, x]);
     const names = typeof toolName === 'string' ? [toolName] : toolName;
@@ -432,7 +450,7 @@ export function toolResultMatches(toolName: string | string[], re: Dyn<RegExp>):
     const calls = turn.toolCalls.filter((c) => names.includes(c.name));
     const ok = calls.some((c) => x.test(c.result));
     return { name, ok, detail: ok ? `a ${tools} result matches ${x}` : `no ${tools} result of ${calls.length} matches ${x}` };
-  };
+  });
 }
 
 /**
@@ -440,7 +458,7 @@ export function toolResultMatches(toolName: string | string[], re: Dyn<RegExp>):
  * and, given `lacks`, does not match `lacks`.
  */
 export function agentResultMatches(subagent: string, re: Dyn<RegExp>, lacks?: Dyn<RegExp>): Check {
-  return async (ctx, turn) => {
+  return named((ctx) => callName('agentResultMatches', [subagent, val(re, ctx), opt(lacks, ctx)]), async (ctx, turn) => {
     const x = val(re, ctx);
     const l = lacks === undefined ? undefined : val(lacks, ctx);
     const name = callName('agentResultMatches', [subagent, x, l]);
@@ -452,17 +470,17 @@ export function agentResultMatches(subagent: string, re: Dyn<RegExp>, lacks?: Dy
     const head = last.length > 300 ? `${last.slice(0, 300)}…` : last;
     const why = x.test(last) && l ? `matches ${l}` : `does not match ${x}`;
     return { name, ok: false, detail: `${subagent} result ${why}: ${JSON.stringify(head)}` };
-  };
+  });
 }
 
 /** The agent's final answer matches `re`. */
 export function answerMatches(re: Dyn<RegExp>): Check {
-  return async (ctx, turn) => {
+  return named((ctx) => callName('answerMatches', [val(re, ctx)]), async (ctx, turn) => {
     const x = val(re, ctx);
     const ok = x.test(turn.answer);
     const head = turn.answer.length > 200 ? `${turn.answer.slice(0, 200)}…` : turn.answer;
     return { name: callName('answerMatches', [x]), ok, detail: ok ? `answer matches ${x}` : `answer does not match ${x}: ${JSON.stringify(head)}` };
-  };
+  });
 }
 
 // ---------------------------------------------------------------- GitHub
@@ -500,7 +518,7 @@ export const prLinkKey = (repo: string, n: number) => `link:pr:${repo}#${n}`;
  * kept by the filter goes into `ctx.vars` (`prLinkKey`), so the report links it.
  */
 export function prs(repo: Dyn<string>, filterArg: Dyn<PrFilter>, expect: PrExpect): Check {
-  return async (ctx) => {
+  return named((ctx) => callName('prs', [val(repo, ctx), val(filterArg, ctx), expect]), async (ctx) => {
     const r = val(repo, ctx);
     const filter = val(filterArg, ctx);
     const name = callName('prs', [r, filter, expect]);
@@ -543,5 +561,5 @@ export function prs(repo: Dyn<string>, filterArg: Dyn<PrFilter>, expect: PrExpec
     }
     const heads = rows.map((p) => `#${p.number} (${p.headRefName})`).join(', ') || 'no PR';
     return { name, ok: problems.length === 0, detail: problems.length ? problems.join('; ') : heads };
-  };
+  });
 }

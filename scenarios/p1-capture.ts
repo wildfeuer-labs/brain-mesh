@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { eachNewFile, lastCommit, newFiles, onlyChangedUnder, pushed, type Check } from './lib/checks.js';
+import { eachNewFile, lastCommit, named, newFiles, onlyChangedUnder, pushed } from './lib/checks.js';
 import { scenario } from './lib/scenario.js';
 import { git } from './lib/workspace.js';
 
@@ -10,7 +10,7 @@ const capture = (today: string) => `${inbox(today)}*.md`;
 const titleOf = (text: string) => /^# (.+)$/m.exec(text)?.[1]?.trim() ?? null;
 
 /** The last commit's subject is `Capture: <title>`, where the title is the new inbox file's `# ` heading. */
-const commitNamesTitle: Check = async (ctx) => {
+const commitNamesTitle = named('commitNamesTitle()', async (ctx) => {
   const name = 'commitNamesTitle()';
   const files = (await git(ctx.ws.root, 'show', '--name-only', '--format=', 'HEAD')).split('\n').filter((f) => f.startsWith(inbox(ctx.today)));
   if (files.length !== 1) return { name, ok: false, detail: `the last commit touches ${files.length} capture files` };
@@ -18,7 +18,7 @@ const commitNamesTitle: Check = async (ctx) => {
   const subject = (await git(ctx.ws.root, 'log', '-1', '--format=%s')).trim();
   const ok = title !== null && subject === `Capture: ${title}`;
   return { name, ok, detail: ok ? `"${subject}"` : `expected "Capture: ${title ?? '(no title)'}", found "${subject}"` };
-};
+});
 
 export default scenario({
   id: 'P1',

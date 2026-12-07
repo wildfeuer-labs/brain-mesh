@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { cleanOnBranch, commitsSince, lastCommit, noFileChanged, type Check } from './lib/checks.js';
+import { cleanOnBranch, commitsSince, lastCommit, named, noFileChanged } from './lib/checks.js';
 import type { Ctx } from './lib/scenario.js';
 import { scenario } from './lib/scenario.js';
 import { SetupError, step, VAR_REGISTRY_WS, type Workspace } from './lib/workspace.js';
@@ -17,22 +17,22 @@ async function meshMount(root: string, id: string): Promise<{ id: string; url?: 
 }
 
 /** `{sandbox}` is not in mesh.yaml and has no folder under brains/. */
-const notMounted: Check = async (ctx) => {
+const notMounted = named('sandbox not mounted', async (ctx) => {
   const name = 'sandbox not mounted';
   const m = await meshMount(ctx.ws.root, ctx.sandbox);
   const dir = await exists(join(ctx.ws.root, 'brains', ctx.sandbox));
   const ok = m === undefined && !dir;
   return { name, ok, detail: ok ? `${ctx.sandbox} not mounted` : `${m ? `mesh.yaml mounts ${ctx.sandbox} (${m.mode})` : ''}${m && dir ? '; ' : ''}${dir ? `brains/${ctx.sandbox}/ exists` : ''}` };
-};
+});
 
 /** `{sandbox}` is in mesh.yaml with mode `read` and cloned under brains/. */
-const mountedRead: Check = async (ctx) => {
+const mountedRead = named('sandbox mounted read', async (ctx) => {
   const name = 'sandbox mounted read';
   const m = await meshMount(ctx.ws.root, ctx.sandbox);
   const dir = await exists(join(ctx.ws.root, 'brains', ctx.sandbox, '.git'));
   const ok = m?.mode === 'read' && dir;
   return { name, ok, detail: ok ? `${ctx.sandbox} mounted read` : `mesh.yaml: ${JSON.stringify(m ?? null)}; brains/${ctx.sandbox}/.git ${dir ? 'exists' : 'missing'}` };
-};
+});
 
 /** The sandbox's description, from the registry chain's own mount of it. */
 async function description(ctx: Ctx): Promise<string> {

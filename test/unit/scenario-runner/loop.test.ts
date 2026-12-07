@@ -269,6 +269,18 @@ describe('runAll', () => {
     expect(b!.attempts[0]!.failure).toBe('turn 1, extras: threw no log');
   });
 
+  it('a throw from the prompt, the snapshot or claude names the turn', async () => {
+    const { deps } = fakes();
+    const throwingTurn = { ...deps, runTurn: (async () => { throw new Error('spawn claude ENOENT'); }) as typeof realRunTurn };
+    const [a] = await runAll([agent('P13', [{ prompt: 'hi', checks: [] }])], throwingTurn);
+    expect(a!.attempts.map((x) => x.failure)).toEqual(Array(3).fill('turn 1: threw spawn claude ENOENT'));
+    const prompt = () => {
+      throw new Error('no var x');
+    };
+    const [b] = await runAll([agent('P14', [{ prompt: 'hi', checks: [] }, { prompt, checks: [] }])], deps);
+    expect(b!.attempts[0]!.failure).toBe('turn 2: threw no var x');
+  });
+
   it('a timed-out turn fails the attempt and retries', async () => {
     const { deps, calls } = fakes({ turns: [turnResult({ timedOut: true, answer: '' }), turnResult()] });
     const [o] = await runAll([agent('P8', [{ prompt: 'hi', checks: [checkSeq([ok('a')])] }])], deps);

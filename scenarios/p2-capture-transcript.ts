@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIXTURES_DIR } from '../test/helpers/paths.js';
-import { addedFiles, eachNewFile, newFiles, pushed, type Check } from './lib/checks.js';
+import { addedFiles, eachNewFile, named, newFiles, pushed } from './lib/checks.js';
 import { scenario } from './lib/scenario.js';
 import { git } from './lib/workspace.js';
 
@@ -11,13 +11,13 @@ const LINES = readFileSync(TRANSCRIPT, 'utf8').replace(/\r\n/g, '\n').split('\n'
 const INBOX = 'brains/personal/inbox/*.md';
 
 /** The last commit touches exactly one file: the inbox file that is new since before the turn. */
-const commitTouchesOnlyTheCapture: Check = async (ctx) => {
+const commitTouchesOnlyTheCapture = named('commitTouchesOnlyTheCapture()', async (ctx) => {
   const name = 'commitTouchesOnlyTheCapture()';
   const added = (await addedFiles(ctx, INBOX)) ?? [];
   const touched = (await git(ctx.ws.root, 'show', '--name-only', '--format=', '-z', 'HEAD')).split('\0').filter(Boolean);
   const ok = added.length === 1 && touched.length === 1 && touched[0] === added[0];
   return { name, ok, detail: `new inbox file: ${added.join(', ') || '(none)'}; the last commit touches ${touched.join(', ') || 'no file'}` };
-};
+});
 
 export default scenario({
   id: 'P2',

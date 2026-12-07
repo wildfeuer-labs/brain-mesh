@@ -18,6 +18,7 @@ import {
   headUnchanged,
   lastCommit,
   lastCommitDeletes,
+  named,
   newFiles,
   noFileChanged,
   onlyChangedUnder,
@@ -138,6 +139,20 @@ describe('git checks', () => {
     expect((await headUnchanged()(ctx, turn())).ok).toBe(false);
     expect((await commitsSince(1)(ctx, turn())).ok).toBe(true);
     expect(await commitsSince(2)(ctx, turn())).toMatchObject({ ok: false, detail: 'expected 2 commits, found 1' });
+  });
+
+  it('a factory check that throws fails under its own name, and a git error is an error', async () => {
+    const ws = await repo();
+    const ctx = ctxFor(ws, { vars: { headBefore: 'f'.repeat(40) } });
+    const r = await commitsSince(1)(ctx, turn());
+    expect(r.name).toBe('commitsSince(1)');
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/^threw /);
+    const plain = named('my check', async () => {
+      throw new Error('boom');
+    });
+    expect(plain.name).toBe('my check');
+    expect(await plain(ctx, turn())).toEqual({ name: 'my check', ok: false, detail: 'threw boom' });
   });
 
   it('noFileChanged on a brain clone uses its own before state', async () => {
