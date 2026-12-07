@@ -7,6 +7,7 @@ import {
   Ledger,
   cleanup,
   createScratchRepo,
+  finishRepos,
   grantTeam,
   leftovers,
   onInterrupt,
@@ -94,6 +95,57 @@ describe('github scratch repos', () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(order).toEqual(['cleanup', 'exit 130']);
     expect(calls.filter((c) => c[1] === 'delete')).toHaveLength(2);
+  });
+
+  it('finishRepos with keep deletes nothing and prints the delete commands', async () => {
+    const ledger = newLedger();
+    await ledger.add('wildfeuer-labs/brain-sandbox-20261207-1030');
+    await ledger.add('me/ai-workspace-mounts-20261207-1030');
+    const { calls, exec } = recorder();
+    const lines: string[] = [];
+    const r = await finishRepos(exec, ledger, true, (l) => lines.push(l))();
+    expect(calls).toEqual([]);
+    expect(lines).toEqual([
+      '--keep: delete the scratch repos yourself:',
+      '  gh repo delete wildfeuer-labs/brain-sandbox-20261207-1030 --yes',
+      '  gh repo delete me/ai-workspace-mounts-20261207-1030 --yes',
+    ]);
+    expect(r).toEqual({ deleted: [], kept: ['wildfeuer-labs/brain-sandbox-20261207-1030', 'me/ai-workspace-mounts-20261207-1030'] });
+  });
+
+  it('finishRepos without keep deletes every ledger repo and reports failed deletes as kept', async () => {
+    const ledger = newLedger();
+    await ledger.add('o/a-1');
+    await ledger.add('o/b-1');
+    const { calls, exec } = recorder((args) => (args[2] === 'o/b-1' ? fail('HTTP 403 forbidden') : ok()));
+    const lines: string[] = [];
+    const r = await finishRepos(exec, ledger, false, (l) => lines.push(l))();
+    expect(calls).toEqual([
+      ['repo', 'delete', 'o/a-1', '--yes'],
+      ['repo', 'delete', 'o/b-1', '--yes'],
+    ]);
+    expect(r).toEqual({ deleted: ['o/a-1'], kept: ['o/b-1 (delete failed: HTTP 403 forbidden)'] });
+    expect(lines).toEqual(['could not delete o/b-1: HTTP 403 forbidden']);
+  });
+
+  it('finishRepos runs once: SIGINT during the final cleanup waits for it instead of deleting again', async () => {
+    const ledger = newLedger();
+    await ledger.add('o/a-1');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const calls: string[][] = [];
+    const exec: Exec = async (_cmd, args) => {
+      calls.push(args);
+      await gate;
+      return ok();
+    };
+    const finish = finishRepos(exec, ledger, false, () => {});
+    const first = finish();
+    const second = finish();
+    release();
+    expect(await second).toEqual(await first);
+    expect(await finish()).toEqual({ deleted: ['o/a-1'], kept: [] });
+    expect(calls).toHaveLength(1);
   });
 
   it('leftovers lists old scratch repos only, as full names', async () => {

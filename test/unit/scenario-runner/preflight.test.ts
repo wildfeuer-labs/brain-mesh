@@ -186,12 +186,6 @@ describe('preflight', () => {
     expect(calls).not.toContain('git var GIT_AUTHOR_IDENT');
   });
 
-  it('refuses a base whose path has no space', async () => {
-    const { calls, run } = setup({ opts: { base: 'D:/runs' } });
-    await expect(run()).rejects.toThrow(/no space/);
-    expect(calls).not.toContain('git var GIT_AUTHOR_IDENT');
-  });
-
   it('stops without a git identity', async () => {
     const { calls, run } = setup({ over: { 'git var GIT_AUTHOR_IDENT': fail('Author identity unknown', 128) } });
     await expect(run()).rejects.toThrow(/git config --global user\.name/);

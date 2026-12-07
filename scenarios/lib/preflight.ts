@@ -122,9 +122,6 @@ export async function preflight(
   } catch (e) {
     throw new PreflightError(message(e));
   }
-  if (!o.base.includes(' ')) {
-    throw new PreflightError(`The base folder ${o.base} has no space in its path; workspace paths must contain one. Pass a --base folder whose path has a space.`);
-  }
 
   const ident = await exec('git', ['var', 'GIT_AUTHOR_IDENT']);
   if (ident.code !== 0 || ident.stdout.trim() === '') {

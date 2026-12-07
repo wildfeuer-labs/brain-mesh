@@ -93,6 +93,32 @@ export async function cleanup(
   return { deleted, failed };
 }
 
+/**
+ * The end of a run's scratch repos, for both `finally` and SIGINT: deletes every ledger repo, or with `keep`
+ * prints a `gh repo delete <r> --yes` line per repo instead. The returned function runs once; a second call
+ * (SIGINT during the final cleanup) waits for the first. `kept` lists repos left behind (failed deletes noted).
+ */
+export function finishRepos(
+  exec: Exec,
+  ledger: Ledger,
+  keep: boolean,
+  out: (line: string) => void,
+): () => Promise<{ deleted: string[]; kept: string[] }> {
+  let done: Promise<{ deleted: string[]; kept: string[] }> | undefined;
+  const finish = async () => {
+    if (keep) {
+      const kept = await ledger.list();
+      if (kept.length) out('--keep: delete the scratch repos yourself:');
+      for (const repo of kept) out(`  gh repo delete ${repo} --yes`);
+      return { deleted: [], kept };
+    }
+    const r = await cleanup(exec, ledger);
+    for (const f of r.failed) out(`could not delete ${f.repo}: ${f.error}`);
+    return { deleted: r.deleted, kept: r.failed.map((f) => `${f.repo} (delete failed: ${f.error})`) };
+  };
+  return () => (done ??= finish());
+}
+
 export async function leftovers(exec: Exec, login: string, currentStamp: string): Promise<string[]> {
   const found: string[] = [];
   for (const owner of [ORG, login]) {

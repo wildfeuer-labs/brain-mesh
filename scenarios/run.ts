@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertBaseAllowed, defaultBase, parseArgs, resolveSelectors, runStamp, UsageError } from './lib/args.js';
 import { grade, realExec, runTurn, type Exec } from './lib/claude.js';
-import { cleanup, createScratchRepo, grantTeam, leftovers, Ledger, onInterrupt, scratchNames } from './lib/github.js';
+import { cleanup, createScratchRepo, finishRepos, grantTeam, leftovers, Ledger, onInterrupt, scratchNames } from './lib/github.js';
 import { chainOrder, runAll } from './lib/loop.js';
 import { preflight, PreflightError, shieldingProbe } from './lib/preflight.js';
 import { appendRunLog, reportText, runLogRows, type Outcome } from './lib/report.js';
@@ -159,7 +159,8 @@ export async function main(argv: string[]): Promise<number> {
 
   await mkdir(runDir, { recursive: true });
   const ledger = new Ledger(join(runDir, LEDGER_FILE));
-  onInterrupt(() => cleanup(exec, ledger));
+  const finish = finishRepos(exec, ledger, args.keep, (line) => console.log(line));
+  onInterrupt(finish);
 
   const all = await loadScenarios();
   const ids = all.map((s) => s.id);
@@ -182,15 +183,7 @@ export async function main(argv: string[]): Promise<number> {
       setupChain,
     );
   } finally {
-    if (args.keep) {
-      kept = await ledger.list();
-      if (kept.length) console.log('--keep: delete the scratch repos yourself:');
-      for (const repo of kept) console.log(`  gh repo delete ${repo} --yes`);
-    } else {
-      const r = await cleanup(exec, ledger);
-      deleted = r.deleted;
-      kept = r.failed.map((f) => `${f.repo} (delete failed: ${f.error})`);
-    }
+    ({ deleted, kept } = await finish());
   }
 
   const text = reportText(
