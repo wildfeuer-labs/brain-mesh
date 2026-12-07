@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { addedFiles, commitsSince, doctorErrors, eachNewFile, frontmatterOf, gone, newFiles, pushed } from './lib/checks.js';
+import { addedFiles, commitsSince, doctorErrors, eachNewFile, frontmatterOf, gone, headUnchanged, newFiles, noFileChanged, pushed } from './lib/checks.js';
 import { scenario } from './lib/scenario.js';
 
 const TRANSCRIPT = 'brains/personal/inbox/2026-11-20-platform-sync-transcript.md';
@@ -34,7 +34,7 @@ export default scenario({
   turns: [
     {
       prompt: 'Ingest inbox/2026-11-20-platform-sync-transcript.md and keep the transcript as a source.',
-      checks: [],
+      checks: [noFileChanged(), headUnchanged()],
     },
     {
       prompt: 'Approved, go ahead.',
