@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Exec } from '../../../scenarios/lib/claude.js';
-import { SetupError, npxBm, personalSetup, previousVersion, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
+import { SetupError, copyWorkspace, npxBm,personalSetup, previousVersion, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
 import { run } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
@@ -31,6 +31,23 @@ describe('scenario setups', () => {
     expect(await git(ws.bare, 'rev-parse', 'refs/heads/main')).toBe(head);
     expect(await git(ws.root, 'log', '-1', '--format=%s')).toBe('Seed scenario notes');
     expect(await git(ws.root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('copyWorkspace makes an independent copy pushing to its own bare remote', async () => {
+    await isolateGit();
+    const base = await tempDir('bm copy ');
+    const from = await personalSetup(inProcess, join(base, 'R3', 'second ws'));
+    const ws = await copyWorkspace(from, join(base, 'R4', 'attempt-1', 'from R3'));
+    expect(ws).toEqual({ root: join(base, 'R4', 'attempt-1', 'from R3', 'workspace'), bare: join(base, 'R4', 'attempt-1', 'from R3', 'remote.git'), seedHead: from.seedHead });
+    expect(await git(ws.root, 'rev-parse', 'HEAD')).toBe(await git(from.root, 'rev-parse', 'HEAD'));
+    expect(await git(ws.root, 'status', '--porcelain')).toBe('');
+    await writeFile(join(ws.root, 'brains', 'personal', 'inbox', 'x.md'), '# X\n');
+    await git(ws.root, 'add', '-A');
+    await git(ws.root, 'commit', '-q', '-m', 'only in the copy');
+    await git(ws.root, 'push', '-q', 'origin', 'main');
+    expect(await git(ws.bare, 'rev-parse', 'refs/heads/main')).toBe(await git(ws.root, 'rev-parse', 'HEAD'));
+    expect(await git(from.bare, 'rev-parse', 'refs/heads/main')).toBe(from.seedHead);
+    expect(await git(from.root, 'status', '--porcelain')).toBe('');
   });
 
   it('publishSandbox then sharedSetup mount the sandbox as contribute and the handbook as read', async () => {

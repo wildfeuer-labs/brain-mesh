@@ -1,5 +1,5 @@
 import { cp, mkdir, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { execa } from 'execa';
 import { lt, rcompare, valid } from 'semver';
 import { FIXTURES_DIR } from '../../test/helpers/paths.js';
@@ -136,6 +136,20 @@ export async function seedRecipe(bm: Bm, root: string): Promise<void> {
 export async function personalSetup(bm: Bm, dir: string): Promise<Workspace> {
   const ws = await seedPersonal(bm, dir);
   return { ...ws, seedHead: await git(ws.root, 'rev-parse', 'HEAD') };
+}
+
+/**
+ * A copy of the workspace `from` (its whole folder: the workspace and its bare remote beside it) in `dir`,
+ * with `origin` pointed at the copied bare remote, so the copy shares nothing with `from`.
+ */
+export async function copyWorkspace(from: Workspace, dir: string): Promise<Workspace> {
+  const src = dirname(from.root);
+  if (dirname(from.bare) !== src) throw new SetupError(`copy: ${from.bare} is not beside ${from.root}`);
+  await cp(src, dir, { recursive: true });
+  const root = join(dir, basename(from.root));
+  const bare = join(dir, basename(from.bare));
+  await git(root, 'remote', 'set-url', 'origin', fwd(bare));
+  return { root, bare, seedHead: from.seedHead };
 }
 
 /**

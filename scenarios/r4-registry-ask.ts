@@ -4,7 +4,7 @@ import { parse as parseYaml } from 'yaml';
 import { cleanOnBranch, commitsSince, lastCommit, named, noFileChanged } from './lib/checks.js';
 import type { Ctx } from './lib/scenario.js';
 import { scenario } from './lib/scenario.js';
-import { SetupError, step, VAR_REGISTRY_WS, type Workspace } from './lib/workspace.js';
+import { copyWorkspace, SetupError, step, VAR_REGISTRY_WS, type Workspace } from './lib/workspace.js';
 import { R3_WS } from './r3-mount-by-id.js';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,11 +48,16 @@ export default scenario({
   group: 'registry',
   agent: true,
   after: 'R3',
-  // scenarios.md R4 Setup: R3's second workspace, with the sandbox unmounted again (each attempt)
+  // scenarios.md R4 Setup: R3's second workspace, with the sandbox unmounted again. Each attempt works in its
+  // own copy of R3's state in its attempt folder, so retries never share a workspace.
   setup: async (ctx) => {
     const raw = ctx.vars[R3_WS];
     if (!raw) throw new SetupError(`no ${R3_WS}: R3 left no second workspace`);
-    ctx.ws = JSON.parse(raw) as Workspace;
+    try {
+      ctx.ws = await copyWorkspace(JSON.parse(raw) as Workspace, join(ctx.attemptDir, 'from R3'));
+    } catch (e) {
+      throw e instanceof SetupError ? e : new SetupError(`copying R3's second workspace: ${e instanceof Error ? e.message : String(e)}`);
+    }
     if ((await meshMount(ctx.ws.root, ctx.sandbox)) !== undefined) {
       const env = await step(ctx.bm, ctx.ws.root, ['unmount', ctx.sandbox]);
       if (env.data?.removed !== true) throw new SetupError(`unmount ${ctx.sandbox} left brains/${ctx.sandbox}/ behind`);
