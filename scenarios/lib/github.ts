@@ -17,7 +17,14 @@ export function scratchNames(stamp: string, login: string) {
 }
 
 export class Ledger {
+  private closed = false;
+
   constructor(private readonly file: string) {}
+
+  /** No repo may be added from now on: cleanup is about to read the list. */
+  close(): void {
+    this.closed = true;
+  }
 
   async list(): Promise<string[]> {
     try {
@@ -29,7 +36,9 @@ export class Ledger {
     }
   }
 
+  /** Records `fullName` before it is created; throws once the ledger is closed, so nothing is created after cleanup read it. */
   async add(fullName: string): Promise<void> {
+    if (this.closed) throw new Error(`run is stopping: ${fullName} not created`);
     const repos = await this.list();
     if (!repos.includes(fullName)) repos.push(fullName);
     await mkdir(dirname(this.file), { recursive: true });
@@ -97,6 +106,7 @@ export async function cleanup(
  * The end of a run's scratch repos, for both `finally` and SIGINT: deletes every ledger repo, or with `keep`
  * prints a `gh repo delete <r> --yes` line per repo instead. The returned function runs once; a second call
  * (SIGINT during the final cleanup) waits for the first. `kept` lists repos left behind (failed deletes noted).
+ * It closes the ledger before reading it, so a repo the still-running loop would add afterwards is refused.
  */
 export function finishRepos(
   exec: Exec,
@@ -106,6 +116,7 @@ export function finishRepos(
 ): () => Promise<{ deleted: string[]; kept: string[] }> {
   let done: Promise<{ deleted: string[]; kept: string[] }> | undefined;
   const finish = async () => {
+    ledger.close();
     if (keep) {
       const kept = await ledger.list();
       if (kept.length) out('--keep: delete the scratch repos yourself:');

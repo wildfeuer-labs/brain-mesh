@@ -313,6 +313,26 @@ describe('runAll', () => {
     expect(new Set(calls.turns.map((t) => t.sessionId)).size).toBe(2);
   });
 
+  it('once the run is stopping, no new attempt or scenario starts', async () => {
+    let stopping = false;
+    const { deps, calls } = fakes({ turns: [turnResult({ timedOut: true, answer: '' })] });
+    const stopAfterFirst = {
+      ...deps,
+      stopping: () => stopping,
+      runTurn: (async (exec: Exec, a: TurnArgs) => {
+        stopping = true;
+        return deps.runTurn(exec, a);
+      }) as typeof realRunTurn,
+    };
+    const out = await runAll([agent('P12', [{ prompt: 'hi', checks: [] }]), cli('M1', async () => [ok('x')], { group: 'mounts' })], stopAfterFirst);
+    expect(calls.turns).toHaveLength(1);
+    expect(calls.makeCtx).toEqual([['P12', 1]]);
+    expect(out.map((o) => [o.id, o.verdict, o.note])).toEqual([
+      ['P12', 'fail', ''],
+      ['M1', 'not run', 'run interrupted'],
+    ]);
+  });
+
   it('chain: a failed link marks the rest not run', async () => {
     const { deps } = fakes();
     const all = [

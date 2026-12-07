@@ -15,7 +15,12 @@ export interface LoopDeps {
   grade: typeof grade;
   exec: Exec;
   log(line: string): void;
+  /** True once the run is stopping (Ctrl-C): no new attempt or scenario starts. */
+  stopping?: () => boolean;
 }
+
+/** The note of a scenario the loop did not start because the run is stopping. */
+const INTERRUPTED = 'run interrupted';
 
 /** `ctx.vars` keys a scenario sets for later links of its chain. */
 const RUN_PREFIX = 'run:';
@@ -137,6 +142,7 @@ async function runScenario(s: Scenario, deps: LoopDeps, runVars: Record<string, 
   let note = '';
   const max = s.agent ? MAX_ATTEMPTS : 1;
   for (let n = 1; n <= max; n++) {
+    if (deps.stopping?.()) break;
     deps.log(`${label}  attempt ${n}/${max} ...`);
     const start = new Date().toISOString();
     const rec: AttemptRecord = { id: s.id, n, ok: false, failure: null, checks: [], grade: [] };
@@ -186,7 +192,8 @@ export async function runAll(scenarios: Scenario[], deps: LoopDeps, asSetup: Sce
   const done = new Map<string, string | null>();
   const outcomes: Outcome[] = [];
 
-  const blockedBy = (s: Scenario): string | null => (s.after && byId.has(s.after) ? (done.get(s.after) ?? null) : null);
+  const blockedBy = (s: Scenario): string | null =>
+    deps.stopping?.() ? INTERRUPTED : s.after && byId.has(s.after) ? (done.get(s.after) ?? null) : null;
 
   const runSetup = async (s: Scenario): Promise<void> => {
     if (done.has(s.id)) return;

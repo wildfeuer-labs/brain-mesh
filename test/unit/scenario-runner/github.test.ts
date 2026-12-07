@@ -128,6 +128,28 @@ describe('github scratch repos', () => {
     expect(lines).toEqual(['could not delete o/b-1: HTTP 403 forbidden']);
   });
 
+  it('a closed ledger refuses new repos, so nothing is created after cleanup read it', async () => {
+    const ledger = newLedger();
+    await ledger.add('o/a-1');
+    ledger.close();
+    await expect(ledger.add('o/b-1')).rejects.toThrow('run is stopping');
+    expect(await ledger.list()).toEqual(['o/a-1']);
+    const { calls, exec } = recorder();
+    await expect(createScratchRepo(exec, ledger, 'o/b-1', 'private')).rejects.toThrow('run is stopping');
+    expect(calls).toEqual([]);
+  });
+
+  it('finishRepos closes the ledger before it reads it', async () => {
+    const ledger = newLedger();
+    await ledger.add('o/a-1');
+    const { exec } = recorder();
+    await finishRepos(exec, ledger, false, () => {})();
+    await expect(ledger.add('o/late-1')).rejects.toThrow('run is stopping');
+    const kept = newLedger();
+    await finishRepos(exec, kept, true, () => {})();
+    await expect(kept.add('o/late-2')).rejects.toThrow('run is stopping');
+  });
+
   it('finishRepos runs once: SIGINT during the final cleanup waits for it instead of deleting again', async () => {
     const ledger = newLedger();
     await ledger.add('o/a-1');
