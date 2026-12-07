@@ -1,5 +1,9 @@
-import { posix, win32 } from 'node:path';
+import { dirname, isAbsolute, posix, relative, resolve, win32 } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs as nodeParseArgs } from 'node:util';
+
+/** The brain-mesh checkout this runner lives in (`scenarios/lib/` is two levels down). */
+export const CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export class UsageError extends Error {
   constructor(message: string) {
@@ -64,8 +68,23 @@ export function defaultBase(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, h
   return posix.join(home, '.local', 'share', 'brain-mesh', 'scenario runs');
 }
 
-/** Claude Code's own temp folder is wiped and sandboxed; runs there would lose their evidence. */
-export function assertBaseAllowed(path: string): void {
+/** `path` is `dir` or lies under it (case-insensitive on Windows). */
+function isInside(path: string, dir: string): boolean {
+  const fold = (p: string) => (process.platform === 'win32' ? resolve(p).toLowerCase() : resolve(p));
+  const rel = relative(fold(dir), fold(path));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+/**
+ * Claude Code's own temp folder is wiped and sandboxed; runs there would lose their evidence. Inside the
+ * brain-mesh checkout, `npx brain-mesh-ai-workspace@<v>` would resolve the local package, not the published one.
+ */
+export function assertBaseAllowed(path: string, checkout = CHECKOUT): void {
+  if (isInside(path, checkout)) {
+    throw new UsageError(
+      `The run folder must not be inside the brain-mesh checkout (${checkout}): npx there runs the local package, not the published one. Pass --base <folder> elsewhere.`,
+    );
+  }
   if (/(^|[\\/])temp[\\/]claude([\\/]|$)/i.test(path)) {
     throw new UsageError(
       `The run folder must not be under Claude Code's temp folder (Temp/claude): ${path}. Pass --base <folder> elsewhere.`,

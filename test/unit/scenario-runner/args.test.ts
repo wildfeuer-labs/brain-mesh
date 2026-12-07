@@ -1,6 +1,9 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   assertBaseAllowed,
+  CHECKOUT,
   defaultBase,
   parseArgs,
   resolveSelectors,
@@ -50,7 +53,17 @@ describe('scenario runner args', () => {
     expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\Temp\\claude\\s\\1\\x')).toThrow(/Claude Code/);
     expect(() => assertBaseAllowed('/tmp/x/Temp/claude/y')).toThrow(/Claude Code/);
     expect(() => assertBaseAllowed('c:\\Users\\r\\AppData\\Local\\temp\\CLAUDE\\s')).toThrow(/Claude Code/);
-    expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\brain-mesh\\scenario runs')).not.toThrow();
+    // an unrelated checkout: on Linux this Windows path is relative and would resolve under the test's cwd
+    expect(() => assertBaseAllowed('C:\\Users\\r\\AppData\\Local\\brain-mesh\\scenario runs', '/no/checkout')).not.toThrow();
+  });
+
+  it('refuses a base inside the brain-mesh checkout', () => {
+    expect(() => assertBaseAllowed(join(CHECKOUT, 'runs'))).toThrow(/brain-mesh checkout/);
+    expect(() => assertBaseAllowed(CHECKOUT)).toThrow(/brain-mesh checkout/);
+    expect(() => assertBaseAllowed(join(CHECKOUT, '..', 'elsewhere'))).not.toThrow();
+    expect(() => assertBaseAllowed(join(CHECKOUT, 'scenarios', 'x'), CHECKOUT)).toThrow(/brain-mesh checkout/);
+    expect(() => assertBaseAllowed(`${CHECKOUT}-runs`)).not.toThrow();
+    expect(existsSync(join(CHECKOUT, 'package.json'))).toBe(true);
   });
 
   it('stamp', () => {
