@@ -78,12 +78,13 @@ export default scenario({
 
     // step 1: the dry run lists, diffs and changes nothing
     const headBefore = await headOf(root);
+    // baselines before the dry run, so its own writes show too: whole folders, and brains/ without brains/personal
+    const digests = (skipPersonal: boolean) => Promise.all(GUARDED.map((d) => folderDigest(root, d, skipPersonal && d === 'brains' ? 'brains/personal' : undefined)));
+    const baseline = { full: await digests(false), withoutPersonal: await digests(true) };
     const dry = await ctx.bm(['upgrade', '--dry-run', '--json'], root);
     const dd = dry.env.data;
     // an upgrade that moves the personal brain's schema rewrites brains/personal on purpose; the other brains must still stay
     const skipPersonal = dd?.brainUpgrade != null;
-    const digests = () => Promise.all(GUARDED.map((d) => folderDigest(root, d, skipPersonal && d === 'brains' ? 'brains/personal' : undefined)));
-    const guardedBefore = await digests();
     out.push(result('dry run ok', dry.env.ok && dd?.dryRun === true, `upgrade --dry-run: ${JSON.stringify(dry.env.error ?? dry.stdout.slice(0, 300))}`));
     out.push(result('dry run lists re-rendered files', Array.isArray(dd?.written) && dd.written.length > 0, `written: ${JSON.stringify(dd?.written)}`));
     // `kept` with a diff when the template's app.json changed upstream; when it did not, upgrade leaves the file out and the edit just stays
@@ -124,9 +125,10 @@ export default scenario({
     out.push(result('commit holds only the config files', files.includes('mesh.yaml') && extra.length === 0, `HEAD changed: ${files.join(', ')}${extra.length ? ` (not allowed: ${extra.join(', ')})` : ''}`));
     const status = await statusOf(root);
     out.push(result('git status clean', status.trim() === '', `git status shows: ${status.trim().slice(0, 300)}`));
-    const guardedAfter = await digests();
+    const guardedBefore = skipPersonal ? baseline.withoutPersonal : baseline.full;
+    const guardedAfter = await digests(skipPersonal);
     const changed = GUARDED.filter((_, i) => guardedAfter[i] !== guardedBefore[i]);
-    const form = skipPersonal ? 'brains/ without brains/personal (the upgrade moved the personal brain)' : 'brains/';
+    const form = skipPersonal ? 'brains/ without brains/personal (the dry run predicted a personal-brain upgrade)' : 'brains/';
     out.push(described('.local, tools and brains unchanged', changed.length === 0, `compared .local, tools and ${form}; ${changed.length === 0 ? 'unchanged' : `changed by the upgrade: ${changed.join(', ')}`}`));
     const remote = await git(bare, 'rev-parse', 'refs/heads/main');
     out.push(result('upgrade reached the remote', remote === (await headOf(root)), `remote main ${remote}, local ${await headOf(root)}`));
