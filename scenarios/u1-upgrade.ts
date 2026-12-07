@@ -14,6 +14,8 @@ const APP_JSON = 'brains/.obsidian/app.json';
 const HAND_EDIT_KEY = 'scenarioRunnerEdit';
 
 const result = (name: string, ok: boolean, detail: string): CheckResult => ({ name, ok, detail: ok ? '' : detail });
+/** Like `result`, but the detail stays on a pass (says which branch applied). */
+const described = (name: string, ok: boolean, detail: string): CheckResult => ({ name, ok, detail });
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const fwd = (p: string) => p.replace(/\\/g, '/');
 
@@ -26,8 +28,8 @@ async function ignoredDigest(root: string): Promise<string> {
 }
 
 /** Digest of every file under `<root>/<dir>` (git-ignored ones too); '' when the folder is missing. */
-async function folderDigest(root: string, dir: string): Promise<string> {
-  const names = (await listFiles(root)).filter((n) => n.startsWith(`${dir}/`));
+async function folderDigest(root: string, dir: string, skip?: string): Promise<string> {
+  const names = (await listFiles(root)).filter((n) => n.startsWith(`${dir}/`) && (skip === undefined || !n.startsWith(`${skip}/`)));
   const h = createHash('sha1');
   for (const n of names) h.update(`${n}\0`).update(await readFile(join(root, n)).catch(() => ''));
   return names.length === 0 ? '' : h.digest('hex');
@@ -76,9 +78,12 @@ export default scenario({
 
     // step 1: the dry run lists, diffs and changes nothing
     const headBefore = await headOf(root);
-    const guardedBefore = await Promise.all(GUARDED.map((d) => folderDigest(root, d)));
     const dry = await ctx.bm(['upgrade', '--dry-run', '--json'], root);
     const dd = dry.env.data;
+    // an upgrade that moves the personal brain's schema rewrites brains/personal on purpose; the other brains must still stay
+    const skipPersonal = dd?.brainUpgrade != null;
+    const digests = () => Promise.all(GUARDED.map((d) => folderDigest(root, d, skipPersonal && d === 'brains' ? 'brains/personal' : undefined)));
+    const guardedBefore = await digests();
     out.push(result('dry run ok', dry.env.ok && dd?.dryRun === true, `upgrade --dry-run: ${JSON.stringify(dry.env.error ?? dry.stdout.slice(0, 300))}`));
     out.push(result('dry run lists re-rendered files', Array.isArray(dd?.written) && dd.written.length > 0, `written: ${JSON.stringify(dd?.written)}`));
     // `kept` with a diff when the template's app.json changed upstream; when it did not, upgrade leaves the file out and the edit just stays
@@ -88,13 +93,18 @@ export default scenario({
     const hasSeeds = Array.isArray(dd?.seeds);
     const keptWithDiff = kept !== undefined && kept.status === 'kept' && String(kept.diff).trim() !== '';
     const unchangedUpstream = hasSeeds && kept === undefined && (await edited());
-    out.push(
-      result(
-        'dry run keeps the hand-edited app.json',
-        keptWithDiff || unchangedUpstream,
-        !hasSeeds ? 'the dry run reported no seeds array' : `app.json seed: ${JSON.stringify(kept)}; hand edit present: ${await edited()}`,
-      ),
-    );
+    const appDetail = !dry.env.ok
+      ? 'the dry run itself failed'
+      : !hasSeeds
+        ? 'the dry run reported no seeds array'
+        : keptWithDiff
+          ? 'app.json kept with diff'
+          : unchangedUpstream
+            ? 'app.json not in seeds (template unchanged); edit intact'
+            : kept === undefined
+              ? 'app.json not in seeds, but the hand edit is gone'
+              : `app.json seed is ${kept.status}${String(kept.diff).trim() === '' ? ' with no diff' : ''}`;
+    out.push(described('dry run keeps the hand-edited app.json', keptWithDiff || unchangedUpstream, appDetail));
     const dryStatus = await statusOf(root);
     out.push(result('dry run changes nothing', dryStatus.trim() === '' && (await headOf(root)) === headBefore, `status after the dry run: ${dryStatus.trim().slice(0, 300) || '(clean)'}; HEAD moved: ${(await headOf(root)) !== headBefore}`));
 
@@ -114,9 +124,10 @@ export default scenario({
     out.push(result('commit holds only the config files', files.includes('mesh.yaml') && extra.length === 0, `HEAD changed: ${files.join(', ')}${extra.length ? ` (not allowed: ${extra.join(', ')})` : ''}`));
     const status = await statusOf(root);
     out.push(result('git status clean', status.trim() === '', `git status shows: ${status.trim().slice(0, 300)}`));
-    const guardedAfter = await Promise.all(GUARDED.map((d) => folderDigest(root, d)));
+    const guardedAfter = await digests();
     const changed = GUARDED.filter((_, i) => guardedAfter[i] !== guardedBefore[i]);
-    out.push(result('.local, tools and brains unchanged', changed.length === 0, `changed by the upgrade: ${changed.join(', ')}`));
+    const form = skipPersonal ? 'brains/ without brains/personal (the upgrade moved the personal brain)' : 'brains/';
+    out.push(described('.local, tools and brains unchanged', changed.length === 0, `compared .local, tools and ${form}; ${changed.length === 0 ? 'unchanged' : `changed by the upgrade: ${changed.join(', ')}`}`));
     const remote = await git(bare, 'rev-parse', 'refs/heads/main');
     out.push(result('upgrade reached the remote', remote === (await headOf(root)), `remote main ${remote}, local ${await headOf(root)}`));
 
