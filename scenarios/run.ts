@@ -9,15 +9,13 @@ import { chainOrder, runAll } from './lib/loop.js';
 import { preflight, PreflightError, shieldingProbe } from './lib/preflight.js';
 import { appendRunLog, reportText, runLogRows, type Outcome } from './lib/report.js';
 import type { Ctx, Scenario } from './lib/scenario.js';
-import { npxBm, personalSetup, publishSandbox, SetupError, sharedSetup, type Bm, type Workspace } from './lib/workspace.js';
+import { npxBm, personalSetup, publishSandbox, SetupError, sharedSetup, VAR_REGISTRY_WS, type Bm, type Workspace } from './lib/workspace.js';
 
 const SCENARIOS_DIR = dirname(fileURLToPath(import.meta.url));
 const RUN_LOG = join(SCENARIOS_DIR, '..', 'docs', 'scenarios.md');
 /** Scenario files run in this order of their first letter, then by file name. */
 const GROUP_ORDER = ['p', 'm', 's', 't', 'u', 'r'];
 const LEDGER_FILE = 'github-ledger.json';
-/** `ctx.vars` key holding the registry chain's shared workspace (JSON `Workspace`). */
-const REGISTRY_WS = 'run:registryWs';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -102,7 +100,7 @@ function ctxFactory(r: Run): (s: Scenario, n: number) => Promise<Ctx> {
       case 'registry':
         await ensureRegistry();
         ws = await registryWs();
-        vars[REGISTRY_WS] = JSON.stringify(ws);
+        vars[VAR_REGISTRY_WS] = JSON.stringify(ws);
         break;
       case 'mounts':
       case 'upgrade':
@@ -147,6 +145,12 @@ export async function main(argv: string[]): Promise<number> {
   const exec = realExec;
   const bm = npxBm(exec, args.version);
 
+  // a selector that matches nothing is refused before anything runs
+  const all = await loadScenarios();
+  const ids = all.map((s) => s.id);
+  const selected = args.only.length ? resolveSelectors(args.only, ids) : ids;
+  const { run, asSetup: setupChain } = chainOrder(all, selected);
+
   console.log(`preflight for ${args.version} ...`);
   const pf = await preflight(exec, { version: args.version, base, runDir, probe: shieldingProbe(bm, exec, args.version) });
   console.log(`preflight ok: ${pf.login}, ${pf.claude}, ${pf.gh}, model ${pf.init.model}`);
@@ -160,12 +164,11 @@ export async function main(argv: string[]): Promise<number> {
   await mkdir(runDir, { recursive: true });
   const ledger = new Ledger(join(runDir, LEDGER_FILE));
   const finish = finishRepos(exec, ledger, args.keep, (line) => console.log(line));
-  onInterrupt(finish);
-
-  const all = await loadScenarios();
-  const ids = all.map((s) => s.id);
-  const selected = args.only.length ? resolveSelectors(args.only, ids) : ids;
-  const { run, asSetup: setupChain } = chainOrder(all, selected);
+  let interrupted = false;
+  onInterrupt(() => {
+    interrupted = true;
+    return finish();
+  });
 
   let outcomes: Outcome[] = [];
   let deleted: string[] = [];
@@ -179,6 +182,7 @@ export async function main(argv: string[]): Promise<number> {
         grade,
         exec,
         log: (line) => console.log(line),
+        stopping: () => interrupted,
       },
       setupChain,
     );
@@ -205,6 +209,7 @@ export async function main(argv: string[]): Promise<number> {
   if (rows.length) await appendRunLog(RUN_LOG, rows);
   console.log(`run folder: ${runDir}`);
 
+  if (kept.length && !args.keep) return 1;
   return outcomes.every((o) => o.verdict === 'pass' || o.verdict === 'partial') ? 0 : 1;
 }
 

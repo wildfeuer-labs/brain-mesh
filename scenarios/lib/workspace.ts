@@ -27,6 +27,8 @@ export const VAR_STATUS_BEFORE = 'statusBefore';
 export const VAR_FILES_BEFORE = 'filesBefore';
 /** ISO time the attempt started; the loop sets it, `snapshot` does not. */
 export const VAR_ATTEMPT_START = 'attemptStart';
+/** `ctx.vars` key holding the registry chain's shared workspace (JSON `Workspace`); run.ts sets it for group `registry`. */
+export const VAR_REGISTRY_WS = 'run:registryWs';
 
 /** The `ctx.vars` key of `base` for the repo at workspace-relative `dir` ('' or '.' is the workspace root). */
 export const varKey = (base: string, dir = ''): string => (dir === '' || dir === '.' ? base : `${base}:${dir}`);

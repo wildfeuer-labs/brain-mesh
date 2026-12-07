@@ -4,7 +4,7 @@ import { parse as parseYaml } from 'yaml';
 import { cleanOnBranch, commitsSince, lastCommit, noFileChanged, type Check } from './lib/checks.js';
 import type { Ctx } from './lib/scenario.js';
 import { scenario } from './lib/scenario.js';
-import { SetupError, step, type Workspace } from './lib/workspace.js';
+import { SetupError, step, VAR_REGISTRY_WS, type Workspace } from './lib/workspace.js';
 import { R3_WS } from './r3-mount-by-id.js';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -36,7 +36,7 @@ const mountedRead: Check = async (ctx) => {
 
 /** The sandbox's description, from the registry chain's own mount of it. */
 async function description(ctx: Ctx): Promise<string> {
-  const raw = ctx.vars['run:registryWs'];
+  const raw = ctx.vars[VAR_REGISTRY_WS];
   const root = raw ? (JSON.parse(raw) as Workspace).root : '';
   const manifest = parseYaml(await readFile(join(root, 'brains', ctx.sandbox, 'brain.yaml'), 'utf8')) as { description?: string } | null;
   return manifest?.description ?? '';
