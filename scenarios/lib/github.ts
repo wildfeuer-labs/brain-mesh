@@ -1,0 +1,112 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import type { Exec } from './claude.js';
+
+const ORG = 'wildfeuer-labs';
+const NOT_FOUND = /not found|HTTP 404|Could not resolve/i;
+const SCRATCH = /^(brain-sandbox|brain-registry(-private)?|brain-dogfood|ai-workspace-mounts)-\d{8}-\d{4}$/;
+
+export function scratchNames(stamp: string, login: string) {
+  return {
+    sandbox: `${ORG}/brain-sandbox-${stamp}`,
+    registry: `${ORG}/brain-registry-${stamp}`,
+    registryPrivate: `${ORG}/brain-registry-private-${stamp}`,
+    dogfood: `${ORG}/brain-dogfood-${stamp}`,
+    mounts: `${login}/ai-workspace-mounts-${stamp}`,
+  };
+}
+
+export class Ledger {
+  constructor(private readonly file: string) {}
+
+  async list(): Promise<string[]> {
+    try {
+      const data = JSON.parse(await readFile(this.file, 'utf8')) as { repos?: string[] };
+      return data.repos ?? [];
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      throw e;
+    }
+  }
+
+  async add(fullName: string): Promise<void> {
+    const repos = await this.list();
+    if (!repos.includes(fullName)) repos.push(fullName);
+    await mkdir(dirname(this.file), { recursive: true });
+    await writeFile(this.file, JSON.stringify({ repos }, null, 2) + '\n');
+  }
+}
+
+export async function createScratchRepo(
+  exec: Exec,
+  ledger: Ledger,
+  fullName: string,
+  visibility: 'public' | 'private',
+): Promise<void> {
+  await ledger.add(fullName);
+  const r = await exec('gh', ['repo', 'create', fullName, `--${visibility}`, '--add-readme']);
+  if (r.code !== 0) throw new Error(`gh repo create ${fullName} failed: ${r.stderr.trim()}`);
+}
+
+export async function grantTeam(exec: Exec, repo: string, team = `${ORG}/brain-sandbox-writers`): Promise<void> {
+  const [org, slug] = team.split('/');
+  const r = await exec('gh', ['api', '-X', 'PUT', `orgs/${org}/teams/${slug}/repos/${repo}`, '-f', 'permission=push']);
+  if (r.code !== 0) throw new Error(`granting ${team} on ${repo} failed: ${r.stderr.trim()}`);
+}
+
+export async function resetPrs(exec: Exec, repo: string): Promise<void> {
+  const list = await exec('gh', ['pr', 'list', '--repo', repo, '--state', 'open', '--json', 'number']);
+  if (list.code !== 0) throw new Error(`gh pr list ${repo} failed: ${list.stderr.trim()}`);
+  for (const pr of JSON.parse(list.stdout || '[]') as { number: number }[]) {
+    await exec('gh', ['pr', 'close', String(pr.number), '--repo', repo, '--delete-branch']);
+  }
+  const refs = await exec('gh', ['api', `repos/${repo}/git/matching-refs/heads/mesh/`]);
+  if (refs.code !== 0) throw new Error(`listing mesh branches of ${repo} failed: ${refs.stderr.trim()}`);
+  for (const ref of JSON.parse(refs.stdout || '[]') as { ref: string }[]) {
+    await exec('gh', ['api', '-X', 'DELETE', `repos/${repo}/git/refs/${ref.ref.replace(/^refs\//, '')}`]);
+  }
+}
+
+export async function cleanup(
+  exec: Exec,
+  ledger: Ledger,
+): Promise<{ deleted: string[]; failed: { repo: string; error: string }[] }> {
+  const deleted: string[] = [];
+  const failed: { repo: string; error: string }[] = [];
+  for (const repo of await ledger.list()) {
+    try {
+      const r = await exec('gh', ['repo', 'delete', repo, '--yes']);
+      if (r.code === 0 || NOT_FOUND.test(r.stderr)) deleted.push(repo);
+      else failed.push({ repo, error: r.stderr.trim() || `exit ${r.code}` });
+    } catch (e) {
+      failed.push({ repo, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { deleted, failed };
+}
+
+export async function leftovers(exec: Exec, login: string, currentStamp: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const owner of [ORG, login]) {
+    const r = await exec('gh', ['repo', 'list', owner, '--limit', '1000', '--json', 'name']);
+    if (r.code !== 0) continue;
+    for (const { name } of JSON.parse(r.stdout || '[]') as { name: string }[]) {
+      if (SCRATCH.test(name) && !name.endsWith(`-${currentStamp}`)) found.push(`${owner}/${name}`);
+    }
+  }
+  return found;
+}
+
+export function onInterrupt(
+  cleanupFn: () => Promise<unknown>,
+  proc: Pick<NodeJS.Process, 'once' | 'exit'> = process,
+): void {
+  proc.once('SIGINT', async () => {
+    try {
+      await cleanupFn();
+    } catch (e) {
+      process.stderr.write(`cleanup on SIGINT failed: ${e instanceof Error ? e.message : String(e)}\n`);
+    }
+    proc.exit(130);
+  });
+}
