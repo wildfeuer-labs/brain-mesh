@@ -181,8 +181,13 @@ async function runScenario(s: Scenario, deps: LoopDeps, runVars: Record<string, 
       for (const [k, v] of Object.entries(ctx.vars)) if (k.startsWith(RUN_PREFIX)) runVars[k] = v;
       links = [...new Set(Object.entries(ctx.vars).filter(([k]) => k.startsWith(LINK_PREFIX)).map(([, v]) => v))];
       note = ctx.vars[NOTE_KEY] ?? '';
-      await mkdir(ctx.attemptDir, { recursive: true });
-      await writeFile(join(ctx.attemptDir, 'attempt.json'), JSON.stringify(rec, null, 2) + '\n');
+      // a failed write loses only attempt.json: the report and the run-log rows are still written
+      try {
+        await mkdir(ctx.attemptDir, { recursive: true });
+        await writeFile(join(ctx.attemptDir, 'attempt.json'), JSON.stringify(rec, null, 2) + '\n');
+      } catch (e) {
+        deps.log(`${label}  attempt ${n}: could not write attempt.json: ${message(e)}`);
+      }
     }
     attempts.push({ n, ok: rec.ok, failure: rec.failure, dir: ctx?.attemptDir ?? '' });
     deps.log(`${label}  attempt ${n}: ${rec.ok ? 'pass' : rec.failure}`);

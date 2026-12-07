@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CheckResult } from '../../../scenarios/lib/checks.js';
@@ -343,6 +343,21 @@ describe('runAll', () => {
       ['P12', 'fail', ''],
       ['M1', 'not run', 'run interrupted'],
     ]);
+  });
+
+  it('a failed attempt.json write is logged and the run goes on', async () => {
+    const base = fakes().deps;
+    const { deps, calls } = fakes({
+      makeCtx: async (s, n) => {
+        // attemptDir is a file, so attempt.json cannot be written under it
+        const file = join(runDir, `${s.id} not a folder`);
+        await writeFile(file, 'x');
+        return { ...(await base.makeCtx(s, n)), attemptDir: file };
+      },
+    });
+    const out = await runAll([cli('M1', async () => [ok('x')], { group: 'mounts' }), cli('M2', async () => [ok('x')], { group: 'mounts' })], deps);
+    expect(out.map((o) => o.verdict)).toEqual(['pass', 'pass']);
+    expect(calls.log.filter((l) => l.includes('could not write attempt.json'))).toHaveLength(2);
   });
 
   it('chain: a failed link marks the rest not run', async () => {
