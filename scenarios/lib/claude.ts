@@ -3,7 +3,7 @@ import { execa } from 'execa';
 import { GRADER_MODEL, TURN_TIMEOUT_MS } from './tools.js';
 
 export interface ToolCall { id: string; name: string; input: Record<string, unknown>; result: string; isError: boolean; parentId: string | null }
-export interface InitInfo { model: string; tools: string[]; mcpServers: string[]; slashCommands: string[]; plugins: string[] }
+export interface InitInfo { model: string; tools: string[]; mcpServers: string[]; slashCommands: string[]; plugins: string[]; agents: string[] }
 export interface TurnResult { sessionId: string; answer: string; toolCalls: ToolCall[]; init: InitInfo | null; timedOut: boolean; exitCode: number }
 export interface GradeResult { pass: boolean; failed: { line: string; observed: string }[]; reason: string }
 export type Exec = (
@@ -30,6 +30,35 @@ export const BUILTIN_COMMANDS: readonly string[] = [
   'design-consent', 'design-revoke', 'list-agents', 'team-onboarding',
 ];
 
+/** Subagents Claude Code itself brings, from the same recorded init event (its `agents` field). */
+export const BUILTIN_AGENTS: readonly string[] = ['claude', 'Explore', 'general-purpose', 'Plan', 'statusline-setup', 'web-fetch'];
+
+/**
+ * Variables a host Claude Code session (here the desktop app) sets for its child processes. Inherited by a
+ * nested `claude -p`, they make it a child of that session, which loads the host's tools and skills
+ * (Artifact tools, slides, whiteboard). User settings such as CLAUDE_CONFIG_DIR or CLAUDE_CODE_USE_BEDROCK stay.
+ */
+export const HOST_SESSION_VARS: readonly string[] = [
+  'CLAUDECODE',
+  'CLAUDE_CODE_ENTRYPOINT',
+  'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_CODE_HOST_SESSION_ID',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'CLAUDE_CODE_SESSION_ATTENDED',
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  'CLAUDE_CODE_MESSAGING_TOKEN',
+  'CLAUDE_CODE_SSE_PORT',
+  'CLAUDE_CODE_DESKTOP_APP_VERSION',
+  'CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH',
+  'CLAUDE_CODE_TERMINAL_MCP_TOOLS',
+  'CLAUDE_CODE_EXECPATH',
+  'CLAUDE_CODE_CHILD_NOTES_DIR',
+  'CLAUDE_CODE_HOST_SHORT_SCRATCHPAD',
+  'CLAUDE_CODE_HOST_SHORT_TEMP_DIRS',
+  'CLAUDE_AGENT_SDK_VERSION',
+  'CLAUDE_PID',
+];
+
 const GRADE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -49,17 +78,12 @@ const GRADE_SCHEMA = {
   },
 };
 
-/**
- * The environment for a child process. A runner started inside a Claude Code session inherits that
- * session's `CLAUDECODE` and `CLAUDE_CODE_*` variables (entrypoint, messaging socket, host session ids);
- * a nested `claude -p` would then load the host's tools and skills. `CLAUDE_CONFIG_DIR` stays: it says
- * where the login lives.
- */
+/** The environment for a child process: the caller's, minus the host session's variables (HOST_SESSION_VARS). */
 export function shieldedEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const deny = new Set(HOST_SESSION_VARS.map((k) => k.toUpperCase()));
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(base)) {
-    if (/^CLAUDE/i.test(k) && k.toUpperCase() !== 'CLAUDE_CONFIG_DIR') continue;
-    env[k] = v;
+    if (!deny.has(k.toUpperCase())) env[k] = v;
   }
   return env;
 }
@@ -112,16 +136,23 @@ const names = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : x?.name)).filter((x): x is string => typeof x === 'string') : [];
 
 function initInfo(e: Json): InitInfo {
-  // Claude Code lists its own plugins with path "builtin" (source "<name>@builtin"); only others are the user's.
+  // Claude Code lists its own plugins with path "builtin" (source "<name>@builtin"); they are kept as "<name>@builtin".
   const plugins = Array.isArray(e.plugins)
-    ? e.plugins.filter((p: any) => !(p && typeof p === 'object' && (p.path === 'builtin' || String(p.source ?? '').endsWith('@builtin'))))
+    ? e.plugins
+        .map((p: any) => {
+          if (typeof p === 'string') return p;
+          if (typeof p?.name !== 'string') return null;
+          return p.path === 'builtin' || String(p.source ?? '').endsWith('@builtin') ? `${p.name}@builtin` : p.name;
+        })
+        .filter((p: unknown): p is string => typeof p === 'string')
     : [];
   return {
     model: typeof e.model === 'string' ? e.model : '',
     tools: names(e.tools),
     mcpServers: names(e.mcp_servers),
     slashCommands: names(e.slash_commands),
-    plugins: names(plugins),
+    plugins,
+    agents: names(e.agents),
   };
 }
 
@@ -238,12 +269,17 @@ export async function grade(
   return { pass: s.pass, failed: s.failed.map((f) => ({ line: f.line, observed: f.observed })), reason: s.reason };
 }
 
-/** Everything user-level the init event shows: MCP servers, plugins, and slash commands that are neither workspace skills nor built in. */
-export function leaks(init: InitInfo, workspaceSkills: string[]): string[] {
-  const own = new Set([...workspaceSkills, ...BUILTIN_COMMANDS]);
+/**
+ * Everything user-level the init event shows: MCP servers, plugins that are not built in, and slash commands
+ * and agents that neither the workspace nor Claude Code brings.
+ */
+export function leaks(init: InitInfo, workspaceSkills: string[], workspaceAgents: string[] = []): string[] {
+  const commands = new Set([...workspaceSkills, ...BUILTIN_COMMANDS]);
+  const agents = new Set([...workspaceAgents, ...BUILTIN_AGENTS]);
   return [
     ...init.mcpServers.map((m) => `mcp: ${m}`),
-    ...init.plugins.map((p) => `plugin: ${p}`),
-    ...init.slashCommands.filter((c) => !own.has(c)).map((c) => `command: ${c}`),
+    ...init.plugins.filter((p) => !p.endsWith('@builtin')).map((p) => `plugin: ${p}`),
+    ...init.slashCommands.filter((c) => !commands.has(c)).map((c) => `command: ${c}`),
+    ...init.agents.filter((a) => !agents.has(a)).map((a) => `agent: ${a}`),
   ];
 }

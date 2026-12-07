@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  HOST_SESSION_VARS,
   agentArgs,
   grade,
   graderArgs,
@@ -122,17 +123,31 @@ describe('claude turns', () => {
   });
 
   it('leaks', () => {
-    const base: InitInfo = { model: 'm', tools: [], mcpServers: [], slashCommands: [], plugins: [] };
+    const base: InitInfo = { model: 'm', tools: [], mcpServers: [], slashCommands: [], plugins: [], agents: [] };
     expect(leaks({ ...base, mcpServers: ['qmd'], plugins: ['superpowers'] }, [])).toEqual(['mcp: qmd', 'plugin: superpowers']);
     const recorded = parseStream(fixture('stream-basic.jsonl')).init!;
     const skills = ['ask', 'capture', 'contribute', 'define-type', 'ingest'];
-    expect(leaks(recorded, skills)).toEqual([]);
-    expect(leaks({ ...recorded, slashCommands: [...recorded.slashCommands, 'brainstorming'] }, skills)).toEqual(['command: brainstorming']);
+    expect(leaks(recorded, skills).filter((l) => !l.startsWith('agent: '))).toEqual([]);
+    expect(leaks({ ...recorded, slashCommands: [...recorded.slashCommands, 'brainstorming'] }, skills)).toContain('command: brainstorming');
     expect(leaks(recorded, ['ask'])).toContain('command: capture');
+    expect(leaks({ ...base, plugins: ['cc-plugin-verbs@builtin'] }, [])).toEqual([]);
+    const agents = ['consistency-reviewer', 'people-policy-reviewer'];
+    expect(leaks(recorded, skills, agents)).toEqual([]);
+    expect(leaks({ ...recorded, agents: [...recorded.agents, 'my-user-agent'] }, skills, agents)).toEqual(['agent: my-user-agent']);
+  });
+
+  it('parser keeps built-in plugins marked', () => {
+    const init = parseStream(fixture('stream-basic.jsonl')).init!;
+    expect(init.plugins).toContain('cc-plugin-verbs@builtin');
+    expect(init.plugins.every((p) => p.endsWith('@builtin'))).toBe(true);
+    expect(init.agents).toContain('consistency-reviewer');
   });
 
   it('shielded env drops the host Claude Code session', () => {
-    const env = shieldedEnv({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'claude-desktop', CLAUDE_CONFIG_DIR: 'x', PATH: 'p' });
-    expect(env).toEqual({ CLAUDE_CONFIG_DIR: 'x', PATH: 'p' });
+    const host = Object.fromEntries(HOST_SESSION_VARS.map((k) => [k, 'h']));
+    const user = { CLAUDE_CODE_GIT_BASH_PATH: 'C:/git/bash.exe', CLAUDE_CONFIG_DIR: 'x', CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_USE_VERTEX: '1', PATH: 'p' };
+    expect(shieldedEnv({ ...host, ...user })).toEqual(user);
+    expect(HOST_SESSION_VARS).toContain('CLAUDECODE');
+    expect(HOST_SESSION_VARS).toContain('CLAUDE_CODE_ENTRYPOINT');
   });
 });
