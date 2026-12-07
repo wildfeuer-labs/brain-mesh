@@ -1,11 +1,10 @@
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { onTestFinished } from 'vitest';
+import { FIXTURES_DIR } from './paths.js';
 
-/** Absolute path of `test/fixtures`. */
-export const FIXTURES_DIR = fileURLToPath(new URL('../fixtures', import.meta.url));
+export { FIXTURES_DIR };
 
 /** A fresh directory under the OS temp dir, removed when the current test finishes. */
 export async function tempDir(prefix = 'brain-mesh-'): Promise<string> {
