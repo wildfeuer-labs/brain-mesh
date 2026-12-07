@@ -129,4 +129,32 @@ describe('github scratch repos', () => {
     expect(calls).toContainEqual(['pr', 'close', '4', '--repo', 'o/r', '--delete-branch']);
     expect(calls).toContainEqual(['api', '-X', 'DELETE', 'repos/o/r/git/refs/heads/mesh/x']);
   });
+
+  it('creates repos empty: no --add-readme', async () => {
+    const { calls, exec } = recorder();
+    await createScratchRepo(exec, newLedger(), 'o/r', 'public');
+    expect(calls[0]).toEqual(['repo', 'create', 'o/r', '--public']);
+  });
+
+  it('resetPrs treats an empty repo (no refs) as nothing to delete', async () => {
+    const { exec } = recorder((args) =>
+      args[0] === 'pr' ? ok('[]') : fail('gh: Git Repository is empty. (HTTP 409)'),
+    );
+    await expect(resetPrs(exec, 'o/r')).resolves.toBeUndefined();
+  });
+
+  it('resetPrs tries everything then throws one error naming each failure', async () => {
+    const { calls, exec } = recorder((args) => {
+      if (args[0] === 'pr' && args[1] === 'list') return ok('[{"number":1},{"number":2}]');
+      if (args[0] === 'pr' && args[2] === '1') return fail('cannot close');
+      if (args[1]?.includes('matching-refs')) return ok('[{"ref":"refs/heads/mesh/a"},{"ref":"refs/heads/mesh/b"}]');
+      if (args[0] === 'api' && args[3]?.endsWith('mesh/a')) return fail('locked');
+      return ok();
+    });
+    const err = await resetPrs(exec, 'o/r').catch((e: Error) => e);
+    expect((err as Error).message).toContain('close #1: cannot close');
+    expect((err as Error).message).toContain('delete refs/heads/mesh/a: locked');
+    expect(calls).toContainEqual(['pr', 'close', '2', '--repo', 'o/r', '--delete-branch']);
+    expect(calls).toContainEqual(['api', '-X', 'DELETE', 'repos/o/r/git/refs/heads/mesh/b']);
+  });
 });

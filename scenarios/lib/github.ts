@@ -44,7 +44,7 @@ export async function createScratchRepo(
   visibility: 'public' | 'private',
 ): Promise<void> {
   await ledger.add(fullName);
-  const r = await exec('gh', ['repo', 'create', fullName, `--${visibility}`, '--add-readme']);
+  const r = await exec('gh', ['repo', 'create', fullName, `--${visibility}`]);
   if (r.code !== 0) throw new Error(`gh repo create ${fullName} failed: ${r.stderr.trim()}`);
 }
 
@@ -55,16 +55,24 @@ export async function grantTeam(exec: Exec, repo: string, team = `${ORG}/brain-s
 }
 
 export async function resetPrs(exec: Exec, repo: string): Promise<void> {
+  const problems: string[] = [];
   const list = await exec('gh', ['pr', 'list', '--repo', repo, '--state', 'open', '--json', 'number']);
   if (list.code !== 0) throw new Error(`gh pr list ${repo} failed: ${list.stderr.trim()}`);
   for (const pr of JSON.parse(list.stdout || '[]') as { number: number }[]) {
-    await exec('gh', ['pr', 'close', String(pr.number), '--repo', repo, '--delete-branch']);
+    const r = await exec('gh', ['pr', 'close', String(pr.number), '--repo', repo, '--delete-branch']);
+    if (r.code !== 0) problems.push(`close #${pr.number}: ${r.stderr.trim()}`);
   }
   const refs = await exec('gh', ['api', `repos/${repo}/git/matching-refs/heads/mesh/`]);
-  if (refs.code !== 0) throw new Error(`listing mesh branches of ${repo} failed: ${refs.stderr.trim()}`);
-  for (const ref of JSON.parse(refs.stdout || '[]') as { ref: string }[]) {
-    await exec('gh', ['api', '-X', 'DELETE', `repos/${repo}/git/refs/${ref.ref.replace(/^refs\//, '')}`]);
+  if (refs.code !== 0 && !/empty|HTTP 409|HTTP 404|Not Found/i.test(refs.stderr)) {
+    throw new Error(`listing mesh branches of ${repo} failed: ${refs.stderr.trim()}`);
   }
+  if (refs.code === 0) {
+    for (const { ref } of JSON.parse(refs.stdout || '[]') as { ref: string }[]) {
+      const r = await exec('gh', ['api', '-X', 'DELETE', `repos/${repo}/git/refs/${ref.replace(/^refs\//, '')}`]);
+      if (r.code !== 0) problems.push(`delete ${ref}: ${r.stderr.trim()}`);
+    }
+  }
+  if (problems.length) throw new Error(`resetPrs ${repo} failed: ${problems.join('; ')}`);
 }
 
 export async function cleanup(
