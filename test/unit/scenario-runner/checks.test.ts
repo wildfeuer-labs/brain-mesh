@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Exec, ToolCall, TurnResult } from '../../../scenarios/lib/claude.js';
+import { scratchNames } from '../../../scenarios/lib/github.js';
 import {
   answerMatches,
   commitsSince,
@@ -57,6 +58,8 @@ const ctxFor = (ws: Workspace, o: { vars?: Record<string, string>; exec?: Exec; 
   stamp: '20261207-1030',
   sandbox: 'brain-sandbox-20261207-1030',
   registryUrl: '',
+  names: scratchNames('20261207-1200', 'me'),
+  scratch: { create: async () => {}, record: async () => {} },
   ws,
   attemptDir: ws.root,
   runDir: ws.root,

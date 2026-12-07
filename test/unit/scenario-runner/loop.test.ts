@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CheckResult } from '../../../scenarios/lib/checks.js';
 import type { Exec, GradeResult, TurnResult, grade as realGrade, runTurn as realRunTurn } from '../../../scenarios/lib/claude.js';
+import { scratchNames } from '../../../scenarios/lib/github.js';
 import { chainOrder, runAll } from '../../../scenarios/lib/loop.js';
 import type { Ctx, Scenario, Turn } from '../../../scenarios/lib/scenario.js';
 import { SetupError, VAR_ATTEMPT_START, VAR_HEAD_BEFORE, type Bm } from '../../../scenarios/lib/workspace.js';
@@ -59,6 +60,8 @@ function fakes(o: { turns?: TurnResult[]; grades?: GradeResult[]; makeCtx?: (s: 
         stamp: '20261207-1200',
         sandbox: 'brain-sandbox-20261207-1200',
         registryUrl: 'https://example.invalid/registry',
+        names: scratchNames('20261207-1200', 'me'),
+        scratch: { create: async () => {}, record: async () => {} },
         ws: { root, bare: '', seedHead: '' },
         attemptDir,
         runDir,

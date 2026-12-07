@@ -1,5 +1,6 @@
 import type { Check, CheckResult } from './checks.js';
 import type { Exec, TurnResult } from './claude.js';
+import type { scratchNames } from './github.js';
 import type { Bm, Workspace } from './workspace.js';
 
 /** What a scenario's prompts, setups and checks see for one attempt. */
@@ -10,6 +11,13 @@ export interface Ctx {
   stamp: string;
   sandbox: string;
   registryUrl: string;
+  /** The run's scratch repo names (`owner/name`). */
+  names: ReturnType<typeof scratchNames>;
+  /** Scratch repos a scenario makes: `create` adds to the ledger and creates; `record` only adds (repos the CLI creates). */
+  scratch: {
+    create(fullName: string, visibility: 'public' | 'private'): Promise<void>;
+    record(fullName: string): Promise<void>;
+  };
   ws: Workspace;
   attemptDir: string;
   runDir: string;
