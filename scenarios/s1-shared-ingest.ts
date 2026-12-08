@@ -29,8 +29,9 @@ export default scenario({
       checks: [
         prs((ctx) => ctx.names.sandbox, (ctx) => ({ state: 'open', createdAfterVar: VAR_ATTEMPT_START, headPrefix: `mesh/${ctx.login}/` }), {
           count: 1,
-          // a new note (not a generated list), an area's regenerated README.md and the brain's index.md
-          files: [/^[^/]+\/(?:.*\/)?(?!README\.md$)[^/]+\.md$/, /(^|\/)README\.md$/, /^index\.md$/],
+          // a new note (not a generated list) and its area's regenerated README.md; index.md lists only areas,
+          // so it changes only when a new area is added
+          files: [/^[^/]+\/(?:.*\/)?(?!README\.md$)[^/]+\.md$/, /(^|\/)README\.md$/],
         }),
         cleanOnBranch('main', (ctx) => `brains/${ctx.sandbox}`),
         // the inbox item is gone in one pushed personal commit whose message has the PR's URL

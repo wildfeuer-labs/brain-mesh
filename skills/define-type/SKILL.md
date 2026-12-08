@@ -30,7 +30,7 @@ Before you draft anything, check whether something simpler does the job:
 - **An existing type:** `note`, `decision`, `howto` or `person` as they are, or a type the brain already defines (read the `Note types` section of `brains/<id>/AGENTS.md`).
 - **A type extension:** extra fields on `note`, `decision`, `howto` or `person`. An extension may only add fields, or set `required: true` on a field that is optional. It has no `description`.
 
-When one of these fits, say so, show how, and end here without a new type. Add a new type only when none does.
+In the reply, name all three, one line each on why it fits or not; skip none, even when the answer seems plain. When one of these fits, say so, show how, and end here without a new type. Add a new type only when none does.
 
 Existing notes keep their `type`. An extension of their current type covers them as they are. A new type does not: say which notes would have to change their `type`. Change them only if the user approves the list, and in the same change as the type.
 
@@ -66,7 +66,7 @@ Only when the user approves the draft:
 
 4. Started from the `contribute` skill: stop after the check above and do not commit. Hand back to `contribute`, which writes the note and opens one pull request with the type files and the note together.
 
-   Otherwise, personal brain: commit and push, with a message that says why the type exists:
+   Otherwise, personal brain: commit and push, with a message that says why the type exists, the need it meets rather than its fields ("Recipe type: keep recipes as notes, findable by cuisine"):
 
    `{{cli}} commit -m "<why>" --json`
 
