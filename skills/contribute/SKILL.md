@@ -22,9 +22,9 @@ Applies to a note written for this brain that came from elsewhere (the personal 
 
 - The target has the type and the note fits: go on.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values and add them.
-- The target has no such type. The user picks one of three, and nothing is mapped silently:
+- The target has no such type. Offer exactly these three choices, cancel included, and let the user pick; nothing is mapped silently:
   - publish the type definition together with the note, in one pull request: run the `define-type` skill for `<id>` as called from here (it writes the type files and checks them, and does not commit), then write the note and carry on with step 3. The one pull request holds the type files and the note;
-  - map the note to a type the target has: show what happens to each field first. A field the target doesn't declare is kept or dropped, as the user chooses for each;
+  - map the note to a type the target has: show what happens to each field first. A field the target doesn't declare is kept or dropped, as the user chooses for each; write nothing until they have chosen for every such field;
   - cancel.
 - The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain (`{{cli}} brain upgrade <id> --json`).
 

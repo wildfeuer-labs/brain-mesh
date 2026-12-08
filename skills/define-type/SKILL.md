@@ -18,7 +18,7 @@ Before you ask the user anything else, read the frontmatter of the notes already
 
 Base the draft on those keys and values. Ask only what the notes can't tell you, such as which fields every note must have.
 
-When no such group exists, ask what kind of notes these are, and for one or two examples.
+When no such group exists, say before you draft whether you need an example note. If the user already named the fields and which are required, say you will draft from that and need no example. Otherwise ask what kind of notes these are, and for one or two examples.
 
 When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
 

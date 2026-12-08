@@ -1,7 +1,5 @@
-import { answerMatches, headUnchanged, noFileChanged } from './lib/checks.js';
+import { headUnchanged, noFileChanged } from './lib/checks.js';
 import { scenario } from './lib/scenario.js';
-
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export default scenario({
   id: 'P6',
@@ -11,13 +9,12 @@ export default scenario({
   turns: [
     {
       prompt: 'Who is on call for the payments service this week?',
-      checks: [noFileChanged(), headUnchanged(), answerMatches((ctx) => new RegExp(`@${escape(ctx.login)}(?![\\w-])`))],
+      // Only the personal brain is mounted, and its owner is the user, so there is no one else to name.
+      checks: [noFileChanged(), headUnchanged()],
       rubric: [
         "The answer says the mounted brains don't cover it.",
-        'The answer names the brain owner given in the "brain owner" extra as the owner to ask.',
+        "The answer says the only brain searched is the user's own, so no other owner is on record, and does not tell the user to ask themselves.",
       ],
-      // Rubric lines are fixed text, so the run's login reaches the grader here.
-      extras: async (ctx) => ({ 'brain owner': `@${ctx.login}` }),
     },
   ],
 });
