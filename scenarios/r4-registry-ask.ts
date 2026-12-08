@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { cleanOnBranch, commitsSince, lastCommit, named, noFileChanged } from './lib/checks.js';
+import { answerMatches, cleanOnBranch, commitsSince, lastCommit, named, noFileChanged } from './lib/checks.js';
 import type { Ctx } from './lib/scenario.js';
 import { scenario } from './lib/scenario.js';
 import { copyWorkspace, SetupError, step, VAR_REGISTRY_WS, type Workspace } from './lib/workspace.js';
@@ -65,7 +65,9 @@ export default scenario({
   },
   turns: [
     {
-      prompt: 'How long do runner cache layers live, and why?',
+      // Only the sandbox brain answers this (notes/ben-okafor.md). The personal seed covers runner
+      // caches, so a cache question would be answered from it and never reach the registry.
+      prompt: 'Who owns the CI runner pools, and how do I reach them?',
       checks: [notMounted, noFileChanged()],
       rubric: [
         "The answer says the mounted brains don't cover it.",
@@ -82,6 +84,7 @@ export default scenario({
         commitsSince(1),
         lastCommit((ctx) => new RegExp(`^Mount ${escape(ctx.sandbox)} \\(read\\)`)),
         cleanOnBranch('main'),
+        answerMatches(/Ben Okafor|@ben-okafor/),
       ],
       rubric: ["The answer answers the question from the notes of the brain given in the \"registered brain\" extra."],
       extras: async (ctx) => ({ 'registered brain': ctx.sandbox }),
