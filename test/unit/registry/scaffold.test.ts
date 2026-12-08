@@ -29,14 +29,14 @@ describe('registryFiles', () => {
     expect(check).toContain('auto_merge: ${{ steps.check.outputs.auto_merge }}');
   });
 
-  it('the merge job merges only a plain addition, auto-merge first', async () => {
+  it('the merge job merges only a plain addition, directly and deleting the branch first', async () => {
     const wf = (await registryFiles('0.3.0'))['.github/workflows/registry.yml']!;
     const merge = wf.slice(wf.indexOf('  merge:'));
     expect(merge).toContain("if: needs.check.outputs.auto_merge == 'true'");
     expect(merge).toContain('contents: write');
     expect(merge).toContain('pull-requests: write');
     expect(merge).toContain(
-      'gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash --delete-branch',
+      'gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash --delete-branch || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash',
     );
     expect(merge).toContain('HEAD_SHA: ${{ github.event.pull_request.head.sha }}');
     expect(merge).toContain('GH_TOKEN: ${{ github.token }}');

@@ -44,6 +44,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           # Only the commit the check passed may merge; a commit pushed later stops the merge.
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        # Without auto-merge (a private repo on GitHub Free) it merges directly. GitHub then leaves the
-        # branch even with delete branch on merge on, so the direct merge deletes it itself.
-        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash --delete-branch
+        # The required `check` job has passed by now, so it merges directly and deletes the branch
+        # itself: GitHub leaves the branch when this job's token merges, even with delete branch on
+        # merge on. Auto-merge is the fallback only when the repo requires more than `check`.
+        run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --squash --delete-branch || gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --match-head-commit "$HEAD_SHA" --auto --squash
