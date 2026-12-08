@@ -223,7 +223,7 @@ The team case was skipped: the account has no org team. So whether the team-repo
 
 ### Obsidian and a brain's `.git/` folder
 **Answer:** Obsidian does not index a mounted brain's `.git/`. With the vault open on `brains/`, a search for the clone's HEAD commit hash (text that exists only inside `.git/`) found nothing. Unmounting while Obsidian was open deleted the folder every time on Windows; no file was held open.
-**Source:** scenarios M1–M3 in [docs/scenarios.md](../scenarios.md#mounts) against github.com · **Checked:** 2026-11-27, 0.1.0-alpha.4, Windows
+**Source:** scenarios M1–M3 (M1 and M2 now in [`scenarios/`](../../scenarios/m1-mount-read.ts), M3 in [docs/scenarios.md](../scenarios.md#mounts)) against github.com · **Checked:** 2026-11-27, 0.1.0-alpha.4, Windows
 **Consequence for brain-mesh:** The vault template needs no `userIgnoreFilters` entry for `.git`. `unmount` still keeps a folder it cannot delete, with `W_FOLDER_KEPT`, for editors that do hold files open.
 
 ### Mount, restore and sync against github.com

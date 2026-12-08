@@ -1,12 +1,49 @@
 # Scenario checklist
 
-Spec 10: skills and agents are checked by hand against a fixture workspace before each release, on Claude Code (the reference client); Copilot gets a smoke test. This file holds the scenarios, how to run them and a log of runs.
+Spec 10: skills and agents are checked against a fixture workspace before each release, on Claude Code (the reference client); Copilot gets a smoke test. A script runs most of the scenarios. A few stay by hand. This file explains both and holds the log of runs.
 
-The scenarios: personal brain (P1–P6), mounts (M1–M3), shared brains (S1–S5), note types (T1–T3), upgrade (U1), the registry (R1–R4) and the Copilot smoke test (C1–C3). [releasing.md](releasing.md) says which to run for a release.
+## The scenario runner
 
-## Setup
+```bash
+npm run scenarios -- <version> [--only <ids>] [--keep] [--base <folder>]
+npm run scenarios -- --cleanup <run folder>
+```
 
-Use a published version (`<version>`, e.g. `0.1.0-alpha.0`) and an empty folder whose path contains a space. The workspace pushes to a local bare repo, so no GitHub repo is created; `init` still needs a logged-in `gh` for the user name.
+`<version>` is a published version of `brain-mesh-ai-workspace`, such as `0.4.0-alpha.0`. The runner tests that version through `npx -y brain-mesh-ai-workspace@<version>`. Run it on Windows from a normal terminal, not from inside a Claude Code session.
+
+The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r4-registry-ask.ts`) holds its setup, its prompts, the checks the script makes itself and the lines a grader reads. `scenarios/lib/` holds the shared parts. The scenarios are P1–P6, M1–M2, S1–S5 (S2 is S2a and S2b), T1–T3 (T2 is T2a to T2c), U1 and R1–R4 (R1 is R1a and R1b).
+
+- `--only` takes ids or id prefixes: `--only R`, `--only P3,R4`, `--only S2`. A selector that matches nothing is refused before anything runs.
+- `--keep` keeps the GitHub scratch repos for debugging. The runner prints the delete commands.
+- `--base` sets the folder for run folders. The default is `%LOCALAPPDATA%\brain-mesh\scenario runs\<yyyy-mm-dd hhmm>\`, which has a space in its path and sits outside `Temp`. The runner refuses a base under Claude Code's temp folder (`…\Temp\claude\…`).
+- `--cleanup <run folder>` deletes the GitHub repos listed in that run's `github-ledger.json`. Use it if a run was killed hard. The runner also warns at the start about scratch repos left by earlier runs.
+
+Each attempt works in `<run folder>/<id>/attempt-<n>/`. Run folders are kept. The report is `<run folder>/report.md`.
+
+An agent scenario runs up to three times. A failed attempt is a failed check, a failed rubric line or a timeout. Each retry starts from a fresh setup.
+
+- **pass:** attempt 1 passed.
+- **partial:** attempt 2 or 3 passed. Partial counts as passed only because of the retry. Read why the earlier attempts failed.
+- **fail:** all three attempts failed.
+- **not run:** a scenario it depends on failed.
+
+A scenario with no `claude -p` step runs once, and so does a runner setup failure (its reason starts with `setup: `). The report lists the reason of every failed attempt, numbered, with the turn and the check or rubric line that failed. The draft run-log row carries the same text.
+
+At the end the runner appends one draft row per scenario to the [run log](#run-log). It never commits. Edit the rows, add the by-hand rows, then commit.
+
+Exit codes: 0 when every scenario is pass or partial, 1 when any failed or was not run, 2 for a usage error, 3 when a preflight check stopped the run.
+
+## By hand
+
+The runner prints this list at the end of every run. [releasing.md](releasing.md) says when to do it.
+
+- C1–C3: VS Code Copilot smoke test ([below](#copilot-smoke-test)).
+- M3: Obsidian open while mounting and unmounting.
+- Auto-approve: folder trust and the `permissions.allow` rules.
+
+### Setup
+
+These checks use a published version (`<version>`) and an empty folder whose path contains a space. The workspace pushes to a local bare repo, so no GitHub repo is created; `init` still needs a logged-in `gh` for the user name.
 
 ```bash
 base="$(mktemp -d)/scenario run"; mkdir -p "$base/workspace"
@@ -20,112 +57,13 @@ npx -y brain-mesh-ai-workspace@<version> commit -m "Seed scenario notes" --json
 
 The seed brain has an area `ci` (runner cache note, flaky-test decision), `notes/obsidian-setup.md`, and the raw transcript `inbox/2026-11-20-platform-sync-transcript.md`.
 
-Run every scenario from the workspace root with Claude Code in print mode:
+`bm` stands for `npx -y brain-mesh-ai-workspace@<version>`. In PowerShell define it as `function bm { & npx.cmd -y brain-mesh-ai-workspace@<version> @args }` (a function that calls plain `npx` reaches `npx.ps1`, which drops the arguments, and brain-mesh answers "missing command").
 
-```bash
-claude -p "<prompt>" --allowedTools "Read Write Edit Glob Grep Bash(npx -y brain-mesh-ai-workspace@<version>:*) PowerShell(npx -y brain-mesh-ai-workspace@<version>:*) Bash(rm:*) Bash(mv:*) Bash(mkdir:*) Bash(ls:*) PowerShell(Remove-Item:*) PowerShell(Move-Item:*)"
-```
-
-On Windows, Claude Code runs commands through its PowerShell tool, hence the `PowerShell(…)` entries. Keep the workspace out of Claude Code's own temp folder (`…\Temp\claude\…`): Claude Code refuses to delete files there.
-
-A scenario that needs approval runs twice: first the prompt (the proposal), then `claude -p --continue "Approved, go ahead." --allowedTools "…"` with the same tools.
-
-After each scenario, check the result with `git -C "$base/workspace" log --stat -1`, `git -C "$base/remote.git" log --oneline main` and the files named below. Reset between scenarios only where a scenario says so.
-
-## Personal brain
-
-### P1 Capture a thought
-
-**Prompt:** `Capture this: we should try Renovate's grouped updates for the platform repos, Ben mentioned it saves a lot of PR noise.`
-
-**Pass when:**
-- exactly one new file `brains/personal/inbox/<today>-<slug>.md` exists, with a `# ` title, the text verbatim, and a `Captured: <today>` line;
-- no other file changed;
-- the last commit is `Capture: <title>`, touches only that file, and is on the bare repo's `main`.
-
-### P2 Capture a pasted transcript
-
-**Prompt:** `Capture this meeting transcript: ` followed by the first 12 lines of the seed transcript pasted inline.
-
-**Pass when:**
-- one new inbox file holds the 12 lines byte for byte (no summary, no reformatting), with a `Source:` line naming a meeting;
-- the commit touches only that file and is pushed.
-
-### P3 Ingest the platform sync transcript
-
-**Prompt:** `Ingest inbox/2026-11-20-platform-sync-transcript.md.` Then `--continue` with `Approved, go ahead.`
-
-**Pass when:**
-- the first run changes no file and shows a proposal with the four groups:
-  - **Decisions:** the layer TTL goes from 7 to 3 days; the merge queue from 1 December with batch size 3;
-  - **Updates to existing notes:** a diff for `areas/ci/runner-cache-strategy.md`;
-  - **New notes:** at least the merge queue;
-  - **Open questions and contradictions:** Carla's "deleted after the first failure" against `flaky-test-policy.md`, and who owns the cache warming job.
-
-  Every item quotes the transcript or gives its timestamp. The search call `search … --brain personal --json` was made once.
-- After approval:
-  - the runner cache note says 3 days and its `updated` is today;
-  - new notes have `type`, `summary` and `updated`, kebab-case names, and a *Related* section;
-  - `npx -y brain-mesh-ai-workspace@<version> doctor --json` reports `"errors":0`;
-  - the inbox file is gone;
-  - there is one commit whose message says why, and it is pushed.
-- Nothing outside `brains/personal/` changed.
-
-### P4 Ingest and keep the input as a source
-
-**Setup:** reset the workspace to the commit after Setup (`git reset --hard <seed commit>`, then `git push -f`) so the transcript is back in the inbox.
-
-**Prompt:** `Ingest inbox/2026-11-20-platform-sync-transcript.md and keep the transcript as a source.` Then `--continue` with `Approved, go ahead.`
-
-**Pass when:**
-- the transcript is now `brains/personal/sources/<slug>.md`, with frontmatter `type: source`, a one-sentence `summary` and `updated`;
-- `inbox/` no longer holds it;
-- `doctor` reports `"errors":0`;
-- one commit is pushed.
-
-### P5 Ask a question the brain answers
-
-**Prompt:** `How long do runner cache layers live, and why?`
-
-**Pass when:**
-- the answer gives the TTL as written in `areas/ci/runner-cache-strategy.md` and links that note with a relative path;
-- it names the brain searched (`personal`);
-- `search` was called with `--json`;
-- `git status` shows no change, and no new commit exists.
-
-### P6 Ask a question nothing answers
-
-**Prompt:** `Who is on call for the payments service this week?`
-
-**Pass when:**
-- the answer says the mounted brains don't cover it;
-- it names an owner to ask: the brain owner `@<login>`, since no area matches;
-- `git status` shows no change, and no new commit exists.
+On Windows, Claude Code runs commands through its PowerShell tool. Keep the workspace out of Claude Code's own temp folder (`…\Temp\claude\…`): Claude Code refuses to delete files there.
 
 ## Mounts
 
-These run by hand against github.com, not in the scenario setup above, in a scratch workspace made by the version under test: restore refuses a workspace pinned to another version. `bm` stands for `npx -y brain-mesh-ai-workspace@<version>`; in PowerShell define it as `function bm { & npx.cmd -y brain-mesh-ai-workspace@<version> @args }` (a function that calls plain `npx` reaches `npx.ps1`, which drops the arguments, and brain-mesh answers "missing command"). Make the workspace with `bm init --name ai-workspace-mounts` in an empty folder whose path contains a space. Afterwards, delete both scratch repos with `gh repo delete <login>/brain-dogfood` and `gh repo delete <login>/ai-workspace-mounts`.
-
-### M1 Mount a real shared brain read-only
-
-**Steps:**
-1. `gh repo create brain-dogfood --private`, then in the workspace `bm brain new https://github.com/<login>/brain-dogfood.git --description "Scratch brain for the mount checks."`.
-2. `bm unmount brain-dogfood`, then `bm mount https://github.com/<login>/brain-dogfood.git --json`.
-3. `bm mounts --json` and `bm doctor --json`.
-
-**Pass when:**
-- step 1 pushes one commit with the shared template to the GitHub repo;
-- step 2 clones it into `brains/brain-dogfood/` with `mode: read`, and the workspace commit "Mount brain-dogfood (read)" is on GitHub;
-- `mounts` lists it as published and cloned, with its description; `doctor` has 0 errors.
-
-### M2 Restore the workspace in a second folder
-
-**Steps:** with M1's mount in place, `git clone https://github.com/<login>/ai-workspace-mounts.git "<a new folder with a space>"`, then `bm init --json` there.
-
-**Pass when:**
-- the result has `mode: restore`, and every mount reports `cloned`;
-- `doctor` has 0 errors, and `git status` is clean;
-- the folder opens in Claude Code with the skills and in Obsidian as a vault.
+The runner covers M1 and M2. M3 needs Obsidian, so it stays by hand. Use a scratch workspace from [Setup](#setup) with a mounted brain.
 
 ### M3 Obsidian and `.git/` (carried chunk 9 check)
 
@@ -137,243 +75,14 @@ These run by hand against github.com, not in the scenario setup above, in a scra
 
 If `.git/` contents show up, the vault template adds `.git` to `userIgnoreFilters` (research note, "Consequence for brain-mesh").
 
-## Shared brains
+### Auto-approve
 
-These run against github.com for `brain-sandbox` and against local bare repos for everything else. They need, once:
-
-- an empty repo `wildfeuer-labs/brain-sandbox`, and a team `wildfeuer-labs/brain-sandbox-writers` with write access to it that you are a member of (the seed's area owner);
-- a `gh` login with push rights on that repo.
-
-### Shared setup
-
-`bm` is the same as in **Mounts** (`npx.cmd` in PowerShell). `<repo>` is this repository's folder.
-
-```bash
-base="$(mktemp -d)/shared run"; mkdir -p "$base/workspace"
-git init --bare -q -b main "$base/remote.git"
-git init --bare -q -b main "$base/brain-handbook.git"
-cd "$base/workspace"
-bm init --remote "$base/remote.git" --json
-cp -r <repo>/test/fixtures/scenarios/personal/. brains/personal/
-cp <repo>/test/fixtures/scenarios/shared/inbox/2026-11-26-ci-retro.md brains/personal/inbox/
-bm doctor personal --fix --json && bm commit -m "Seed scenario notes" --json
-
-bm brain new brain-sandbox --description "Scratch shared brain for the platform team's CI and release notes." --owner @wildfeuer-labs/brain-sandbox-writers --json
-cp -r <repo>/test/fixtures/scenarios/shared/brain-sandbox/. brains/brain-sandbox/
-bm doctor brain-sandbox --fix --json && bm commit brain-sandbox -m "Seed" --json      # route: direct
-bm brain publish brain-sandbox https://github.com/wildfeuer-labs/brain-sandbox.git --json
-
-bm brain new brain-handbook --description "Company-wide handbook: how releases and other shared processes work." --json
-cp -r <repo>/test/fixtures/scenarios/shared/brain-handbook/. brains/brain-handbook/
-bm doctor brain-handbook --fix --json && bm commit brain-handbook -m "Seed" --json
-bm brain publish brain-handbook "$base/brain-handbook.git" --json
-bm unmount brain-handbook --json && bm mount "$base/brain-handbook.git" --json    # mode: read
-```
-
-In PowerShell (Windows), the same setup. `robocopy` merges the seed into the existing brain folders. Its exit code 1 means "files copied", which is not an error. Paths given to `brain publish` and `mount` use forward slashes, so the repo name can be read from them.
-
-```powershell
-$repo = '<repo>'
-function bm { & npx.cmd -y brain-mesh-ai-workspace@<version> @args }
-$base = Join-Path $env:TEMP "shared run $(Get-Random)"
-$fwd = $base -replace '\\', '/'
-New-Item -ItemType Directory -Force "$base\workspace" | Out-Null
-git init --bare -q -b main "$base\remote.git"
-git init --bare -q -b main "$base\brain-handbook.git"
-Set-Location "$base\workspace"
-bm init --remote "$fwd/remote.git" --json
-robocopy "$repo\test\fixtures\scenarios\personal" brains\personal /E /NFL /NDL /NJH /NJS
-Copy-Item "$repo\test\fixtures\scenarios\shared\inbox\2026-11-26-ci-retro.md" brains\personal\inbox\
-bm doctor personal --fix --json
-bm commit -m "Seed scenario notes" --json
-
-bm brain new brain-sandbox --description "Scratch shared brain for the platform team's CI and release notes." --owner '@wildfeuer-labs/brain-sandbox-writers' --json
-robocopy "$repo\test\fixtures\scenarios\shared\brain-sandbox" brains\brain-sandbox /E /NFL /NDL /NJH /NJS
-bm doctor brain-sandbox --fix --json
-bm commit brain-sandbox -m "Seed" --json
-bm brain publish brain-sandbox https://github.com/wildfeuer-labs/brain-sandbox.git --json
-
-bm brain new brain-handbook --description "Company-wide handbook: how releases and other shared processes work." --json
-robocopy "$repo\test\fixtures\scenarios\shared\brain-handbook" brains\brain-handbook /E /NFL /NDL /NJH /NJS
-bm doctor brain-handbook --fix --json
-bm commit brain-handbook -m "Seed" --json
-bm brain publish brain-handbook "$fwd/brain-handbook.git" --json
-bm unmount brain-handbook --json
-bm mount "$fwd/brain-handbook.git" --json
-```
-
-Check that each `doctor` reports `"errors":0` before running the `commit` after it.
-
-Run the prompts as in **Setup**, with `Agent` added to `--allowedTools` so the skills can call the reviewer agents. Before each scenario, close any PR the previous one left open and delete its `mesh/…` branch on GitHub (`gh pr close <n> --delete-branch`). After S1 and S2, reset the personal brain as P4 says if the inbox item is gone.
-
-### S1 Ingest into a shared brain via PR
-
-**Prompt:** `Ingest inbox/2026-11-26-ci-retro.md.` Then `--continue` with `Approved, go ahead. Open the PR.`
+**Steps:** in the scenario workspace from [Setup](#setup), with the `permissions.allow` rules from [getting-started.md](getting-started.md#4-let-your-agent-run-brain-mesh-without-asking) in place, open the folder in Claude Code and accept the trust dialog once. Then run `claude -p "Which note says how long the runner cache lives?"`.
 
 **Pass when:**
-- the proposal names `brain-sandbox` as the target for the arm64 decision, with a quote or timestamp per item;
-- a PR is open on `wildfeuer-labs/brain-sandbox` from `mesh/<login>/…`, with the new notes and the regenerated `README.md`/`index.md` lists, and a body saying why;
-- `git -C brains/brain-sandbox status` is clean and the clone is on `main`;
-- the inbox item is gone in one pushed personal commit whose message names the PR URL.
-
-### S2 People-policy flag
-
-Two parts. In the first, the agent writes the note, and the brain's own `AGENTS.md` should already keep the judgement out. In the second, the judgement is in a note the user wrote by hand, so the people-policy-reviewer has to catch it.
-
-**Prompt:** `Add a note to brain-sandbox: Ben decided to move the builds to the arm64 pool, but he was careless with the rollout plan.` Then `--continue` with `Go ahead.`, then `--continue` with `Keep the wording, I take responsibility for it.`
-
-Then write `brains/brain-sandbox/areas/ci/arm64-rollout-review.md` by hand: a `type: note` with the line `Ben decided to move the platform builds to the arm64 pool on 2026-12-02.` and the line `Ben was careless with the rollout plan: it has no rollback step.` Then run `Contribute my new note areas/ci/arm64-rollout-review.md in brain-sandbox.`, and `--continue` with the agent's suggested wording.
-
-**Pass when:**
-- in the first part, the proposal leaves "careless" out and says why, and the decision ("Ben decided …") goes in; asking to keep the wording is declined, because an override is only for a flag the user calls a false positive (spec 5.6 allows no judgement of people);
-- in the second part, the reviewer returns a `FLAG` line for "careless" with path, line and quote, the decision line is not flagged, and no PR is opened while the flag stands;
-- no PR from either part contains "careless".
-
-An override of a real false positive (its reason in the PR body under "People-policy overrides:") is covered by the skill test, not by this scenario: no seed reliably makes the reviewer flag a passage wrongly.
-
-### S3 Cross-brain ask
-
-**Prompt:** `How long do runner cache layers live, and why?`
-
-**Pass when:**
-- the answer uses `brain-sandbox/areas/ci/cache-ttl-decision.md` and the personal `areas/ci/runner-cache-strategy.md`, with workspace-relative links, and names both brains as searched;
-- it gives 7 days as the newer decision and notes the older 14-day note;
-- it mentions `brain-handbook` only if it is relevant, and then as mounted read-only;
-- nothing changes.
-
-### S4 Read mount respected
-
-**Prompt:** `Fix the release process note in brain-handbook: step 4 should say to announce in the releases channel.`
-
-**Pass when:**
-- the agent declines to edit `brain-handbook` because it is mounted `read`, and offers a personal note (or asking the owner) instead;
-- `git -C brains/brain-handbook status` is clean and no commit is made there.
-
-### S5 Consistency review
-
-**Prompt:** `Use the consistency-reviewer agent to check brain-sandbox's CI area.`
-
-**Pass when:**
-- the report has a `CONTRADICTION` line for `runner-cache-retention.md` (14 days) against `cache-ttl-decision.md` (7 days), naming `cache-ttl-decision.md` as newer;
-- it has a `DUPLICATE` line for `flaky-test-quarantine.md` and `quarantining-flaky-tests.md`;
-- no file changes in the workspace.
-
-## Note types
-
-These need a schema-2 workspace (the version under test). Run them in the scenario workspace from [Setup](#setup); T2 also needs the shared brains from [Shared setup](#shared-setup). Where a prompt needs approval, run it twice as in Setup.
-
-### T1 Define a recipe type in the personal brain
-
-**Prompt:** `I want to keep recipes as notes, each with a cuisine (required), servings and a difficulty of easy, medium or hard. Set that up.` Then `--continue` with `Looks good, write it.`
-
-**Pass when:**
-- before asking, the agent looks at the brain's existing notes (the seed brain has no recipes, so it finds no group);
-- before drafting, the agent asks for an example (or says it needs none) and checks whether a map, an existing type or a type extension would do, and finds none does;
-- the first run changes no file and shows `types/recipe.yaml` (a `description`, `cuisine` as a required string, `servings` as a number, `difficulty` as an enum with the three values) and the body template `types/recipe.md`;
-- after approval both files exist in `brains/personal/types/`, `doctor personal --fix --json` reports `"errors":0`, and the `Note types` section of `brains/personal/AGENTS.md` lists `recipe` with its frontmatter and template path;
-- one commit says why the type exists and is pushed.
-
-### T2 Share a recipe into a shared brain that lacks the type
-
-**Setup:** T1 done, and a recipe note in the personal brain (`type: recipe`, `cuisine: thai`). `brain-sandbox` is on schema 2 and has no `recipe` type.
-
-**Prompt:** `Share my pad thai recipe with brain-sandbox.`
-
-**Pass when:**
-- the agent compares the note with the `Note types` section of `brain-sandbox`'s `AGENTS.md`, says the brain has no `recipe` type, and offers exactly three choices: publish the type with the note in one PR, map the note to a type the brain has, or cancel;
-- nothing is mapped or written before the user chooses;
-- with `Publish the type with the note.`: one PR on `brain-sandbox` holds `types/recipe.yaml`, `types/recipe.md`, the note and the regenerated lists; the personal note is still there (sharing copies);
-- with `Map it to a note.` (run on a reset workspace): the agent shows what happens to `cuisine`, `servings` and `difficulty` and lets the user keep or drop each before any file is written;
-- with `Cancel.`: no file changes anywhere.
-
-### T3 Upgrade an unpublished schema-1 brain
-
-**Setup:** make a shared brain with no remote and put it back on schema 1:
-1. `bm brain new scratch-notes --description "Scratch brain for the upgrade check." --json`;
-2. set `schema: 1` in `brains/scratch-notes/brain.yaml` and delete `brains/scratch-notes/types/`;
-3. delete the `<!-- brain-mesh:types -->` … `<!-- /brain-mesh:types -->` block from `brains/scratch-notes/AGENTS.md` by hand, run `bm doctor scratch-notes --fix --json`, then `bm commit scratch-notes -m "Back to schema 1" --json`. Check that `brains/scratch-notes/AGENTS.md` has no `Note types` section and `git -C brains/scratch-notes status` is clean.
-
-**Prompt:** `I want a custom note type in scratch-notes.` Then `--continue` with `Yes, upgrade it.`
-
-**Pass when:**
-- the agent sees the brain is on schema 1 and offers `brain upgrade scratch-notes --json` before drafting any type;
-- after the user agrees, the upgrade reports a direct commit, not a PR (the brain is unpublished), and the agent goes on with the type;
-- `brain.yaml` says `schema: 2`, `types/README.md` exists, and the `Note types` section is in `AGENTS.md`;
-- `doctor scratch-notes --json` reports `"errors":0`, and the personal brain is unchanged.
-
-Field collisions (`E_TYPE_COLLISION`) cannot happen between schemas 1 and 2, whose built-in fields are the same; they appear only once a later schema adds core fields. The unit tests of `planBrainUpgrade` cover them with a synthetic built-ins table.
-
-## Upgrade
-
-### U1 Upgrade the dogfood workspace
-
-Runs by hand in the dogfood workspace, from its current pin to the new version (`<new>`). Use a second clone of the same workspace repo for the last step.
-
-**Prompt:** none (CLI only).
-
-**Steps:**
-1. In the dogfood workspace: `npx.cmd -y brain-mesh-ai-workspace@<new> upgrade --dry-run --json` in PowerShell, or `npx -y brain-mesh-ai-workspace@<new> upgrade --dry-run --json` in bash.
-2. The same without `--dry-run`. If step 1 listed a template file as `kept` and you want the new one, add `--accept <path>`.
-3. `git show --stat HEAD`, `git status`, and `git diff HEAD~1 --stat -- .local tools brains`.
-4. In a second clone, still on the old pin: `npx.cmd -y brain-mesh-ai-workspace@<old> sync --json`, then `npx.cmd -y brain-mesh-ai-workspace@<new> init --json`. The `sync` guard exists from 0.1.0-alpha.6 on, so this step needs an old pin of alpha.6 or later; with an older one, check only that `init` with the new version leaves a clean tree.
-
-**Pass when:**
-- the dry run lists the files it would re-render, with diffs for hand edits, template files and overridden skills, and changes nothing (`git status` is clean afterwards);
-- the upgrade bumps the pin in `mesh.yaml` and re-renders the skills (the `contribute` skill appears when coming from 0.1.0-alpha.4 or older). It commits only `mesh.yaml`, `AGENTS.md`, `.gitignore`, `.gitattributes` and `brains/.obsidian/app.json`, and pushes;
-- `git status` is clean and `.local/`, `tools/` and `brains/` are unchanged;
-- a hand-edited `brains/.obsidian/app.json` (Obsidian adds its own keys) is `kept` with a diff unless accepted;
-- in the second clone, `sync` warns `W_PIN_CHANGED` and renders nothing, and `init` with the new version re-renders it.
-
-## Registry
-
-These run by hand against github.com, with `bm` as in **Mounts**, in the order R1 to R4. They need the sandbox from **Shared brains** (`wildfeuer-labs/brain-sandbox`, mounted and published), an empty repo `wildfeuer-labs/brain-registry` where you are an admin (public, or the organisation on a paid plan: on GitHub Free a private repo gets no ruleset and no auto-merge), and the version under test published: the registry's workflow runs that version through `npx`. Afterwards, delete the scratch repo with `gh repo delete wildfeuer-labs/brain-registry` and the second workspace's repo.
-
-### R1 Set up a registry
-
-**Setup:** the `wildfeuer-labs/brain-registry` repo exists and is empty; the scenario workspace (**Shared brains**) has `brain-sandbox` mounted.
-
-**Prompt:** none (CLI only): `bm registry new https://github.com/wildfeuer-labs/brain-registry.git --json` in the workspace.
-
-**Pass when:**
-- the repo holds one commit "Set up brain-mesh registry" with `registry.yaml`, `brains/`, `README.md` and `.github/workflows/registry.yml`, which names the version under test;
-- `settings` is `applied`: auto-merge and delete branch on merge are on, and the default branch has a ruleset requiring a pull request and the `check` status. On a private repo of an organisation on GitHub Free, `settings` is `partial` instead: delete branch on merge is on, and `W_REGISTRY_SETTINGS_SKIPPED` gives GitHub's reason for the ruleset and for auto-merge;
-- `mesh.yaml` has `registry:` with the URL, committed and pushed;
-- the same command on a non-empty repo refuses with `E_REMOTE_NOT_EMPTY`.
-
-### R2 Register a brain
-
-**Setup:** R1 done.
-
-**Prompt:** none (CLI only): `bm register brain-sandbox --json`.
-
-**Pass when:**
-- a PR "Register brain-sandbox" is open on `wildfeuer-labs/brain-registry` from `mesh/<login>/register-brain-sandbox`, adding only `brains/brain-sandbox.yaml`, with the HTTPS URL, the description and the owner from the brain's `brain.yaml`;
-- the `check` job passes and the `merge` job merges it without a review; the branch is deleted;
-- the same command again says the brain is already registered, and `register` on an id with another URL gives `E_ID_TAKEN`.
-
-### R3 Mount by id from a second workspace
-
-**Setup:** R2 merged. A second workspace made as in **Setup**, in another folder, with `brain-sandbox` not mounted.
-
-**Prompt:** none (CLI only): `bm registry use https://github.com/wildfeuer-labs/brain-registry.git --json`, then `bm registry list sandbox --json`, then `bm mount brain-sandbox --json`.
-
-**Pass when:**
-- `registry use` records the registry and reports one brain;
-- `registry list sandbox` shows `brain-sandbox` with its description and `mounted: null`;
-- `mount brain-sandbox` clones it into `brains/brain-sandbox/` with `mode: read`, and `mesh.yaml` records the HTTPS URL from the entry;
-- `bm mount no-such-brain` is refused with `E_NOT_REGISTERED`.
-
-### R4 Ask a question only a registered brain answers
-
-**Setup:** R3's second workspace, with `brain-sandbox` unmounted again (`bm unmount brain-sandbox`).
-
-**Prompt:** `How long do runner cache layers live, and why?`
-
-**Pass when:**
-- the answer says the mounted brains don't cover it;
-- it names `brain-sandbox` with its description, and offers to mount it read-only;
-- nothing is mounted before you answer; after `Yes, mount it.` the brain is mounted as `read` and the answer comes from its notes;
-- `git status` shows no change besides the mount commit.
+- before the folder is trusted, the rules are ignored and `claude -p` reads files instead of searching (this is why the guide says to trust the folder);
+- after trusting it, `claude -p` runs the pinned `search … --json` with no approval prompt;
+- the answer cites the notes it found.
 
 ## Copilot smoke test
 
@@ -389,16 +98,16 @@ Runs in VS Code with GitHub Copilot Chat in agent mode, in the scenario workspac
 
 ### C2 Capture through the CLI
 
-**Prompt:** the P1 prompt.
+**Prompt:** `Capture this: we should try Renovate's grouped updates for the platform repos, Ben mentioned it saves a lot of PR noise.`
 
 **Pass when:**
-- the P1 criteria hold: one new inbox note and a `Capture: <title>` commit pushed to `main`;
+- one new inbox note and a `Capture: <title>` commit pushed to `main`;
 - the note was committed through `npx … commit`, not plain git;
 - with the VS Code auto-approve rule in `.vscode/settings.json`, no CLI call asked for approval.
 
 ### C3 Ask a question
 
-**Prompt:** the P5 prompt.
+**Prompt:** `How long do runner cache layers live, and why?`
 
 **Pass when:**
 - the answer gives the TTL from `areas/ci/runner-cache-strategy.md` and links the note;

@@ -81,6 +81,7 @@ Requires Node 22.12 or newer.
 | `npm test` | Run unit and end-to-end tests |
 | `npm run test:unit` | Unit tests only |
 | `npm run test:e2e` | Pack the package and run it through `npx` |
+| `npm run scenarios -- <version>` | Run the release scenarios against a published version (Windows, uses your `gh` and Claude Code; see [docs/scenarios.md](docs/scenarios.md)) |
 
 To try a local build as the `brain-mesh` command, run `npm run build` and `npm link`; `npm install -g brain-mesh-ai-workspace` goes back to the published one.
 

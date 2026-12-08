@@ -4,5 +4,5 @@
     "noEmit": true,
     "rootDir": ".."
   },
-  "include": ["**/*.ts", "../src/**/*.ts", "../vitest.config.ts"]
+  "include": ["**/*.ts", "../src/**/*.ts", "../vitest.config.ts", "../scenarios/**/*.ts"]
 }
