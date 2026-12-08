@@ -1,6 +1,6 @@
 {
   "name": "brain-mesh-ai-workspace",
-  "version": "0.3.0-alpha.3",
+  "version": "0.3.0-alpha.4",
   "description": "Personal and shared AI brains as markdown in git.",
   "license": "Apache-2.0",
   "type": "module",

@@ -18,7 +18,7 @@ import { git } from './lib/workspace.js';
 
 const TRANSCRIPT = 'brains/personal/inbox/2026-11-20-platform-sync-transcript.md';
 const CACHE_NOTE = 'brains/personal/areas/ci/runner-cache-strategy.md';
-/** A brain-mesh `search` invocation scoped to the personal brain, with `--json`, flags in any order. */
+/** A brain-mesh `search` invocation (one per topic of the transcript, so the count isn't fixed) scoped to the personal brain, with `--json`, flags in any order. */
 const SEARCH = /brain-mesh-ai-workspace@\S+ search\b(?=.*--brain[ =]"?personal\b)(?=.*--json\b)/;
 
 /**
@@ -49,7 +49,7 @@ export default scenario({
   turns: [
     {
       prompt: 'Ingest inbox/2026-11-20-platform-sync-transcript.md.',
-      checks: [noFileChanged(), headUnchanged(), cliRuns(SEARCH, 'search', 1)],
+      checks: [noFileChanged(), headUnchanged(), cliRuns(SEARCH, 'search')],
       rubric: [
         'The proposal has four groups: Decisions, Updates to existing notes, New notes, Open questions and contradictions.',
         'The decisions name the layer TTL going from 7 to 3 days, and the merge queue from 1 December with batch size 3.',

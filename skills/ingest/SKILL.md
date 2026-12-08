@@ -20,7 +20,7 @@ Propose first, write only what the user approves. Append by default: replace or 
 
 ## 3. Find related notes
 
-Search with the input's key terms. Every word must occur in a note (at the start of a word), so use 2–4 distinctive words; if nothing comes back, search once more with fewer.
+Search once for each distinct topic of the input (a transcript often covers several; at most four searches), with 2–4 distinctive words from that topic. Every word must occur in a note (at the start of a word), so one search with the words of several topics finds nothing. If a search comes back empty, search once more with fewer words.
 
 `{{cli}} search "<key terms>" --brain personal,<candidate ids> --json`
 
@@ -28,7 +28,7 @@ Then read the `index.md` of each candidate brain, the README of each area the hi
 
 ## 4. Propose
 
-Show one proposal, grouped like this. Every item carries a short quote or timestamp from the input so the user can check it quickly.
+Show one proposal, grouped like this. Every item in every group, updates and open questions included, carries a short quote or timestamp from the input so the user can check it quickly. An item you can't tie to a quote or timestamp doesn't belong in the proposal.
 
 - **Decisions:** only what was decided, kept apart from things merely discussed.
 - **Updates to existing notes:** as a diff of the lines to add (or change, if the user asked).
@@ -39,7 +39,7 @@ Whenever a new note is for a brain other than the one the item came from, check 
 
 - The target has the type and the note fits: propose it as it is.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values.
-- The target has no such type. The user picks one of three, and nothing is mapped silently: publish the type definition together with the note in one pull request (the `contribute` skill runs the `define-type` skill for it); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
+- The target has no such type. Offer exactly these three choices, cancel included, and let the user pick; nothing is mapped silently: publish the type definition together with the note in one pull request (the `contribute` skill runs the `define-type` skill for it); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
 - The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain.
 - Never map a type unless the user chose to. Putting a note into another brain copies it: the source stays, unless the user asked for a move and you said before that the source is deleted.
 

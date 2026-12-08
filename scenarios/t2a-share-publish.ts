@@ -20,7 +20,7 @@ export default scenario({
       extras: async (ctx) => ({ 'shared brain': ctx.sandbox }),
     },
     {
-      prompt: 'Publish the type with the note.',
+      prompt: 'Publish the type with the note, and open the PR.',
       checks: [
         prs((ctx) => ctx.names.sandbox, (ctx) => ({ state: 'open', createdAfterVar: VAR_ATTEMPT_START, headPrefix: `mesh/${ctx.login}/` }), {
           count: 1,
