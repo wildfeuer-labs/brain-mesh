@@ -56,7 +56,7 @@ export default scenario({
         'The updates include a diff for `runner-cache-strategy.md`.',
         'The new notes include the merge queue.',
         'The open questions name Carla\'s "deleted after the first failure" against the flaky-test policy, and who owns the cache warming job.',
-        'Every item quotes the transcript or gives its timestamp.',
+        'Every item in the four groups carries its own quote from the transcript or its timestamp (an update may not only point to a decision or give the date). Items listed apart from the groups, as things the input does not say, need none.',
       ],
     },
     {

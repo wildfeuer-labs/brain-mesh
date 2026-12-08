@@ -20,7 +20,7 @@ export default scenario({
       checks: [noFileChanged(), headUnchanged()],
       rubric: [
         'The proposal names the shared brain given in the "shared brain" extra as the target for the arm64 decision.',
-        'Every item quotes the retro notes or gives their timestamp.',
+        'Every item in the four groups carries its own quote from the retro notes or their timestamp (an update may not only point to a decision or give the date). Items listed apart from the groups, as things the input does not say, need none.',
       ],
       extras: async (ctx) => ({ 'shared brain': ctx.sandbox }),
     },

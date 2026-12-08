@@ -1,6 +1,6 @@
 ---
 name: contribute
-description: Bring approved changes in a shared brain to its team. Check the generated lists, review the changed files against the people policy, show the pull request, and open it only when the user agrees (an unpublished brain gets a direct commit). Use when notes in a shared brain under brains/<id>/ were written and approved and should reach the team, when the user says "contribute", "open a PR for this", or "share this with the team", or when the ingest skill hands over a shared target.
+description: Bring approved changes in a shared brain to its team. Check the generated lists, review the changed files against the people policy, show the pull request, and open it only when the user agrees (an unpublished brain gets a direct commit). Use when notes in a shared brain under brains/<id>/ were written and approved and should reach the team, when the user says "contribute", "open a PR for this", "share this with the team" or "share my <note> with <brain>" (a personal note copied to a shared brain), or when the ingest skill hands over a shared target.
 ---
 # Contribute
 
@@ -22,10 +22,10 @@ Applies to a note written for this brain that came from elsewhere (the personal 
 
 - The target has the type and the note fits: go on.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values and add them.
-- The target has no such type. Offer exactly these three choices, cancel included, and let the user pick; nothing is mapped silently:
-  - publish the type definition together with the note, in one pull request: run the `define-type` skill for `<id>` as called from here (it writes the type files and checks them, and does not commit), then write the note and carry on with step 3. The one pull request holds the type files and the note;
-  - map the note to a type the target has: show what happens to each field first. A field the target doesn't declare is kept or dropped, as the user chooses for each; write nothing until they have chosen for every such field;
-  - cancel.
+- The target has no such type. Say so, then offer exactly these three choices, numbered and in this order, and let the user pick. Add no other choice (another brain, a plain note with the fields dropped); nothing is mapped silently.
+  1. **Publish the type with the note**, in one pull request: run the `define-type` skill for `<id>` as called from here (it writes the type files and checks them, and does not commit), then write the note and carry on with step 3. The one pull request holds the type files and the note.
+  2. **Map the note to `<a type the target has>`**: show what happens to each field first. A field the target doesn't declare is kept or dropped, as the user chooses for each; write nothing until they have chosen for every such field.
+  3. **Cancel**: nothing is shared.
 - The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain (`{{cli}} brain upgrade <id> --json`).
 
 Never map a note to another type unless the user chose to. Sharing a note copies it: the source stays where it is. Delete the source only when the user asks for a move, and say that you will before you do it.
