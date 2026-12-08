@@ -1,11 +1,12 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Exec, InitInfo } from '../../../scenarios/lib/claude.js';
 import { preflight, PreflightError, type PreflightOptions, type ProbeResult } from '../../../scenarios/lib/preflight.js';
 
 const VERSION = '1.2.3';
 const PKG = `brain-mesh-ai-workspace@${VERSION}`;
-const BASE = 'D:/runs/scenario runs';
+// absolute on every platform and outside the checkout (a bare 'D:/…' is relative on Linux)
+const BASE = resolve('/', 'runs', 'scenario runs');
 const RUN = `${BASE}/2026-12-07 1030`;
 const HOME = 'D:/home/me';
 
