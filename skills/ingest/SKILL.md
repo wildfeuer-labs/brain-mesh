@@ -28,18 +28,20 @@ Then read the `index.md` of each candidate brain, the README of each area the hi
 
 ## 4. Propose
 
-Show one proposal, grouped like this. Every item in every group, updates and open questions included, carries a short quote or timestamp from the input so the user can check it quickly. An item you can't tie to a quote or timestamp doesn't belong in the proposal.
+Show one proposal, grouped like this. Every item in the four groups comes from the input and carries, on the item itself, a short quote or timestamp from it, so the user can check it quickly. An update repeats the quote or timestamp of the line it comes from: "see decision 1" or the meeting's date is not enough.
 
 - **Decisions:** only what was decided, kept apart from things merely discussed.
 - **Updates to existing notes:** as a diff of the lines to add (or change, if the user asked).
 - **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, and the links it will carry.
 - **Open questions and contradictions:** with the existing note they contradict.
 
+What you noticed that the input doesn't say (two existing notes that disagree, a date in the input that has passed) goes after the four groups under **Also noticed**, each with the note or fact it comes from instead of a quote.
+
 Whenever a new note is for a brain other than the one the item came from, check it against that brain's types before you propose it, not after. Compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. Check `schema` in `brains/<id>/brain.yaml` first: a schema-1 brain has no such section and cannot receive a note of a custom type.
 
 - The target has the type and the note fits: propose it as it is.
 - The target's type requires more (a required `cuisine`, say): ask the user for the missing values.
-- The target has no such type. Offer exactly these three choices, cancel included, and let the user pick; nothing is mapped silently: publish the type definition together with the note in one pull request (the `contribute` skill runs the `define-type` skill for it); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
+- The target has no such type. Offer exactly these three choices, numbered, cancel included and no other, and let the user pick; nothing is mapped silently: publish the type definition together with the note in one pull request (the `contribute` skill runs the `define-type` skill for it); map the note to a type the target has, showing what happens to each field (a field the target doesn't declare is kept or dropped, as the user chooses); or cancel.
 - The target is on schema 1: it cannot receive a custom-type note. Say so, and offer to map the note to a type the target has, or suggest that the owners upgrade the brain.
 - Never map a type unless the user chose to. Putting a note into another brain copies it: the source stays, unless the user asked for a move and you said before that the source is deleted.
 

@@ -20,7 +20,7 @@ Base the draft on those keys and values. Ask only what the notes can't tell you,
 
 When no such group exists, say before you draft whether you need an example note. If the user already named the fields and which are required, say you will draft from that and need no example. Otherwise ask what kind of notes these are, and for one or two examples.
 
-When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
+A note to share whose type the target brain lacks goes through the `contribute` skill first: the user picks there between publishing the type with the note, mapping it, or cancelling. Run this skill for it only after they picked publishing. When the `contribute` skill started you for a note it cannot place (it names the brain and the note), you are on the contribute path: the brain, the note and the need for a type are known, so skip the question about the brain, and see the end of step 4.
 
 ## 2. Challenge first
 
@@ -36,7 +36,7 @@ Existing notes keep their `type`. An extension of their current type covers them
 
 ## 3. Draft the definition and the template
 
-Show both files and wait for the user's reply. Change them as the user asks.
+Open the reply with the line from step 1 about an example: the one you ask for, or that you need none because the user gave the fields. Then show both files and wait for the user's reply. Change them as the user asks.
 
 `types/<name>.yaml`: `<name>` is lowercase kebab-case.
 
