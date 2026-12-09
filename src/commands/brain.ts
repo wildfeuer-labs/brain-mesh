@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { undoFailedUpgrade, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { prSlug } from '../contribute/slug.js';
@@ -183,8 +183,6 @@ export interface BrainUpgradeData {
   dryRun: boolean;
 }
 
-const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade again';
-
 const exists = (p: string) => stat(p).then(() => true, () => false);
 
 function upgradeText(d: BrainUpgradeData, commit: string | null): string {
@@ -274,6 +272,7 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         }
       }
 
+      const headBefore = await gitOk(dir, ['rev-parse', 'HEAD']);
       // The tree was clean before the write, so every change in it from here on is the upgrade's; a failure puts those paths back.
       try {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: true });
@@ -289,10 +288,10 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
         return { data: done, text: upgradeText(done, r.commit), warnings };
       } catch (err) {
-        const touched = await brainChanges(dir).catch(() => [] as string[]);
-        await undoBrainPaths(dir, touched).catch(() => undefined);
-        if (err instanceof CliError && touched.length > 0) throw new CliError(err.code, `${err.message}; ${UNDONE}`, err.exitCode);
-        throw err;
+        const note = await undoFailedUpgrade(dir, id, headBefore);
+        if (note === '') throw err;
+        if (err instanceof CliError) throw new CliError(err.code, `${err.message}${note}`, err.exitCode);
+        throw new CliError(ErrorCode.Internal, `${err instanceof Error ? err.message : String(err)}${note}`, ExitCode.Failure);
       }
     },
   };
