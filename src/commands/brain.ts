@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
+import { prSlug } from '../contribute/slug.js';
 import { git, gitOk } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
@@ -177,6 +178,8 @@ export interface BrainUpgradeData {
   files: string[];
   route: 'direct' | 'pr' | null;
   pr: { number: number; url: string } | null;
+  /** True when an upgrade pull request for this brain is already open: `pr` names it and nothing was changed. */
+  pending: boolean;
   dryRun: boolean;
 }
 
@@ -185,10 +188,32 @@ const UNDONE = 'the upgrade was undone; fix the problem and run brain upgrade ag
 const exists = (p: string) => stat(p).then(() => true, () => false);
 
 function upgradeText(d: BrainUpgradeData, commit: string | null): string {
+  if (d.pending) return `${d.id} already has an open upgrade pull request: ${d.pr?.url}. Once it is merged, run brain-mesh sync.`;
   if (!d.upgraded) return `${d.id} is already on schema ${d.to}.`;
   if (d.dryRun) return `Would upgrade ${d.id} from schema ${d.from} to ${d.to}: ${d.files.length} file${d.files.length === 1 ? '' : 's'} (${d.route}).`;
   const sha = commit === null ? 'no commit' : commit.slice(0, 7);
   return `Upgraded ${d.id} from schema ${d.from} to ${d.to}: ${d.pr !== null ? d.pr.url : sha}.`;
+}
+
+/**
+ * The open upgrade pull request of the brain cloned in `dir`: one from any contributor's
+ * `mesh/<user>/<slug>` branch (or `-2`, `-3`, ...) for `message`; null when there is none or the
+ * remote can't be read (the PR step then reports that).
+ */
+async function openUpgradePr(dir: string, host: Host, url: string, message: string): Promise<{ number: number; url: string } | null> {
+  const repo = host.repoOf(url);
+  if (repo === null) return null;
+  const slug = prSlug(message);
+  const heads = await git(dir, ['ls-remote', '--heads', 'origin', `mesh/*/${slug}*`], { network: true });
+  if (heads.exitCode !== 0) return null;
+  const ours = new RegExp(`^mesh/[^/]+/${slug}(-\\d+)?$`);
+  for (const line of heads.stdout.split('\n')) {
+    const head = line.split('\t')[1]?.replace(/^refs\/heads\//, '') ?? '';
+    if (!ours.test(head)) continue;
+    const pr = await host.findPullRequest(repo, head);
+    if (pr !== null) return { number: Number(/\/pull\/(\d+)$/.exec(pr)?.[1] ?? 0), url: pr };
+  }
+  return null;
 }
 
 /** `brain upgrade <id>`: moves a shared brain to a newer schema and sends the change by its route of spec 7.2. */
@@ -234,23 +259,33 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       const route = mount.url === undefined ? 'direct' : 'pr';
       if (dryRun) {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: false });
-        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
+        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, pending: false, dryRun };
         return { data, text: upgradeText(data, null) };
+      }
+
+      const message = (from: number, target: number) => `Upgrade brain schema from ${from} to ${target}`;
+      if (mount.url !== undefined) {
+        // A rerun before the upgrade PR is merged would open a second one; name the open one instead.
+        const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: false });
+        const open = files.length === 0 ? null : await openUpgradePr(dir, deps.host, mount.url, message(from, target));
+        if (open !== null) {
+          const data: BrainUpgradeData = { id, from, to: target, upgraded: false, files: [], route: 'pr', pr: open, pending: true, dryRun };
+          return { data, text: upgradeText(data, null) };
+        }
       }
 
       // The tree was clean before the write, so every change in it from here on is the upgrade's; a failure puts those paths back.
       try {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: true });
-        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, dryRun };
+        const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, pending: false, dryRun };
         if (files.length === 0) return { data, text: upgradeText(data, null) };
         await assertGate(root, id);
-        const message = `Upgrade brain schema from ${from} to ${target}`;
         if (mount.url === undefined) {
-          const r = await commitDirect(dir, id, files, message, false);
+          const r = await commitDirect(dir, id, files, message(from, target), false);
           return { data, text: upgradeText(data, r.commit) };
         }
         const body = `Brains on schema ${target} need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`;
-        const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message, body, host: deps.host, dryRun: false });
+        const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message: message(from, target), body, host: deps.host, dryRun: false });
         const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
         return { data: done, text: upgradeText(done, r.commit), warnings };
       } catch (err) {
