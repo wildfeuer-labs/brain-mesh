@@ -12,4 +12,16 @@ How a brain-mesh version goes to npm. Spec 10: the CLI is tested automatically; 
    A scenario that fails is fixed with a test written first and released as the next version.
 5. **Record.** Edit the draft rows the runner appended to the [run log](scenarios.md#run-log), add the by-hand rows, and commit. Each row has the date, version, scenario, pass, partial or fail, and what you saw. Findings about the clients go in the research note.
 
+## Promoting an alpha to `latest`
+
+An alpha published with `--tag next` can become `latest` without a new publish. Do it only after its scenario checks (step 4): a plain `npx brain-mesh-ai-workspace` then gets the alpha, also for users who never opted into `next`.
+
+1. Check the tags: `npm dist-tag ls brain-mesh-ai-workspace`. Note the version `latest` points to now, for a rollback.
+2. Move `latest`: `npm dist-tag add brain-mesh-ai-workspace@<version> latest`.
+3. Check again: `latest` and `next` both name `<version>`.
+
+To roll back, point `latest` at the version from step 1 the same way. Record the promotion in the [run log](scenarios.md#run-log) with the scenario run it rests on, and say which scenarios were not run if it rests on a partial one.
+
+## Deprecating
+
 Old versions that must not be used get `npm deprecate brain-mesh-ai-workspace@<version> "<why>"`.
