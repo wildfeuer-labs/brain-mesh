@@ -32,7 +32,7 @@ Show one proposal, grouped like this. Every item in the four groups comes from t
 
 - **Decisions:** only what was decided, kept apart from things merely discussed.
 - **Updates to existing notes:** as a diff of the lines to add (or change, if the user asked).
-- **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, and the links it will carry.
+- **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, the links it will carry, and the quote or timestamp it comes from.
 - **Open questions and contradictions:** with the existing note they contradict.
 
 What you noticed that the input doesn't say (two existing notes that disagree, a date in the input that has passed) goes after the four groups under **Also noticed**, each with the note or fact it comes from instead of a quote.

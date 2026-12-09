@@ -62,7 +62,7 @@ After a fix, run steps 3 and 4 again.
 Show the user:
 
 - the title;
-- the body: why the change is made, what it covers, and the people-policy overrides if any;
+- the body: why the change is made, what it covers, and the people-policy overrides if any. The why is what the brain was missing or had wrong, not only where the content came from: "The brain had no record of the arm64 move decided in the CI retro on 2026-11-26, and the cache note lacked the trial's hit rate", not "From the CI retro";
 - the files from step 4.
 
 Ask before you open the pull request (or make the direct commit). Change the title or body as the user asks.
