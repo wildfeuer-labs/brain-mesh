@@ -281,7 +281,13 @@ describe('a failure after the clone', () => {
     await chmod(join(hooks, 'pre-commit'), 0o755);
     await git(root, 'config', 'core.hooksPath', hooks);
   };
-  const snapshot = async (root: string) => ({ mesh: await read(root, 'mesh.yaml'), agents: await read(root, 'AGENTS.md'), ignore: await read(root, '.gitignore') });
+  const snapshot = async (root: string) => ({
+    mesh: await read(root, 'mesh.yaml'),
+    agents: await read(root, 'AGENTS.md'),
+    ignore: await read(root, '.gitignore'),
+    // gitignored, so `git status` can't see it; a stale record makes a later `upgrade` call AGENTS.md hand-edited
+    record: await read(root, '.mesh/render.json').catch(() => null),
+  });
 
   it('a failed commit leaves no trace', async () => {
     const { root, url } = await setup();
@@ -294,6 +300,14 @@ describe('a failure after the clone', () => {
     expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
     expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
     expect(await commits(root)).toBe(n);
+  });
+
+  it('a failed commit removes a render record that was not there before', async () => {
+    const { root, url } = await setup();
+    await failingHook(root);
+    await rm(join(root, '.mesh', 'render.json'));
+    expect((await mount(root, url)).json().error.code).toBe('E_GIT');
+    expect(await exists(join(root, '.mesh', 'render.json'))).toBe(false);
   });
 
   it("a failed commit leaves the user's other staged files staged", async () => {

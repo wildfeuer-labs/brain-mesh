@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { git, gitOk } from '../git.js';
@@ -10,7 +10,7 @@ import { linkedBrains, offerIds, offerText, type LinkedBrain } from '../mount/of
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
-import { renderWorkspace } from '../render/workspace.js';
+import { RECORD_PATH, renderWorkspace } from '../render/workspace.js';
 import { BrainId } from '../schemas/common.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
@@ -131,7 +131,8 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       const { manifest } = await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
-      const before = await Promise.all(WORKSPACE_CONFIG.map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
+      // The render record too: it is gitignored, but a stale one makes a later `upgrade` call AGENTS.md hand-edited.
+      const before = await Promise.all([...WORKSPACE_CONFIG, RECORD_PATH].map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
       // Only the commit itself is in the try: nothing that runs after it succeeded can roll it back.
       let made: boolean;
       try {
@@ -142,7 +143,10 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       } catch (err) {
         await git(root, ['reset', '-q', '--', ...WORKSPACE_CONFIG]).catch(() => undefined); // unstage only the config files; the user's other staged files stay staged
         // the original bytes, so a hand-formatted file stays as it was
-        for (const [f, bytes] of before) if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
+        for (const [f, bytes] of before) {
+          if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
+          else if (f === RECORD_PATH) await rm(join(root, f), { force: true }).catch(() => undefined); // the render wrote one where there was none
+        }
         const failure = err instanceof CliError && err.code === ErrorCode.Git ? new CliError(err.code, `${err.message}; nothing was mounted`, err.exitCode) : err;
         throw await removeOrSay(dir, `brains/${id}/`, failure);
       }
