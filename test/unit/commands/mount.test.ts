@@ -163,6 +163,52 @@ describe('mount <id>', () => {
   });
 });
 
+describe('a failure after the clone', () => {
+  const failingHook = async (root: string) => {
+    const hooks = await tempDir('bm hooks ');
+    await writeTree(hooks, { 'pre-commit': '#!/bin/sh\necho refused >&2\nexit 1\n' });
+    await chmod(join(hooks, 'pre-commit'), 0o755);
+    await git(root, 'config', 'core.hooksPath', hooks);
+  };
+  const snapshot = async (root: string) => ({ mesh: await read(root, 'mesh.yaml'), agents: await read(root, 'AGENTS.md'), ignore: await read(root, '.gitignore') });
+
+  it('a failed commit leaves no trace', async () => {
+    const { root, url } = await setup();
+    await failingHook(root);
+    const before = await snapshot(root);
+    const n = await commits(root);
+    const r = await mount(root, url);
+    expect(r.json().error).toMatchObject({ code: 'E_GIT', message: expect.stringContaining('nothing was mounted') });
+    expect(await snapshot(root)).toEqual(before);
+    expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
+    expect(await exists(join(root, 'brains', 'brain-sre'))).toBe(false);
+    expect(await commits(root)).toBe(n);
+  });
+
+  it("a failed commit leaves the user's other staged files staged", async () => {
+    const { root, url } = await setup();
+    await failingHook(root);
+    await writeTree(root, { 'tools/mine.ts': 'export {};\n' });
+    await git(root, 'add', 'tools/mine.ts');
+    const r = await mount(root, url);
+    expect(r.json().error.code).toBe('E_GIT');
+    expect((await git(root, 'status', '--porcelain')).trimEnd()).toBe('A  tools/mine.ts');
+  });
+
+  it('a failed push keeps the local commit and says so', async () => {
+    const { root, url, remote } = await setup();
+    await writeTree(remote, { 'hooks/pre-receive': '#!/bin/sh\nexit 1\n' });
+    await chmod(join(remote, 'hooks', 'pre-receive'), 0o755);
+    const n = await commits(root);
+    const r = await mount(root, url);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', pushed: false });
+    expect(r.json().warnings.map((w: { code: string }) => w.code)).toContain('W_PUSH_FAILED');
+    expect(await commits(root)).toBe(n + 1);
+    expect(await exists(join(root, 'brains', 'brain-sre', 'brain.yaml'))).toBe(true);
+  });
+});
+
 describe('an unreachable url', () => {
   it('is E_GIT and leaves no trace', async () => {
     const { root, base } = await setup();

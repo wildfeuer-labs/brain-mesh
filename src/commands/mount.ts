@@ -127,17 +127,25 @@ export function mountCommand(deps: { host: Host }): CommandDef {
 
       await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
-      const meshBefore = await readFile(join(root, 'mesh.yaml'));
+      const before = await Promise.all(WORKSPACE_CONFIG.map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
+      let made: string | null;
       try {
         await editMesh(root, (ms) => [...ms, { id, url, mode }]);
         const rendered = await renderWorkspace(root);
         warnings.push(...rendered.warnings);
+        made = await commitPaths(root, WORKSPACE_CONFIG, `Mount ${id} (${mode})`);
       } catch (err) {
-        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
-        throw await removeOrSay(dir, `brains/${id}/`, err);
+        await git(root, ['reset', '-q', '--', ...WORKSPACE_CONFIG]); // unstage only the config files; the user's other staged files stay staged
+        // the original bytes, so a hand-formatted file stays as it was
+        for (const [f, bytes] of before) if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
+        const failure = err instanceof CliError && err.code === ErrorCode.Git ? new CliError(err.code, `${err.message}; nothing was mounted`, err.exitCode) : err;
+        throw await removeOrSay(dir, `brains/${id}/`, failure);
       }
-      const r = await record(root, `Mount ${id} (${mode})`);
-      warnings.push(...r.warnings);
+      const { pushed, warnings: pushWarnings } = await pullPush(root);
+      warnings.push(...pushWarnings);
+      // The pull rebases our commit onto newer ones, so report the commit as it is now.
+      const commit = made === null ? null : await gitOk(root, ['rev-parse', 'HEAD']);
+      const r = { commit, pushed };
       const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed, registered };
       return { data, text: `Mounted ${id} (${mode}) at brains/${id}/${r.pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, warnings };
     },

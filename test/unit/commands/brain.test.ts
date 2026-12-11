@@ -1,5 +1,5 @@
 import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
 import { packageVersion } from '../../../src/meta.js';
@@ -145,6 +145,19 @@ describe('brain publish', () => {
     expect((await git(root, 'log', '-1', '--format=%s')).trim()).toBe('Publish brain brain-ideas');
     const mounts = await run(['mounts', '--json'], root);
     expect(mounts.json().data.brains[1]).toMatchObject({ id: 'brain-ideas', url, published: true });
+  });
+
+  it('brain publish resolves a relative URL against the working folder', async () => {
+    const { base, root } = await setup();
+    expect((await brainNew(root, 'brain-ideas', '--description', 'Ideas.')).code).toBe(0);
+    const bare = await emptyRemote(base, 'brain-ideas');
+    const rel = relative(root, bare);
+    const r = await publish(root, 'brain-ideas', rel);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-ideas', url: resolve(root, rel), pushed: true });
+    expect(await read(root, 'mesh.yaml')).toContain(`    url: ${resolve(root, rel)}\n`);
+    const dir = join(root, 'brains', 'brain-ideas');
+    expect((await git(bare, 'rev-parse', 'main')).trim()).toBe((await git(dir, 'rev-parse', 'HEAD')).trim());
   });
 
   it('publish of a missing folder says so', async () => {
