@@ -15,8 +15,13 @@ describe('offerText', () => {
       { id: 'brain-b', url: null, description: null, registered: false },
     ])).toEqual([
       "brain-x links to brains you haven't mounted: brain-a (Handbook). Mount with: brain-mesh mount brain-a",
-      'Not in the registry: brain-b; mount it by its git URL if you know it.',
+      'Not found in a registry: brain-b; mount it by git URL if you know it.',
     ]));
+  it('several unregistered brains are "them"', () =>
+    expect(offerText('brain-x', [
+      { id: 'brain-b', url: null, description: null, registered: false },
+      { id: 'brain-c', url: null, description: null, registered: false },
+    ])).toEqual(['Not found in a registry: brain-b, brain-c; mount them by git URL if you know them.']));
   it('nothing linked, no text', () => expect(offerText('brain-x', [])).toEqual([]));
 });
 

@@ -102,7 +102,7 @@ After a mount, brain-mesh lists the brains that brain links to and you haven't m
 brain-platform links to brains you haven't mounted: brain-handbook (Company handbook). Mount with: brain-mesh mount brain-handbook
 ```
 
-Your agent offers to mount them read-only too. A brain that isn't in the registry is named, and you can mount it by its git URL.
+Your agent offers to mount them read-only too. A brain it doesn't find in a registry is named, and you can mount it by git URL.
 
 Changes to a shared brain go through a pull request. When the agent has written something there, it checks it, and opens the PR after you approve. A reviewer agent flags passages that judge people, and you fix those before the PR is opened. Your team reviews and merges the PR on GitHub.
 

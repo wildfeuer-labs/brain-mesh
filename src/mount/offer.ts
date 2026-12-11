@@ -54,6 +54,8 @@ export function offerText(brain: string, linked: readonly LinkedBrain[]): string
     lines.push(`${brain} links to brains you haven't mounted: ${list}. Mount with: brain-mesh mount ${ids.join(' / brain-mesh mount ')}`);
   }
   const rest = linked.filter((b) => !b.registered).map((b) => b.id);
-  if (rest.length > 0) lines.push(`Not in the registry: ${rest.join(', ')}; mount it by its git URL if you know it.`);
+  // also when no registry is set or the lookup failed, so not "the registry"
+  const it = rest.length === 1 ? 'it' : 'them';
+  if (rest.length > 0) lines.push(`Not found in a registry: ${rest.join(', ')}; mount ${it} by git URL if you know ${it}.`);
   return lines;
 }

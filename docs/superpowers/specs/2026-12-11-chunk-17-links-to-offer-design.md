@@ -60,7 +60,7 @@ Text output adds one line per case after the mount line, for example:
 ```
 Mounted brain-platform (read) at brains/brain-platform/, committed and pushed.
 brain-platform links to brains you haven't mounted: brain-handbook (Company handbook). Mount with: brain-mesh mount brain-handbook
-Not in the registry: brain-sre; mount it by its git URL if you know it.
+Not found in a registry: brain-sre; mount it by git URL if you know it.
 ```
 
 ### Workspace instructions and the ask skill

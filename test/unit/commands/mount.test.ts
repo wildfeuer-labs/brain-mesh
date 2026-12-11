@@ -197,7 +197,7 @@ describe('the links_to offer', () => {
     const text = await run(['mount', PLATFORM], root);
     expect(text.code, text.out).toBe(0);
     expect(text.out).toContain('Mount with: brain-mesh mount brain-handbook');
-    expect(text.out).toContain('Not in the registry: brain-nope');
+    expect(text.out).toContain('Not found in a registry: brain-nope');
   });
 
   it('accepting mounts it read-only', async () => {
