@@ -133,10 +133,12 @@ describe('core skills', () => {
     expect(section).not.toMatch(/registry list --json <[^>]*words/);
   });
 
-  it('ask relays the links_to offer after a mount', async () => {
+  it('ask points to the workspace rule for the links_to offer without splitting the no-answer flow', async () => {
     const text = await skill('ask');
-    expect(text).toContain('data.linked');
-    expect(text).toMatch(/mount <id> --mode read --json/);
+    const section = text.slice(text.indexOf('## 5. No answer'));
+    expect(section).toContain('follow the workspace rule for `data.linked`');
+    // The registry paragraph flows straight into the plain no-answer reply.
+    expect(section).toMatch(/go on without mentioning the registry\.\n\nOtherwise say plainly/);
   });
 
   it('skills name only real agents', async () => {

@@ -22,7 +22,7 @@ Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` f
 
 Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registry check`, `register`, `mount <id>` and `init --registry` work, the ask skill offers registered brains, and the registry repo's workflow merges plain additions. Folded in four minors: `Owner`, `githubRepoOf`, the unreachable-URL test and `skills.test.ts`. R1–R4 and the rest of the automated scenarios passed on 0.3.0-alpha.8 ([run log](../scenarios.md#run-log)), together with the chunk 14 minors that release fixed; 0.3.0 is the release.
 
-Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the ask skill offers them; R5 runs on the next alpha.
+Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them; R5 runs on the next alpha.
 
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 

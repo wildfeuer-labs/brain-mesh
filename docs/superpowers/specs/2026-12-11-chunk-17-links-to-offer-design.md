@@ -12,7 +12,7 @@ Success (v1 breakdown, chunk 17): mounting a brain that links to an unmounted on
 
 - `mount <id-or-url>` reports the brains in the mounted brain's `links_to` that aren't mounted, each with its registry URL and description when the registry has it.
 - The text output names the command to mount them; the JSON gives an agent what it needs to ask.
-- The ask skill relays the offer after any mount it runs, and mounts each accepted brain with `--mode read`.
+- The workspace instructions (`AGENTS.md`) relay the offer after any mount the agent runs, and mount each accepted brain with `--mode read`.
 - Folded-in minors:
   - chunk 9: tests for a commit or push failure after `mount`'s clone, and for a relative URL in `brain publish`;
   - chunk 4: healing a `links_to`-only merge conflict keeps the key where it was in `brain.yaml`.
@@ -63,9 +63,9 @@ brain-platform links to brains you haven't mounted: brain-handbook (Company hand
 Not in the registry: brain-sre; mount it by its git URL if you know it.
 ```
 
-### Ask skill
+### Workspace instructions and the ask skill
 
-After any `mount` it runs, the skill reads `data.linked`. For registered entries it asks, for example "`brain-platform` links to `brain-handbook` (Company handbook), which you don't have. Mount it read-only too?", and runs `mount <id> --mode read --json` after a yes. For unregistered entries it says the brain is linked but not in the registry. The existing "covered in brain X, which you don't have mounted" rule stays.
+The rule lives in the workspace `AGENTS.md` (*How to work here*), because an agent asked to "mount X" reads the workspace instructions but never triggers the ask skill, which fires on questions. After any `mount`, the agent reads `data.linked`. For registered entries it names each with its description and asks whether to mount it read-only too, and runs `mount <id> --mode read --json` after a yes. It names unregistered entries as linked but not found in a registry. The ask skill's *No answer* section points to that rule after the mount it runs, in one sentence that doesn't split the no-answer flow. The existing "covered in brain X, which you don't have mounted" rule stays.
 
 ### Chunk 4 minor: `links_to` keeps its position
 

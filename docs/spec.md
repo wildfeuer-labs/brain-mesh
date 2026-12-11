@@ -384,7 +384,7 @@ Links are standard markdown links with relative paths; the only forbidden direct
 ### 6.3 Links to brains the reader hasn't mounted
 
 - `doctor` writes outgoing brain ids to `links_to` in `brain.yaml` (v0).
-- After `mount`, brain-mesh lists the `links_to` brains that aren't mounted, looked up in the registry (`data.linked`), and the command to mount each read-only; the ask skill offers them. One level only; an id the registry doesn't list is named, not guessed (v1).
+- After `mount`, brain-mesh lists the `links_to` brains that aren't mounted, looked up in the registry (`data.linked`), and the command to mount each read-only; the workspace instructions offer them. One level only; an id the registry doesn't list is named, not guessed (v1).
 - If the target isn't mounted, `doctor` reports the link as *unmounted*, not *broken*, and agents say "this is covered in brain X, which you don't have mounted".
 - Shared brain ids are repo names, which the git host keeps unique within an org. `mount` refuses an id that collides with an existing mount or with `personal`.
 
