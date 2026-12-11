@@ -108,8 +108,9 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       const arg = args[0]!;
       const registered = BrainId.safeParse(arg).success;
       let url: string;
+      let loaded: Awaited<ReturnType<typeof loadRegistry>> | undefined; // reused by the offer, so the registry is fetched once
       if (registered) {
-        const loaded = await loadRegistry(root).catch((err: unknown) => {
+        loaded = await loadRegistry(root).catch((err: unknown) => {
           if (err instanceof CliError && err.code === ErrorCode.NoRegistry) {
             throw new CliError(err.code, `${err.message}, or write ./${arg} to mount the local folder ${arg}`, err.exitCode);
           }
@@ -150,7 +151,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       // The pull rebases our commit onto newer ones, so report the commit as it is now.
       const commit = made ? await gitOk(root, ['rev-parse', 'HEAD']) : null;
       // The offer runs after the push and never throws, so it cannot fail the mount.
-      const offer = await linkedBrains(root, offerIds(manifest.links_to, id, mounts.map((m) => m.id)));
+      const offer = await linkedBrains(root, offerIds(manifest.links_to, id, mounts.map((m) => m.id)), loaded);
       warnings.push(...offer.warnings);
       const data: MountData = { id, url, mode, path: `brains/${id}`, commit, pushed, registered, linked: offer.linked };
       const text = [`Mounted ${id} (${mode}) at brains/${id}/${pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, ...offerText(id, offer.linked)].join('\n');

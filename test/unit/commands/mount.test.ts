@@ -238,6 +238,15 @@ describe('the links_to offer', () => {
     expect(codes(r)).toContain('W_REGISTRY_STALE');
   });
 
+  it('mounting by id with a stale registry fetches it once', async () => {
+    const { root, registry } = await offer({ entries: [registryEntry('brain-handbook'), registryEntry('brain-sre'), registryEntry('brain-platform')] });
+    await rename(registry, `${registry}-gone`);
+    const r = await mount(root, 'brain-platform');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked[0]).toMatchObject({ id: 'brain-handbook', registered: true });
+    expect(codes(r).filter((c) => c === 'W_REGISTRY_STALE')).toHaveLength(1);
+  });
+
   it('an invalid entry is offered unregistered', async () => {
     const { root } = await offer({ entries: [registryEntry('brain-handbook', { url: 'not a url' }), registryEntry('brain-sre')] });
     const r = await mount(root, PLATFORM);

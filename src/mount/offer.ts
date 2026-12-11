@@ -1,4 +1,5 @@
 import { CliError, ErrorCode, type Warning } from '../output.js';
+import type { RegistryEntry } from '../schemas/registry.js';
 import { loadRegistry } from '../registry/cache.js';
 
 /** A brain the mounted brain's `links_to` names and the workspace has not mounted (spec 6.3). */
@@ -17,11 +18,19 @@ export function offerIds(linksTo: readonly string[] | undefined, self: string, m
 
 const unregistered = (id: string): LinkedBrain => ({ id, url: null, description: null, registered: false });
 
-/** Resolves `ids` through the workspace's registry; never throws. Does not touch the registry when `ids` is empty. */
-export async function linkedBrains(root: string, ids: readonly string[]): Promise<{ linked: LinkedBrain[]; warnings: Warning[] }> {
+/**
+ * Resolves `ids` through the workspace's registry; never throws. Does not touch the registry when `ids` is empty.
+ * Pass `loaded`, the entries an earlier `loadRegistry` returned, to use them instead of fetching again;
+ * that call's warnings are its caller's, so none are returned.
+ */
+export async function linkedBrains(
+  root: string,
+  ids: readonly string[],
+  loaded?: { entries: readonly RegistryEntry[] },
+): Promise<{ linked: LinkedBrain[]; warnings: Warning[] }> {
   if (ids.length === 0) return { linked: [], warnings: [] };
   try {
-    const { entries, warnings } = await loadRegistry(root);
+    const { entries, warnings } = loaded === undefined ? await loadRegistry(root) : { entries: loaded.entries, warnings: [] };
     const linked = ids.map((id) => {
       const e = entries.find((x) => x.id === id);
       return e === undefined ? unregistered(id) : { id, url: e.url, description: e.description, registered: true };
