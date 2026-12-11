@@ -11,7 +11,9 @@ npm run scenarios -- --cleanup <run folder>
 
 `<version>` is a published version of `brain-mesh-ai-workspace`, such as `0.4.0-alpha.0`. The runner tests that version through `npx -y brain-mesh-ai-workspace@<version>`. Run it on Windows from a normal terminal, not from inside a Claude Code session.
 
-The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r4-registry-ask.ts`) holds its setup, its prompts, the checks the script makes itself and the lines a grader reads. `scenarios/lib/` holds the shared parts. The scenarios are P1–P6, M1–M2, S1–S5 (S2 is S2a and S2b), T1–T3 (T2 is T2a to T2c), U1 and R1–R4 (R1 is R1a and R1b).
+The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r5-linked-offer.ts`) holds its setup, its prompts, the checks the script makes itself and the lines a grader reads. `scenarios/lib/` holds the shared parts. The scenarios are P1–P6, M1–M2, S1–S5 (S2 is S2a and S2b), T1–T3 (T2 is T2a to T2c), U1 and R1–R5 (R1 is R1a and R1b).
+
+R5 (accept a linked brain offer, spec 6.3) builds one more scratch repo, `wildfeuer-labs/brain-linked-<stamp>`: a shared brain, not registered, with a note linking into the sandbox brain and `links_to: [<sandbox>]`. In a copy of R3's second workspace with the sandbox unmounted, the agent mounts that brain by URL. It must then name the sandbox with its registry description and ask before mounting it, and mount it `read` only after the user's yes.
 
 - `--only` takes ids or id prefixes: `--only R`, `--only P3,R4`, `--only S2`. A selector that matches nothing is refused before anything runs.
 - `--keep` keeps the GitHub scratch repos for debugging. The runner prints the delete commands.

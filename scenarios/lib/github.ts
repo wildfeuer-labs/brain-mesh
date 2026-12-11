@@ -4,7 +4,7 @@ import type { Exec } from './claude.js';
 
 const ORG = 'wildfeuer-labs';
 const NOT_FOUND = /not found|HTTP 404|Could not resolve/i;
-const SCRATCH = /^(brain-sandbox|brain-registry(-private)?|brain-dogfood|ai-workspace-mounts)-\d{8}-\d{4}$/;
+const SCRATCH = /^(brain-sandbox|brain-registry(-private)?|brain-dogfood|brain-linked|ai-workspace-mounts)-\d{8}-\d{4}$/;
 
 export function scratchNames(stamp: string, login: string) {
   return {
@@ -12,6 +12,7 @@ export function scratchNames(stamp: string, login: string) {
     registry: `${ORG}/brain-registry-${stamp}`,
     registryPrivate: `${ORG}/brain-registry-private-${stamp}`,
     dogfood: `${ORG}/brain-dogfood-${stamp}`,
+    linked: `${ORG}/brain-linked-${stamp}`,
     mounts: `${login}/ai-workspace-mounts-${stamp}`,
   };
 }
