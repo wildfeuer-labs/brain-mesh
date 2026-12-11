@@ -3,12 +3,16 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import type { RegistryEntry } from '../../src/schemas/registry.js';
 import { brainFiles, sharedManifest } from '../../src/render/brain.js';
+import { withLinksTo } from '../../src/generate/links-to.js';
 import { tempDir, writeTree } from './fixtures.js';
 import { git } from './workspace.js';
 
-/** A shared brain's files for `id`, as `brain new` would write them. */
-export const sharedBrainFiles = (id: string, description = `The ${id} brain.`): Record<string, string> =>
-  Object.fromEntries(brainFiles(sharedManifest({ id, name: id, description, owner: '@acme/team' })));
+/** A shared brain's files for `id`, as `brain new` would write them; `linksTo` sets `links_to` in `brain.yaml`. */
+export function sharedBrainFiles(id: string, description = `The ${id} brain.`, linksTo?: string[]): Record<string, string> {
+  const files = Object.fromEntries(brainFiles(sharedManifest({ id, name: id, description, owner: '@acme/team' })));
+  if (linksTo !== undefined) files['brain.yaml'] = withLinksTo(files['brain.yaml']!, linksTo);
+  return files;
+}
 
 /** An empty bare repo `<base>/<name>.git`; returns its path. */
 export async function emptyRemote(base: string, name: string): Promise<string> {

@@ -81,4 +81,13 @@ describe('the workspace AGENTS.md template', () => {
     expect(text).toContain('upgrade --dry-run --json');
     expect(text).toContain('--accept <path>');
   });
+
+  it('relays the links_to offer after any mount, where a mount request sees it', async () => {
+    const text = await render(await fullWorkspace());
+    const section = text.slice(text.indexOf('## How to work here'), text.indexOf('## Mounted brains'));
+    expect(section).toContain('After any `mount`, read `data.linked`');
+    expect(section).toContain('`registered: true`');
+    expect(section).toContain(`${CLI} mount <id> --mode read --json`);
+    expect(section).toContain('not found in a registry');
+  });
 });

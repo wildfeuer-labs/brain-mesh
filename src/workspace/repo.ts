@@ -87,15 +87,23 @@ export async function assertEmptyRemote(cwd: string, url: string, what: string):
 
 /** Commits the changed ones of `paths` (and nothing else); returns the commit, or null when none changed. */
 export async function commitPaths(root: string, paths: readonly string[], message: string): Promise<string | null> {
+  return (await commitChanged(root, paths, message)) ? gitOk(root, ['rev-parse', 'HEAD']) : null;
+}
+
+/**
+ * `commitPaths` without reading the commit back: true when it committed, false when none of `paths`
+ * changed. Nothing runs after the commit, so a throw always means nothing was committed.
+ */
+export async function commitChanged(root: string, paths: readonly string[], message: string): Promise<boolean> {
   const status = await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...paths]);
   const changed = status
     .split('\0')
     .filter((e) => e.length > 3)
     .map((e) => e.slice(3));
-  if (changed.length === 0) return null;
+  if (changed.length === 0) return false;
   await gitOk(root, ['add', '-A', '--', ...changed]);
   await gitOk(root, ['commit', '-q', '-m', message, '--', ...changed]);
-  return gitOk(root, ['rev-parse', 'HEAD']);
+  return true;
 }
 
 /**
