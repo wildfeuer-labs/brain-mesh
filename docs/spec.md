@@ -384,7 +384,7 @@ Links are standard markdown links with relative paths; the only forbidden direct
 ### 6.3 Links to brains the reader hasn't mounted
 
 - `doctor` writes outgoing brain ids to `links_to` in `brain.yaml` (v0).
-- On `mount`, brain-mesh offers to mount the `links_to` brains read-only as well (v1).
+- After `mount`, brain-mesh lists the `links_to` brains that aren't mounted, looked up in the registry (`data.linked`), and the command to mount each read-only; the ask skill offers them. One level only; an id the registry doesn't list is named, not guessed (v1).
 - If the target isn't mounted, `doctor` reports the link as *unmounted*, not *broken*, and agents say "this is covered in brain X, which you don't have mounted".
 - Shared brain ids are repo names, which the git host keeps unique within an org. `mount` refuses an id that collides with an existing mount or with `personal`.
 
@@ -476,7 +476,7 @@ The CLI holds all deterministic logic so Claude and Copilot call the same comman
 | `brain new <id>` | Without URL: create an unpublished shared brain locally. | v0 |
 | `brain publish <id> <git-url>` | Add the remote, push, record the URL, switch to PR-only. Refuses if repo name ≠ id. | v0 |
 | `upgrade [--to <version>]` | Bump the pin, re-render managed files; user files untouched, hand-edited template files and overridden skills shown as a diff. From v1 also upgrades the personal brain to the newest schema the core supports (5.9). | v0 |
-| `mount <id-or-url>` | An argument that is a brain id is looked up in the registry; the entry's URL then takes the `mount <git-url>` path. A local brain in the current folder is written `./brain-x`. | v1 |
+| `mount <id-or-url>` | An argument that is a brain id is looked up in the registry; the entry's URL then takes the `mount <git-url>` path. A local brain in the current folder is written `./brain-x`. Reports unmounted `links_to` brains (6.3). | v1 |
 | `brain upgrade <id> [--to <schema>]` | Upgrade a shared brain to a newer schema version (5.9): check type extensions for collisions, bump `schema`, seed `types/`, regenerate; opens a PR (unpublished: direct commit). | v1 |
 | `register <id> [--update]` | Checks that the caller maintains the brain repo and opens a PR that adds (or with `--update` changes) the brain's entry in the registry. | v1 |
 | `registry new <git-url>` | Set up an empty repo as a registry with its check and merge workflow; with admin rights, also its repo settings and ruleset. | v1 |

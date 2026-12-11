@@ -133,6 +133,12 @@ describe('core skills', () => {
     expect(section).not.toMatch(/registry list --json <[^>]*words/);
   });
 
+  it('ask relays the links_to offer after a mount', async () => {
+    const text = await skill('ask');
+    expect(text).toContain('data.linked');
+    expect(text).toMatch(/mount <id> --mode read --json/);
+  });
+
   it('skills name only real agents', async () => {
     const agents = (await readdir(packageCore().agentsDir)).map((f) => f.replace(/\.md$/, ''));
     for (const n of NAMES) {
