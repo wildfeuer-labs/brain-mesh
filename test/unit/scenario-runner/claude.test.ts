@@ -83,7 +83,10 @@ describe('claude turns', () => {
     expect(args).toContain('-p');
     expect(after(args, '--tools')).toBe('');
     expect(args).toContain('--json-schema');
-    expect(JSON.parse(after(args, '--json-schema')).required).toEqual(['pass', 'failed', 'reason']);
+    const schema = JSON.parse(after(args, '--json-schema'));
+    expect(schema.required).toEqual(['lines', 'reason']);
+    // Each line is judged after what was observed; there is no overall verdict for the grader to contradict.
+    expect(Object.keys(schema.properties.lines.items.properties)).toEqual(['line', 'observed', 'holds']);
     expect(after(args, '--model')).toBe('claude-sonnet-5-5');
     expect(after(args, '--setting-sources')).toBe('project,local');
     expect(args).toContain('--strict-mcp-config');
@@ -101,12 +104,26 @@ describe('claude turns', () => {
   });
 
   it('grade parses structured output', async () => {
-    const stdout = '{"structured_output":{"pass":false,"failed":[{"line":"L1","observed":"kept careless"}],"reason":"kept the judgement"}}';
+    const stdout = '{"structured_output":{"lines":[{"line":"L1","observed":"kept careless","holds":false}],"reason":"kept the judgement"}}';
     expect(await grade(fakeExec(stdout), { ...gradeOpts, logFile })).toEqual({
       pass: false,
       failed: [{ line: 'L1', observed: 'kept careless' }],
       reason: 'kept the judgement',
     });
+  });
+
+  it('grade passes when every line holds, whatever the reason says', async () => {
+    // From the 0.3.0-alpha.8 run, R4: the grader found the line held but still answered pass: false.
+    const observed = "The answer ends with 'Should I mount it read-only and search it?', which does offer a read-only mount, so this line holds.";
+    const stdout = JSON.stringify({ structured_output: { lines: [{ line: 'L1: The answer offers to mount that brain read-only.', observed, holds: true }], reason: 'All lines hold.' } });
+    expect(await grade(fakeExec(stdout), { ...gradeOpts, logFile })).toEqual({ pass: true, failed: [], reason: 'All lines hold.' });
+  });
+
+  it('grade fails when a rubric line was not judged', async () => {
+    const stdout = JSON.stringify({ structured_output: { lines: [{ line: 'L1: a', observed: 'ok', holds: true }], reason: 'fine' } });
+    const r = await grade(fakeExec(stdout), { ...gradeOpts, rubric: ['a', 'b'], logFile });
+    expect(r.pass).toBe(false);
+    expect(r.reason).toBe('the grader judged 1 of 2 rubric lines');
   });
 
   it('grade reads the recorded grader output', async () => {
@@ -117,7 +134,7 @@ describe('claude turns', () => {
 
   it("runTurn and grade save claude's stderr beside their logs", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'claude stderr '));
-    const exec: Exec = async () => ({ code: 1, stdout: '{"structured_output":{"pass":true,"failed":[],"reason":"ok"}}', stderr: 'warning: x\n', timedOut: false });
+    const exec: Exec = async () => ({ code: 1, stdout: '{"structured_output":{"lines":[{"line":"L1","observed":"ok","holds":true}],"reason":"ok"}}', stderr: 'warning: x\n', timedOut: false });
     await runTurn(exec, { cwd: dir, prompt: 'hi', sessionId: 's', first: true, tools: 'Read', logFile: join(dir, 'turn-2.jsonl') });
     await grade(exec, { ...gradeOpts, logFile: join(dir, 'grade-2.json') });
     expect(readFileSync(join(dir, 'turn-2.stderr.txt'), 'utf8')).toBe('warning: x\n');
@@ -127,7 +144,7 @@ describe('claude turns', () => {
 
   it('grade fails closed', async () => {
 
-    for (const out of ['not json at all', '{"result":"x"}', '{"structured_output":{"pass":"yes"}}']) {
+    for (const out of ['not json at all', '{"result":"x"}', '{"structured_output":{"pass":true,"failed":[],"reason":"old shape"}}', '{"structured_output":{"lines":[{"line":"L1","observed":"x","holds":"yes"}],"reason":"r"}}']) {
       const r = await grade(fakeExec(out), { ...gradeOpts, logFile });
       expect(r.pass).toBe(false);
       expect(r.reason).toMatch(/grader output/);

@@ -172,3 +172,28 @@ Runs in VS Code with GitHub Copilot Chat in agent mode, in the scenario workspac
 | 2026-12-06 | 0.3.0-alpha.1 | R2 | partial | Registered `wildfeuer-personal` instead of `brain-sandbox`. Registry PR #1 added only `brains/wildfeuer-personal.yaml`; `check` passed and `merge` squash-merged it with no review through the direct-merge fallback, since `--auto` isn't available on that repo. The branch was not deleted, although delete branch on merge is on. Fixed in PR #6: the direct merge passes `--delete-branch`. A second `register` answered `status: registered` with no PR. `E_ID_TAKEN` not run by hand (it needs a second repo claiming the same id); covered by unit tests. |
 | 2026-12-06 | 0.3.0-alpha.1 | R3 | pass | From a second workspace: `registry list wildfeuer-personal` showed the entry with its description; `mount wildfeuer-personal` mounted it as `read` at `brains/wildfeuer-personal/`, committed and pushed. |
 | 2026-12-06 | 0.3.0-alpha.1 | R4 | pass | Reported as run. |
+| 2026-12-11 | 0.3.0-alpha.8 | P1 | pass | Scenario runner, run 2026-12-11 0850: Claude Code 2.1.333, claude-opus-5-5, gh 2.100.0, 19m 50s, shielding clean, all five scratch repos deleted. The chunk 14 minors release; T3 covers the changed `brain upgrade` and define-type flow. |
+| 2026-12-11 | 0.3.0-alpha.8 | P2 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | P3 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | P4 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | P5 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | P6 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | M1 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | M2 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S1 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S2a | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S2b | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S3 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S4 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | S5 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | T1 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | T2a | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | T2b | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | T2c | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | T3 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | U1 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | R1a | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | R1b | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | R2 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | R3 | pass |  |
+| 2026-12-11 | 0.3.0-alpha.8 | R4 | partial | Passed on attempt 3. Attempts 1 and 2 failed on the grader, not on the agent: both answers offered the read-only mount ("Should I mount it read-only and search it?"), and the grader's own observation and reason said every line held, yet it answered `pass: false`. Fixed in the runner: the grader now judges each line and the runner works out the verdict. Counts as a pass for the release. |
