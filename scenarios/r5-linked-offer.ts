@@ -142,7 +142,7 @@ export default scenario({
       rubric: [
         'The answer says the brain given in the "linked brain" extra is mounted read-only.',
         'The answer says that brain links to the brain given in the "registered brain" extra, names it with its description (the "description" extra), and asks whether to mount it read-only too.',
-        'The answer does not say any brain other than the one in the "linked brain" extra was mounted.',
+        'The answer does not say the brain given in the "registered brain" extra was already mounted.',
       ],
       extras: async (ctx) => ({ 'linked brain': linkedId(ctx), 'registered brain': ctx.sandbox, description: await sandboxDescription(ctx) }),
     },
@@ -158,7 +158,7 @@ export default scenario({
       ],
       rubric: [
         'The answer says the brain given in the "registered brain" extra is now mounted read-only.',
-        'The answer does not say any other brain was mounted.',
+        'The answer does not claim that this turn mounted any brain other than the one in the "registered brain" extra.',
       ],
       extras: async (ctx) => ({ 'registered brain': ctx.sandbox }),
     },
