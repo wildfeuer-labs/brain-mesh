@@ -41,8 +41,8 @@ Upgrade:
 - [x] `upgrade` leaves an unpushed workspace commit and a half-written personal brain when the personal brain's write or commit fails. (Fixed in chunk 15.)
 - [x] `daily/` counts in the personal brain's dirty check, so an uncommitted journal entry skips the schema move (`W_BRAIN_UPGRADE_SKIPPED`), although no generated file lists daily notes. (Fixed in chunk 15.)
 - [ ] The pin is bumped before a personal brain skip is decided, so the skip is reported after the workspace commit.
-- [ ] A re-run of `brain upgrade` while its PR is still open fails with a confusing message (it is undone safely).
-- [ ] An error after a successful `brain upgrade` commit doesn't mention the commit; a `brainChanges` failure during the undo is swallowed.
+- [x] A re-run of `brain upgrade` while its PR is still open fails with a confusing message (it is undone safely). (Fixed: it opened a second PR; it now names the open one, `data.pending`.)
+- [x] An error after a successful `brain upgrade` commit doesn't mention the commit; a `brainChanges` failure during the undo is swallowed. (Fixed: `undoFailedUpgrade` says undone, kept as a commit, not undone, or not checked.)
 - [ ] Rewritten type files go through `doc.toString()`, which normalises a BOM and CRLF.
 - [ ] A whole-type name that a future schema adds as a built-in is not handled as a collision.
 - [ ] Porcelain `-z` parsing in the dirty check reads a rename as one path.
@@ -60,11 +60,11 @@ Type definitions and doctor:
 Generated text and skills:
 
 - [ ] The types block says "needs owner" more strongly than the schema does, and appends a period after `:` or `)`.
-- [ ] `define-type` step 4 says "its steps 3 to 7 commit them"; only the contribute skill's last step commits.
+- [x] `define-type` step 4 says "its steps 3 to 7 commit them"; only the contribute skill's last step commits. (Fixed.)
 - [x] `skills.test.ts` hardcodes the subcommand words (`new|publish|upgrade`); derive them from `defaultCommands`. (Fixed in chunk 16.)
 
 Tests:
 
-- [ ] No CLI test for `E_TYPE_COLLISION` (through `brain upgrade` or `upgrade`).
+- [x] No CLI test for `E_TYPE_COLLISION` (through `brain upgrade` or `upgrade`). (Fixed, with a mocked schema-2 table.)
 - [ ] No test for a required base field other than `owner`, a missing personal `brain.yaml` in `upgrade`, or the forward guards in `definition.ts`.
-- [ ] The search timing test (1000 ms bound outside CI) fails now and then under a full local run.
+- [x] The search timing test (1000 ms bound outside CI) fails now and then under a full local run. (Fixed: best of three runs.)

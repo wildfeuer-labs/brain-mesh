@@ -1,7 +1,8 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { brainChanges } from '../contribute/gate.js';
 import { fixGenerated } from '../doctor/fix.js';
-import { git } from '../git.js';
+import { gitOk } from '../git.js';
 import { planGenerated } from '../generate/plan.js';
 import { CliError, ErrorCode, ExitCode } from '../output.js';
 import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
@@ -90,11 +91,37 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   return { from, to, files: [...changed].sort(byString) };
 }
 
-/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. */
+/** Puts back `paths` (brain-relative): tracked ones from HEAD, the others deleted. Path-scoped, never reset --hard or clean. Throws `E_GIT` when git refuses. */
 export async function undoBrainPaths(dir: string, paths: string[]): Promise<void> {
   if (paths.length === 0) return;
-  await git(dir, ['reset', '-q', '--', ...paths]);
-  const inHead = new Set((await git(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).stdout.split(String.fromCharCode(0)).filter((f) => f !== ''));
-  if (inHead.size > 0) await git(dir, ['checkout', 'HEAD', '--', ...inHead]);
+  await gitOk(dir, ['reset', '-q', '--', ...paths]);
+  const inHead = new Set((await gitOk(dir, ['ls-tree', '-r', '--name-only', '-z', 'HEAD', '--', ...paths])).split(String.fromCharCode(0)).filter((f) => f !== ''));
+  if (inHead.size > 0) await gitOk(dir, ['checkout', 'HEAD', '--', ...inHead]);
   for (const f of paths) if (!inHead.has(f)) await rm(join(dir, ...f.split('/')), { force: true });
+}
+
+const reasonOf = (err: unknown) => (err instanceof Error ? err.message : String(err)).trim().split('\n')[0]!.trim();
+
+/**
+ * After `brain upgrade` failed in the clone `dir` (whose HEAD was `headBefore` and whose tree was
+ * clean): puts back what the upgrade wrote, unless it is already committed, and returns what to
+ * add to the error, starting with `; `. Empty when the upgrade had changed nothing.
+ */
+export async function undoFailedUpgrade(dir: string, id: string, headBefore: string): Promise<string> {
+  let touched: string[];
+  let head: string;
+  try {
+    touched = await brainChanges(dir);
+    head = await gitOk(dir, ['rev-parse', 'HEAD']);
+  } catch (err) {
+    return `; brains/${id}/ could not be checked for the upgrade's changes (${reasonOf(err)}): run git status there`;
+  }
+  if (head !== headBefore) return `; the upgrade is already committed as ${head.slice(0, 7)} in brains/${id}/, so it was kept`;
+  if (touched.length === 0) return '';
+  try {
+    await undoBrainPaths(dir, touched);
+  } catch (err) {
+    return `; the upgrade could not be undone (${reasonOf(err)}): run git status in brains/${id}/ and put back ${touched.join(', ')}`;
+  }
+  return '; the upgrade was undone; fix the problem and run brain upgrade again';
 }

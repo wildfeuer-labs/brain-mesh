@@ -257,6 +257,33 @@ describe('brain upgrade', () => {
     expect((await status(dir)).trim()).toBe('');
   });
 
+  it('a rerun while the upgrade PR is open names it and changes nothing', async () => {
+    const base = await tempDir('bm upgrade rerun ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    const bare = await sharedRemote(base, 'brain-sre', asSchema1(sharedBrainFiles('brain-sre')));
+    const first = fakeHost();
+    expect((await run(['mount', 'https://github.com/acme/brain-sre.git', '--mode', 'contribute', '--json'], ws.root, commandsFor(first))).code).toBe(0);
+    expect((await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commandsFor(first))).code).toBe(0);
+    const branch = first.prs[0]!.head;
+    const url = 'https://github.com/acme/brain-sre/pull/1';
+    const host = fakeHost({ openPrs: { [`acme/brain-sre ${branch}`]: url } });
+    const dir = join(ws.root, 'brains', 'brain-sre');
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    const branches = (await git(bare, 'branch', '--list')).trim();
+
+    const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commandsFor(host));
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 2, upgraded: false, pending: true, files: [], route: 'pr', pr: { number: 1, url } });
+    expect(host.prs).toHaveLength(0);
+    expect((await git(bare, 'branch', '--list')).trim()).toBe(branches);
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(ws.root, 'brains/brain-sre/brain.yaml')).toMatch(/^schema: 1$/m);
+    const text = await run(['brain', 'upgrade', 'brain-sre'], ws.root, commandsFor(host));
+    expect(text.out.trim()).toBe(`brain-sre already has an open upgrade pull request: ${url}. Once it is merged, run brain-mesh sync.`);
+  });
+
   it('--dry-run lists the files and changes nothing', async () => {
     const { root, dir } = await schema1Brain();
     const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
