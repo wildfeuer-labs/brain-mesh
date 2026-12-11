@@ -104,7 +104,7 @@ export default scenario({
   title: 'Accept a linked brain offer',
   group: 'registry',
   agent: true,
-  after: 'R4',
+  after: 'R3',
   // A copy of R3's second workspace with the sandbox unmounted, as in R4, plus the linked brain on GitHub,
   // built once per run: its links_to names the sandbox, which R2 registered.
   setup: async (ctx) => {
