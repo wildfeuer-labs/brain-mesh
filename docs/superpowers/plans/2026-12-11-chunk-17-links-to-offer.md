@@ -336,7 +336,11 @@ git commit -m "docs: the ask skill, spec and README describe the links_to offer"
 - Consumes: `R3_WS` from `scenarios/r3-mount-by-id.ts`; `copyWorkspace`, `SetupError` and the `named` checks pattern from `r4-registry-ask.ts`; `ctx.sandbox` (the brain R2 registered).
 
 **R5 "Accept a linked brain offer"** (`group: 'registry'`, `agent: true`, `after: 'R4'`):
-- **Setup:** a copy of R3's second workspace with the sandbox unmounted, as in R4. Plus a second shared brain whose `brain.yaml` has `links_to: [<sandbox id>]` and a note linking into the sandbox brain. Use the run's `dogfood` repo when the run already creates it as a shared brain. Otherwise add `linked: \`${ORG}/brain-linked-${stamp}\`` to `scratchNames`, and register it in the `Ledger` so cleanup deletes it.
+- **Setup:** a copy of R3's second workspace with the sandbox unmounted, as in R4. Plus a second shared brain on its own scratch repo, whose `brain.yaml` has `links_to: [<sandbox id>]` and which has a note linking into the sandbox brain.
+  - The `dogfood` repo is not reused: only M1 creates it, and `--only R` runs without M1.
+  - Add `linked: \`${ORG}/brain-linked-${stamp}\`` to `scratchNames`, and add `brain-linked` to the `SCRATCH` pattern in `scenarios/lib/github.ts` so cleanup and `leftovers` find it.
+  - Create the repo with `ctx.scratch.create(ctx.names.linked, 'private')` (which records it in the ledger), grant the team as `run.ts` does for the sandbox, and build the brain with `brain new <url>` in the chain workspace. Add the linking note and push it with `commit`, or with git directly in setup.
+  - The brain is not registered. Only the sandbox needs to be, and R2 registered it.
 - **Prompt:** ask the agent to mount the linked brain read-only.
 - **Script checks:**
   - after the turn, the linked brain is mounted `read`;
