@@ -134,7 +134,7 @@ Small fixes the chunk 4 final review raised and left open.
 
 - [x] Generated MOC links for names with `#`, `?`, `%` or `]` are unreadable (`c#-tips.md` gives a `link-broken` on the generated block); percent-encode the link and escape `]` in titles. Such names already get `filename-not-kebab`. (Fixed in chunk 13.)
 - [x] `withLinksTo` corner cases: a quoted `"links_to":` key gets a duplicate appended, a blank line inside a block sequence leaves an orphan item, a trailing `...` puts the key in a second document. Re-parse after editing and report instead of writing when `links_to` does not come out right. (Fixed in chunk 15.)
-- [ ] Healing a `links_to`-only conflict moves the key to the end of `brain.yaml` (Ruling 10 says it keeps its position).
+- [x] Healing a `links_to`-only conflict moves the key to the end of `brain.yaml` (Ruling 10 says it keeps its position). (Fixed in chunk 17.)
 - [ ] `withEol` turns every line CRLF in a mixed-EOL file once, curated LF lines included.
 - [ ] Marker lines inside a code fence count as real `brain-mesh` markers in `replaceBlock` (fenced examples are now ignored by `conflict-markers` only).
 - [ ] `conflict-markers` is `fixable: false` even when the hunk is inside a generated block, which `--fix` heals; set `fixable` per finding.
@@ -200,7 +200,7 @@ From the [chunk 9 plan](../superpowers/plans/2026-11-26-chunk-09-mount-lifecycle
 - [x] A user's own uncommitted `mesh.yaml` or `.gitignore` edit goes into the command's commit; document it or stash it. (Fixed in chunk 15.)
 - [x] With no upstream, `sync` says "Workspace pulled; not pushed." (Fixed in chunk 13.)
 - [x] If removing a failed clone also fails, the original error is replaced by `E_INTERNAL`; keep the original. (Fixed in chunk 15.)
-- [ ] Untested: a commit or push failure after the clone, a relative URL in `brain publish`.
+- [x] Untested: a commit or push failure after the clone, a relative URL in `brain publish`. (Fixed in chunk 17: tested; a failed commit now leaves no trace.)
 - [x] Untested: an unreachable URL through `mount`. (Fixed in chunk 16.)
 
 ## Deferred minors from chunk 10
