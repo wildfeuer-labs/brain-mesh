@@ -138,9 +138,9 @@ Decided with Ramon: every `claude -p` the runner starts, agent turns and grader 
 
 After a turn's exact checks pass, if the turn has rubric lines, a second `claude -p` grades it:
 
-- run from the run folder (not the workspace, so no workspace skills or `AGENTS.md` load), with `--tools ""` and `--json-schema` for `{ pass: boolean, failed: [{ line, observed }], reason }`;
+- run from the run folder (not the workspace, so no workspace skills or `AGENTS.md` load), with `--tools ""` and `--json-schema` for `{ lines: [{ line, observed, holds }], reason }`, one entry per rubric line; the runner passes the turn when every line holds and fails it when a line is missing *(changed after the 0.3.0-alpha.8 run: with a `pass` field first, the grader answered false while its own observation said the line held)*;
 - the prompt holds the rubric lines, the user prompt, the agent's answer text, and whatever else the rubric names (a commit message, a PR body), labelled;
-- `reason` is one line; `failed` names each rubric line that failed and what the answer did instead.
+- `reason` is one line; the lines that don't hold become the attempt's failure reasons, with what the answer did instead.
 
 Exact checks run first; if one fails, the grader is not called for that turn and the attempt fails. *(My call: saves a call and keeps the reason on the hard fact.)* A grader failure fails the attempt like an exact-check failure; the grader's verdict is not re-asked. *(My call: re-asking a grader until it agrees is the flake-hiding we are avoiding; Ramon reads its reason.)*
 

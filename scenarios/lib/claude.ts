@@ -59,19 +59,23 @@ export const HOST_SESSION_VARS: readonly string[] = [
   'CLAUDE_PID',
 ];
 
+/**
+ * One judgement per rubric line, `observed` before `holds`, and no overall verdict: the runner works
+ * out `pass` from the lines. With a `pass` field first, the grader once answered false while its own
+ * observation and reason said every line held (R4, 0.3.0-alpha.8).
+ */
 const GRADE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['pass', 'failed', 'reason'],
+  required: ['lines', 'reason'],
   properties: {
-    pass: { type: 'boolean' },
-    failed: {
+    lines: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['line', 'observed'],
-        properties: { line: { type: 'string' }, observed: { type: 'string' } },
+        required: ['line', 'observed', 'holds'],
+        properties: { line: { type: 'string' }, observed: { type: 'string' }, holds: { type: 'boolean' } },
       },
     },
     reason: { type: 'string' },
@@ -229,9 +233,8 @@ export function graderArgs(): string[] {
 export function gradePrompt(o: { rubric: string[]; prompt: string; answer: string; extras: Record<string, string> }): string {
   const lines = [
     'You grade one answer of an AI agent against a rubric. Judge only from the material below.',
-    'Set "pass" to true only if every rubric line holds.',
-    'For each line that does not hold, add an entry to "failed": "line" is the rubric line as given (with its label), "observed" says briefly what the answer or the material shows instead.',
-    'Put one sentence in "reason" that sums up the verdict.',
+    'Add one entry to "lines" for every rubric line, in order: "line" is the rubric line as given (with its label), "observed" says briefly what the answer or the material shows for it, and "holds" is true if the line holds.',
+    'Put one sentence in "reason" that sums up the judgement.',
     '',
     'Rubric:',
     ...o.rubric.map((r, i) => `- L${i + 1}: ${r}`),
@@ -248,10 +251,12 @@ export function gradePrompt(o: { rubric: string[]; prompt: string; answer: strin
   return lines.join('\n') + '\n';
 }
 
-function isGrade(v: any): v is GradeResult {
+interface GraderOutput { lines: { line: string; observed: string; holds: boolean }[]; reason: string }
+
+function isGraderOutput(v: any): v is GraderOutput {
   return (
-    v && typeof v === 'object' && typeof v.pass === 'boolean' && typeof v.reason === 'string' && Array.isArray(v.failed) &&
-    v.failed.every((f: any) => f && typeof f.line === 'string' && typeof f.observed === 'string')
+    v && typeof v === 'object' && typeof v.reason === 'string' && Array.isArray(v.lines) &&
+    v.lines.every((l: any) => l && typeof l.line === 'string' && typeof l.observed === 'string' && typeof l.holds === 'boolean')
   );
 }
 
@@ -270,8 +275,10 @@ export async function grade(
     return { pass: false, failed: [], reason: `grader output is not JSON (exit ${r.code})` };
   }
   const s = out?.structured_output;
-  if (!isGrade(s)) return { pass: false, failed: [], reason: 'grader output has no valid structured_output' };
-  return { pass: s.pass, failed: s.failed.map((f) => ({ line: f.line, observed: f.observed })), reason: s.reason };
+  if (!isGraderOutput(s)) return { pass: false, failed: [], reason: 'grader output has no valid structured_output' };
+  const failed = s.lines.filter((l) => !l.holds).map((l) => ({ line: l.line, observed: l.observed }));
+  if (s.lines.length < o.rubric.length) return { pass: false, failed, reason: `the grader judged ${s.lines.length} of ${o.rubric.length} rubric lines` };
+  return { pass: failed.length === 0, failed, reason: s.reason };
 }
 
 /**
