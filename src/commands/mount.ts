@@ -14,7 +14,7 @@ import { BrainId } from '../schemas/common.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh, readMounts } from '../workspace/mesh-edit.js';
-import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
+import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitChanged, commitPaths, pullPush } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 
 export interface MountInfo {
@@ -128,14 +128,15 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
       const before = await Promise.all(WORKSPACE_CONFIG.map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
-      let made: string | null;
+      // Only the commit itself is in the try: nothing that runs after it succeeded can roll it back.
+      let made: boolean;
       try {
         await editMesh(root, (ms) => [...ms, { id, url, mode }]);
         const rendered = await renderWorkspace(root);
         warnings.push(...rendered.warnings);
-        made = await commitPaths(root, WORKSPACE_CONFIG, `Mount ${id} (${mode})`);
+        made = await commitChanged(root, WORKSPACE_CONFIG, `Mount ${id} (${mode})`);
       } catch (err) {
-        await git(root, ['reset', '-q', '--', ...WORKSPACE_CONFIG]); // unstage only the config files; the user's other staged files stay staged
+        await git(root, ['reset', '-q', '--', ...WORKSPACE_CONFIG]).catch(() => undefined); // unstage only the config files; the user's other staged files stay staged
         // the original bytes, so a hand-formatted file stays as it was
         for (const [f, bytes] of before) if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
         const failure = err instanceof CliError && err.code === ErrorCode.Git ? new CliError(err.code, `${err.message}; nothing was mounted`, err.exitCode) : err;
@@ -144,7 +145,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       const { pushed, warnings: pushWarnings } = await pullPush(root);
       warnings.push(...pushWarnings);
       // The pull rebases our commit onto newer ones, so report the commit as it is now.
-      const commit = made === null ? null : await gitOk(root, ['rev-parse', 'HEAD']);
+      const commit = made ? await gitOk(root, ['rev-parse', 'HEAD']) : null;
       const r = { commit, pushed };
       const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed, registered };
       return { data, text: `Mounted ${id} (${mode}) at brains/${id}/${r.pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, warnings };

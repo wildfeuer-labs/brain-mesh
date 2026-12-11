@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { assertConfigClean, commitPaths, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
+import { assertConfigClean, commitChanged, commitPaths, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { git } from '../../helpers/workspace.js';
@@ -37,6 +37,16 @@ describe('commitPaths', () => {
     await writeTree(dir, { '.gitignore': '.mesh/\n' });
     await commitPaths(dir, WORKSPACE_CONFIG, 'Render');
     expect((await git(dir, 'show', '--name-only', '--format=', 'HEAD')).trim()).toBe('.gitignore');
+  });
+});
+
+describe('commitChanged', () => {
+  it('says whether it committed, without reading the commit back', async () => {
+    const dir = await repo();
+    expect(await commitChanged(dir, WORKSPACE_CONFIG, 'Mount x')).toBe(false);
+    await writeTree(dir, { 'mesh.yaml': 'b\n' });
+    expect(await commitChanged(dir, WORKSPACE_CONFIG, 'Mount x')).toBe(true);
+    expect((await git(dir, 'log', '-1', '--format=%s')).trim()).toBe('Mount x');
   });
 });
 
