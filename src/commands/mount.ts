@@ -6,6 +6,7 @@ import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { assertFreeId, brainIdOf, cloneBrain, removeFolder, removeOrSay } from '../mount/clone.js';
 import { packageVersion } from '../meta.js';
+import { linkedBrains, offerIds, offerText, type LinkedBrain } from '../mount/offer.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
@@ -85,6 +86,8 @@ export interface MountData {
   commit: string | null;
   pushed: boolean;
   registered: boolean;
+  /** The brains in its `links_to` that are not mounted, to offer as read mounts (spec 6.3). */
+  linked: LinkedBrain[];
 }
 
 /** `mount <id-or-url>`: clones a shared brain into `brains/<id>`, records it in mesh.yaml, renders, commits and pushes. */
@@ -125,7 +128,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       await assertFreeId(root, id);
       if (mode === 'contribute') await checkPushRights(deps.host, url, warnings, 'use --mode read to mount it without them, or ask its owner for write access');
 
-      await cloneBrain(root, url, { id });
+      const { manifest } = await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
       const before = await Promise.all(WORKSPACE_CONFIG.map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
       // Only the commit itself is in the try: nothing that runs after it succeeded can roll it back.
@@ -146,9 +149,12 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       warnings.push(...pushWarnings);
       // The pull rebases our commit onto newer ones, so report the commit as it is now.
       const commit = made ? await gitOk(root, ['rev-parse', 'HEAD']) : null;
-      const r = { commit, pushed };
-      const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed, registered };
-      return { data, text: `Mounted ${id} (${mode}) at brains/${id}/${r.pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, warnings };
+      // The offer runs after the push and never throws, so it cannot fail the mount.
+      const offer = await linkedBrains(root, offerIds(manifest.links_to, id, mounts.map((m) => m.id)));
+      warnings.push(...offer.warnings);
+      const data: MountData = { id, url, mode, path: `brains/${id}`, commit, pushed, registered, linked: offer.linked };
+      const text = [`Mounted ${id} (${mode}) at brains/${id}/${pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, ...offerText(id, offer.linked)].join('\n');
+      return { data, text, warnings };
     },
   };
 }

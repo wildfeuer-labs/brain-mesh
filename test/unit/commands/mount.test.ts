@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmod, stat } from 'node:fs/promises';
+import { chmod, rename, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
@@ -10,7 +10,8 @@ import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
 import { useRegistry } from '../../../src/commands/registry.js';
-import { emptyRemote, githubAlias, initWorkspace, registryEntry, registryRemote, sharedRemote } from '../../helpers/remotes.js';
+import { emptyRemote, githubAlias, initWorkspace, registryEntry, registryRemote, sharedBrainFiles, sharedRemote } from '../../helpers/remotes.js';
+import type { RegistryEntry } from '../../../src/schemas/registry.js';
 import { git } from '../../helpers/workspace.js';
 import { setPin } from '../../../src/workspace/mesh-edit.js';
 
@@ -160,6 +161,107 @@ describe('mount <id>', () => {
     const rel = await mount(root, './brain-x');
     expect(rel.code, rel.out).toBe(0);
     expect(rel.json().data).toMatchObject({ id: 'brain-x', registered: false });
+  });
+});
+
+describe('the links_to offer', () => {
+  const PLATFORM = 'https://github.com/acme/brain-platform.git';
+  const HANDBOOK = 'https://github.com/acme/brain-handbook.git';
+  const codes = (r: { json: () => { warnings: { code: string }[] } }) => r.json().warnings.map((w) => w.code);
+  /** brain-platform links to brain-handbook, brain-nope, brain-sre and personal; the registry holds brain-handbook and brain-sre. */
+  async function offer(opts: { use?: boolean; entries?: RegistryEntry[]; mountSre?: boolean } = {}) {
+    const base = await tempDir('bm offer ');
+    await isolateGit({ extra: githubAlias(base) });
+    const ws = await initWorkspace(base);
+    await sharedRemote(base, 'brain-sre');
+    await sharedRemote(base, 'brain-handbook');
+    await sharedRemote(base, 'brain-platform', sharedBrainFiles('brain-platform', undefined, ['brain-handbook', 'brain-nope', 'brain-sre', 'personal']));
+    const registry = await registryRemote(base, 'registry', opts.entries ?? [registryEntry('brain-handbook'), registryEntry('brain-sre')]);
+    if (opts.use !== false) await useRegistry(ws.root, registry);
+    if (opts.mountSre !== false) {
+      const sre = await mount(ws.root, 'https://github.com/acme/brain-sre.git');
+      expect(sre.code, sre.out).toBe(0);
+    }
+    return { ...ws, registry };
+  }
+
+  it('offers the linked brains that are not mounted', async () => {
+    const { root } = await offer();
+    const r = await mount(root, PLATFORM);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked).toEqual([
+      { id: 'brain-handbook', url: HANDBOOK, description: 'The brain-handbook brain.', registered: true },
+      { id: 'brain-nope', url: null, description: null, registered: false },
+    ]);
+    expect((await run(['unmount', 'brain-platform', '--json'], root)).code).toBe(0);
+    const text = await run(['mount', PLATFORM], root);
+    expect(text.code, text.out).toBe(0);
+    expect(text.out).toContain('Mount with: brain-mesh mount brain-handbook');
+    expect(text.out).toContain('Not in the registry: brain-nope');
+  });
+
+  it('accepting mounts it read-only', async () => {
+    const { root } = await offer();
+    expect((await mount(root, PLATFORM)).json().data.linked[0].id).toBe('brain-handbook');
+    const r = await mount(root, 'brain-handbook');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data).toMatchObject({ id: 'brain-handbook', url: HANDBOOK, mode: 'read', registered: true });
+    expect(await read(root, 'mesh.yaml')).toContain(`  - id: brain-handbook\n    url: ${HANDBOOK}\n    mode: read\n`);
+  });
+
+  it('no registry: unregistered, no warning', async () => {
+    const { root } = await offer({ use: false });
+    const r = await mount(root, PLATFORM);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked.map((b: { id: string; registered: boolean }) => [b.id, b.registered])).toEqual([['brain-handbook', false], ['brain-nope', false]]);
+    expect(r.json().warnings).toEqual([]);
+  });
+
+  it('an unreachable registry warns and still mounts', async () => {
+    const { root, registry } = await offer();
+    await rm(registry, { recursive: true, force: true });
+    await rm(join(root, '.mesh', 'registry'), { recursive: true, force: true });
+    const r = await mount(root, PLATFORM);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.pushed).toBe(true);
+    expect(r.json().data.linked.every((b: { registered: boolean }) => !b.registered)).toBe(true);
+    expect(codes(r)).toContain('W_LINKED_UNRESOLVED');
+  });
+
+  it('a stale registry still resolves the offer', async () => {
+    const { root, registry } = await offer();
+    expect((await run(['registry', 'list', '--json'], root)).code).toBe(0);
+    await rename(registry, `${registry}-gone`);
+    const r = await mount(root, PLATFORM);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked[0]).toMatchObject({ id: 'brain-handbook', registered: true });
+    expect(codes(r)).toContain('W_REGISTRY_STALE');
+  });
+
+  it('an invalid entry is offered unregistered', async () => {
+    const { root } = await offer({ entries: [registryEntry('brain-handbook', { url: 'not a url' }), registryEntry('brain-sre')] });
+    const r = await mount(root, PLATFORM);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked[0]).toEqual({ id: 'brain-handbook', url: null, description: null, registered: false });
+    expect(codes(r)).toContain('W_REGISTRY_ENTRY_INVALID');
+  });
+
+  it('a contribute mount offers read mounts', async () => {
+    const { root } = await offer();
+    const host = fakeHost({ permissions: { 'acme/brain-platform': 'write' } });
+    const r = await run(['mount', PLATFORM, '--mode', 'contribute'], root, commandsFor(host));
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain('Mount with: brain-mesh mount brain-handbook');
+    expect(r.out).not.toContain('--mode');
+  });
+
+  it('no links_to: linked is [] and the registry is not fetched', async () => {
+    const { root } = await offer({ mountSre: false });
+    await rm(join(root, '.mesh', 'registry'), { recursive: true, force: true });
+    const r = await mount(root, 'https://github.com/acme/brain-sre.git');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.linked).toEqual([]);
+    expect(await exists(join(root, '.mesh', 'registry'))).toBe(false);
   });
 });
 
