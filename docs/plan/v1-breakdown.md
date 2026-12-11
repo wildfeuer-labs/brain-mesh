@@ -20,7 +20,7 @@ How v1 of [the spec](../spec.md) (section 11, "v1: company rollout") gets built.
 
 Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. 0.2.1 is on `latest`; the remaining minors stay listed in both breakdowns.
 
-Chunk 16 status: done in code. `registry new`, `registry use`, `registry list`, `registry check`, `register`, `mount <id>` and `init --registry` work, the ask skill offers registered brains, and the registry repo's workflow merges plain additions. Folded in four minors: `Owner`, `githubRepoOf`, the unreachable-URL test and `skills.test.ts`. The R scenarios and the 0.3.0 release are still to do.
+Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registry check`, `register`, `mount <id>` and `init --registry` work, the ask skill offers registered brains, and the registry repo's workflow merges plain additions. Folded in four minors: `Owner`, `githubRepoOf`, the unreachable-URL test and `skills.test.ts`. R1–R4 and the rest of the automated scenarios passed on 0.3.0-alpha.8 ([run log](../scenarios.md#run-log)), together with the chunk 14 minors that release fixed; 0.3.0 is the release.
 
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 
