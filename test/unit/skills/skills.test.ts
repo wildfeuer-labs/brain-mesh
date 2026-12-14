@@ -93,6 +93,9 @@ describe('core skills', () => {
     for (const n of NAMES) expect(await read(root, `.github/skills/${n}/SKILL.md`)).not.toContain('{{');
   });
 
+  it('define-type updates the clone after a merged schema upgrade with sync', async () =>
+    expect(await skill('define-type')).toContain('`{{cli}} sync --json`'));
+
   it('contribute follows 5.6 and 7.2', async () => {
     const text = await skill('contribute');
     for (const s of [

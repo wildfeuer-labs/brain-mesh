@@ -78,7 +78,7 @@ Report the files written. The `Note types` section of `AGENTS.md` now lists the 
 
 Say that the brain cannot hold a type yet, and offer the upgrade first:
 
-- Shared brain: `{{cli}} brain upgrade <id> --json`. It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it. A published brain gets a pull request: the type work continues only after it is merged and the clone is updated (types in a schema-1 clone are an error), so stop here and say so. If it answers `data.pending: true`, an upgrade pull request is already open: give its link (`data.pr.url`) and stop the same way. An unpublished brain gets a direct commit: continue at once.
+- Shared brain: `{{cli}} brain upgrade <id> --json`. It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it. A published brain gets a pull request: the type work continues only after it is merged and the clone is updated with `{{cli}} sync --json` (types in a schema-1 clone are an error), so stop here and say so. If it answers `data.pending: true`, an upgrade pull request is already open: give its link (`data.pr.url`) and stop the same way. An unpublished brain gets a direct commit: continue at once.
 - Personal brain: `{{cli}} upgrade --json`. The personal brain moves with the workspace.
 
 Go on to step 4 once the brain is on schema 2.

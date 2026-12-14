@@ -14,6 +14,24 @@ This folder is a brain-mesh workspace. Brains are folders of markdown notes in `
 - To upgrade brain-mesh, run `npx -y brain-mesh-ai-workspace@<new version> upgrade --dry-run --json`, show the user the diffs, then run it again without `--dry-run`, with `--accept <path>` for each template file the user accepts.
 - Do not edit `.mesh/`, the generated skill and agent folders in `.claude/` and `.github/`, or text between `brain-mesh` markers; they are regenerated.
 
+## What the CLI does for the user
+
+When the user asks for one of these, run the command; don't rebuild it from git or `gh` calls.
+
+- Get the latest of the workspace and every mounted brain: `{{cli}} sync --json`. It pulls and pushes the workspace, clones missing mounts and fast-forwards the rest. Report every mount it skipped, with its reason. Never pull or switch mounts one by one.
+- List the mounted brains: `{{cli}} mounts --json`.
+- Find notes: `{{cli}} search <words> --json`; to answer a question from the brains, use the `ask` skill.
+- Commit and push the personal brain: `{{cli}} commit personal -m "<why the notes changed>" --json`. A shared brain changes through the `contribute` skill instead.
+- Find a brain to mount: `{{cli}} registry list --json`.
+- Mount a brain: `{{cli}} mount <id-or-url> --mode read --json`, or `--mode contribute` to propose changes to it (needs push rights).
+- Unmount a brain: `{{cli}} unmount <id> --json`. It deletes `brains/<id>/` and refuses while that folder holds uncommitted or unpushed work; never add `--force` unless the user asks to throw that work away.
+- Create a shared brain: `{{cli}} brain new <git-url> --description "<what it is for>" --json` in an existing empty repo, or `{{cli}} brain new <id> --description "<what it is for>" --json` to start one locally, unpublished. Add `--owner @org/team` when a team owns it.
+- Publish a local brain: `{{cli}} brain publish <id> <git-url> --json`, into an empty repo named like the brain.
+- Upgrade a shared brain to a newer schema: `{{cli}} brain upgrade <id> --dry-run --json` to see the changes, then `{{cli}} brain upgrade <id> --json`.
+- Add a brain to the registry: `{{cli}} register <id> --json`, or `{{cli}} register <id> --update --json` to change its entry.
+- Point the workspace at a registry: `{{cli}} registry use <url> --json`. Set up a new registry: `{{cli}} registry new <git-url> --json` in an existing empty repo.
+- Before `unmount`, `brain new <git-url>`, `brain publish`, `brain upgrade`, `register`, `registry new` or `registry use`, tell the user what it will do (what it deletes, pushes or creates, which pull request it opens, and where) and run it only after a yes.
+
 ## Mounted brains
 
 {{mounts}}

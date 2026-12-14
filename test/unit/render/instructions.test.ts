@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { defaultCommands } from '../../../src/commands/index.js';
 import { packageCore } from '../../../src/render/core.js';
 import { gitignoreBlock, workspaceAgentsMd } from '../../../src/render/instructions.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { read, write } from '../../helpers/cli.js';
+import { cliCallError } from '../../helpers/cli-lint.js';
 import { fullWorkspace, removePath } from '../../helpers/workspace.js';
 
 const CLI = 'npx -y brain-mesh-ai-workspace@0.4.2';
@@ -80,6 +82,44 @@ describe('the workspace AGENTS.md template', () => {
     const text = await template();
     expect(text).toContain('upgrade --dry-run --json');
     expect(text).toContain('--accept <path>');
+  });
+
+  it('names every command the agent may run for the user', async () => {
+    // init runs before there is an agent, registry check runs in a registry's CI, version is trivial.
+    const notForAgents = new Set(['init', 'registry check', 'version']);
+    const text = await template();
+    for (const { name } of defaultCommands.filter((c) => !notForAgents.has(c.name))) {
+      // upgrade runs as the new version (`npx -y …@<new version> upgrade`), every other command through `{{cli}}`.
+      const call = name === 'upgrade' ? '@<new version> upgrade ' : `{{cli}} ${name} `;
+      expect(text, name).toContain(call);
+    }
+  });
+
+  it('every CLI call in it parses with the command\'s real options and arguments', async () => {
+    // `{{cli}} <command> --json` is the general pattern, not a call.
+    const calls = [...(await template()).matchAll(/`\{\{cli\}\} ([^<`][^`]*)`/g)].map((m) => m[1]!);
+    expect(calls.length).toBeGreaterThan(10);
+    for (const call of calls) {
+      expect(call, call).toContain('--json');
+      expect(cliCallError(call), call).toBeNull();
+    }
+  });
+
+  it('gets the latest through sync, never mount by mount', async () => {
+    const line = (await template()).split('\n').find((l) => l.includes('{{cli}} sync --json'));
+    expect(line).toBeDefined();
+    expect(line).toContain('skipped');
+    expect(line).toContain('Never pull');
+  });
+
+  it('asks before a command that deletes, pushes, creates a repo or opens a pull request', async () => {
+    const line = (await template()).split('\n').find((l) => l.startsWith('- Before '));
+    expect(line).toBeDefined();
+    for (const c of ['`unmount`', '`brain new <git-url>`', '`brain publish`', '`brain upgrade`', '`register`', '`registry new`', '`registry use`']) {
+      expect(line, c).toContain(c);
+    }
+    expect(line).toContain('yes');
+    expect(await template()).toContain('never add `--force`');
   });
 
   it('relays the links_to offer after any mount, where a mount request sees it', async () => {
