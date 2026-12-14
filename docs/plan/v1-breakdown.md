@@ -70,3 +70,23 @@ Tests:
 - [x] No CLI test for `E_TYPE_COLLISION` (through `brain upgrade` or `upgrade`). (Fixed, with a mocked schema-2 table.)
 - [ ] No test for a required base field other than `owner`, a missing personal `brain.yaml` in `upgrade`, or the forward guards in `definition.ts`.
 - [x] The search timing test (1000 ms bound outside CI) fails now and then under a full local run. (Fixed: best of three runs.)
+
+## Deferred minors from chunk 17
+
+From the chunk 17 task reviews and final review. None blocks chunk 18 or 19.
+
+Mount and the offer:
+
+- [ ] In a damaged workspace (`AGENTS.md` or `.gitignore` missing), a config file the render creates survives a failed-commit rollback as an untracked file.
+- [ ] `offerText` joins several commands as "Mount with: brain-mesh mount a / brain-mesh mount b"; and its branch for a registered entry without a description is dead code (`RegistryEntry.description` is required).
+- [ ] The README `mount` row doesn't say that a failed commit leaves nothing mounted.
+
+Tests:
+
+- [ ] The first offer test unmounts and mounts again to get the text output, so it depends on `unmount`.
+- [ ] No test with two `links_to`-only conflict hunks in one `brain.yaml`, or one next to an unrelated hunk.
+
+Scenario R5:
+
+- [ ] Turn 1's first grader line bundles four claims (links to it, names it, gives the description, asks read-only); a failure is hard to diagnose.
+- [ ] `mountedRead` doesn't check the mounted URL, and it and `meshMount` duplicate R4's code.
