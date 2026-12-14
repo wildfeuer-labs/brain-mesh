@@ -1,4 +1,4 @@
-import { cp, readFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createWorkspace } from '../../src/workspace/create.js';
@@ -7,6 +7,7 @@ import { FIXTURES_DIR, tempDir } from '../helpers/fixtures.js';
 import { isolateGit } from '../helpers/git-env.js';
 import { initWorkspace } from '../helpers/remotes.js';
 import { BY_HAND } from '../../scenarios/lib/tools.js';
+import { LINKING_NOTE, linkingNote } from '../../scenarios/r5-linked-offer.js';
 
 const CHECKLIST = new URL('../../docs/scenarios.md', import.meta.url);
 
@@ -55,5 +56,24 @@ describe('shared scenarios', () => {
       expect(r.json().data.findings, id).toEqual([]);
       expect(r.code, id).toBe(0);
     }
+  });
+
+  it("R5's linking note passes doctor, which writes links_to from it", async () => {
+    await isolateGit();
+    const { root } = await initWorkspace();
+    const sandbox = 'brain-sandbox-20261211-0900';
+    const linked = 'brain-linked-20261211-0900';
+    for (const id of [sandbox, linked]) {
+      const made = await run(['brain', 'new', id, '--description', `The ${id} scenario brain.`, '--json'], root);
+      expect(made.code, made.out).toBe(0);
+    }
+    await cp(join(FIXTURES_DIR, 'scenarios', 'shared', 'brain-sandbox'), join(root, 'brains', sandbox), { recursive: true });
+    const note = join(root, 'brains', linked, ...LINKING_NOTE.split('/'));
+    await mkdir(join(note, '..'), { recursive: true });
+    await writeFile(note, linkingNote(sandbox));
+    const r = await run(['doctor', linked, '--fix', '--json'], root);
+    expect(r.json().data.findings).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(await readFile(join(root, 'brains', linked, 'brain.yaml'), 'utf8')).toMatch(new RegExp(`^links_to: \\[${sandbox}\\]`, 'm'));
   });
 });

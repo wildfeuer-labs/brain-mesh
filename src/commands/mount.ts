@@ -1,4 +1,4 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { git, gitOk } from '../git.js';
@@ -6,15 +6,16 @@ import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { assertFreeId, brainIdOf, cloneBrain, removeFolder, removeOrSay } from '../mount/clone.js';
 import { packageVersion } from '../meta.js';
+import { linkedBrains, offerIds, offerText, type LinkedBrain } from '../mount/offer.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { loadRegistry } from '../registry/cache.js';
-import { renderWorkspace } from '../render/workspace.js';
+import { RECORD_PATH, renderWorkspace } from '../render/workspace.js';
 import { BrainId } from '../schemas/common.js';
 import type { Mount } from '../schemas/mesh.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh, readMounts } from '../workspace/mesh-edit.js';
-import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitPaths, pullPush } from '../workspace/repo.js';
+import { WORKSPACE_CONFIG, assertConfigClean, assertGitIdentity, commitChanged, commitPaths, pullPush } from '../workspace/repo.js';
 import { absoluteUrl } from '../workspace/url.js';
 
 export interface MountInfo {
@@ -85,6 +86,8 @@ export interface MountData {
   commit: string | null;
   pushed: boolean;
   registered: boolean;
+  /** The brains in its `links_to` that are not mounted, to offer as read mounts (spec 6.3). */
+  linked: LinkedBrain[];
 }
 
 /** `mount <id-or-url>`: clones a shared brain into `brains/<id>`, records it in mesh.yaml, renders, commits and pushes. */
@@ -105,8 +108,9 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       const arg = args[0]!;
       const registered = BrainId.safeParse(arg).success;
       let url: string;
+      let loaded: Awaited<ReturnType<typeof loadRegistry>> | undefined; // reused by the offer, so the registry is fetched once
       if (registered) {
-        const loaded = await loadRegistry(root).catch((err: unknown) => {
+        loaded = await loadRegistry(root).catch((err: unknown) => {
           if (err instanceof CliError && err.code === ErrorCode.NoRegistry) {
             throw new CliError(err.code, `${err.message}, or write ./${arg} to mount the local folder ${arg}`, err.exitCode);
           }
@@ -125,21 +129,37 @@ export function mountCommand(deps: { host: Host }): CommandDef {
       await assertFreeId(root, id);
       if (mode === 'contribute') await checkPushRights(deps.host, url, warnings, 'use --mode read to mount it without them, or ask its owner for write access');
 
-      await cloneBrain(root, url, { id });
+      const { manifest } = await cloneBrain(root, url, { id });
       const dir = join(root, 'brains', id);
-      const meshBefore = await readFile(join(root, 'mesh.yaml'));
+      // The render record too: it is gitignored, but a stale one makes a later `upgrade` call AGENTS.md hand-edited.
+      const before = await Promise.all([...WORKSPACE_CONFIG, RECORD_PATH].map(async (f) => [f, await readFile(join(root, f)).catch(() => null)] as const));
+      // Only the commit itself is in the try: nothing that runs after it succeeded can roll it back.
+      let made: boolean;
       try {
         await editMesh(root, (ms) => [...ms, { id, url, mode }]);
         const rendered = await renderWorkspace(root);
         warnings.push(...rendered.warnings);
+        made = await commitChanged(root, WORKSPACE_CONFIG, `Mount ${id} (${mode})`);
       } catch (err) {
-        await writeFile(join(root, 'mesh.yaml'), meshBefore).catch(() => undefined); // the original bytes, so a hand-formatted file stays as it was
-        throw await removeOrSay(dir, `brains/${id}/`, err);
+        await git(root, ['reset', '-q', '--', ...WORKSPACE_CONFIG]).catch(() => undefined); // unstage only the config files; the user's other staged files stay staged
+        // the original bytes, so a hand-formatted file stays as it was
+        for (const [f, bytes] of before) {
+          if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
+          else if (f === RECORD_PATH) await rm(join(root, f), { force: true }).catch(() => undefined); // the render wrote one where there was none
+        }
+        const failure = err instanceof CliError && err.code === ErrorCode.Git ? new CliError(err.code, `${err.message}; nothing was mounted`, err.exitCode) : err;
+        throw await removeOrSay(dir, `brains/${id}/`, failure);
       }
-      const r = await record(root, `Mount ${id} (${mode})`);
-      warnings.push(...r.warnings);
-      const data: MountData = { id, url, mode, path: `brains/${id}`, commit: r.commit, pushed: r.pushed, registered };
-      return { data, text: `Mounted ${id} (${mode}) at brains/${id}/${r.pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, warnings };
+      const { pushed, warnings: pushWarnings } = await pullPush(root);
+      warnings.push(...pushWarnings);
+      // The pull rebases our commit onto newer ones, so report the commit as it is now.
+      const commit = made ? await gitOk(root, ['rev-parse', 'HEAD']) : null;
+      // The offer runs after the push and never throws, so it cannot fail the mount.
+      const offer = await linkedBrains(root, offerIds(manifest.links_to, id, mounts.map((m) => m.id)), loaded);
+      warnings.push(...offer.warnings);
+      const data: MountData = { id, url, mode, path: `brains/${id}`, commit, pushed, registered, linked: offer.linked };
+      const text = [`Mounted ${id} (${mode}) at brains/${id}/${pushed ? ', committed and pushed.' : '; committed locally, not pushed.'}`, ...offerText(id, offer.linked)].join('\n');
+      return { data, text, warnings };
     },
   };
 }

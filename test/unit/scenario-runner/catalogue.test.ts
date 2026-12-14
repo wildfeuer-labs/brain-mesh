@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Scenario } from '../../../scenarios/lib/scenario.js';
 
-const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'M1', 'M2', 'S1', 'S2a', 'S2b', 'S3', 'S4', 'S5', 'T1', 'T2a', 'T2b', 'T2c', 'T3', 'U1', 'R1a', 'R1b', 'R2', 'R3', 'R4'];
+const IDS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'M1', 'M2', 'S1', 'S2a', 'S2b', 'S3', 'S4', 'S5', 'T1', 'T2a', 'T2b', 'T2c', 'T3', 'U1', 'R1a', 'R1b', 'R2', 'R3', 'R4', 'R5'];
 
 // scenarios/run.ts starts a run when imported, so it is left out, and so is lib/.
 const files = readdirSync(new URL('../../../scenarios/', import.meta.url))

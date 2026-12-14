@@ -73,11 +73,23 @@ describe('replaceBlock', () => {
 });
 
 describe('stripLinksToConflicts', () => {
-  it('removes a links_to-only hunk', () =>
-    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\nlinks_to: [b]\n>>>>>>> y\n')).toBe('id: x\n'));
+  it('keeps one links_to line where the hunk was', () =>
+    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\nlinks_to: [b]\n>>>>>>> y\nname: n\n')).toBe('id: x\nlinks_to: [a]\nname: n\n'));
 
-  it('removes a hunk where one side is empty', () =>
-    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\n>>>>>>> y\nname: n\n')).toBe('id: x\nname: n\n'));
+  it('keeps the line of a hunk at the end of the file', () =>
+    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\nlinks_to: [b]\n>>>>>>> y\n')).toBe('id: x\nlinks_to: [a]\n'));
+
+  it('takes the side that has a line when the other is empty', () =>
+    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\n=======\nlinks_to: [b]\n>>>>>>> y\nname: n\n')).toBe('id: x\nlinks_to: [b]\nname: n\n'));
+
+  it('keeps the one-sided line', () =>
+    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\n>>>>>>> y\nname: n\n')).toBe('id: x\nlinks_to: [a]\nname: n\n'));
+
+  it('removes a hunk whose sides are all empty', () =>
+    expect(stripLinksToConflicts('id: x\n<<<<<<< HEAD\n=======\n>>>>>>> y\nname: n\n')).toBe('id: x\nname: n\n'));
+
+  it('a CRLF file keeps its line endings and key position', () =>
+    expect(stripLinksToConflicts('id: x\r\n<<<<<<< HEAD\r\nlinks_to: [a]\r\n=======\r\nlinks_to: [b]\r\n>>>>>>> y\r\nname: n\r\n')).toBe('id: x\r\nlinks_to: [a]\r\nname: n\r\n'));
 
   it('keeps other hunks', () => {
     const text = 'id: x\n<<<<<<< HEAD\nowner: "@a"\n=======\nowner: "@b"\n>>>>>>> y\n';

@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { stripLinksToConflicts } from '../../../src/generate/blocks.js';
 import { linksToEdit, linksToFor, withLinksTo } from '../../../src/generate/links-to.js';
 import { loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
 import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
@@ -69,6 +70,13 @@ describe('linksToEdit', () => {
       ['id: a\nname: A\n', []],
     ];
     for (const [text, ids] of cases) expect(linksToEdit(text, ids)).toEqual({ ok: true, text: withLinksTo(text, ids) });
+  });
+});
+
+describe('a healed links_to conflict', () => {
+  it('is rewritten in place', () => {
+    const text = 'id: x\n<<<<<<< HEAD\nlinks_to: [a]\n=======\nlinks_to: [b]\n>>>>>>> y\nname: n\n';
+    expect(linksToEdit(stripLinksToConflicts(text), ['a', 'b'])).toEqual({ ok: true, text: 'id: x\nlinks_to: [a, b]\nname: n\n' });
   });
 });
 

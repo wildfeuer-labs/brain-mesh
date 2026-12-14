@@ -136,14 +136,25 @@ export function replaceBlock(
   return { ok: true, text: out.join('\n') + '\n' };
 }
 
-/** Removes conflict hunks whose every line, on every side, is a `links_to:` line. */
+/**
+ * Replaces each conflict hunk whose every line, on every side, is a `links_to:` line with one side's line,
+ * at the hunk's position (spec 4, ruling 10). A hunk with no such line on any side is removed.
+ */
 export function stripLinksToConflicts(text: string): string {
   const hunks = conflictHunks(text).filter((h) => h.sides.every((s) => s.every((l) => l.startsWith('links_to:'))));
   if (hunks.length === 0) return text;
   const lines = text.split('\n');
-  const drop = new Set<number>();
-  for (const h of hunks) for (let i = h.start; i <= h.end; i++) drop.add(i);
-  return lines.filter((_, i) => !drop.has(i)).join('\n');
+  const out: string[] = [];
+  let i = 0;
+  for (const h of hunks) {
+    out.push(...lines.slice(i, h.start));
+    // The first links_to line inside the hunk is the first non-empty side's; it keeps its own `\r`.
+    const kept = lines.slice(h.start + 1, h.end).find((l) => l.startsWith('links_to:'));
+    if (kept !== undefined) out.push(kept);
+    i = h.end + 1;
+  }
+  out.push(...lines.slice(i));
+  return out.join('\n');
 }
 
 /** Converts generated `\n` text to `\r\n` when the file on disk uses CRLF. */

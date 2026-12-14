@@ -32,6 +32,7 @@ describe('github scratch repos', () => {
     const n = scratchNames('20261207-1030', 'ramon');
     expect(n.sandbox).toBe('wildfeuer-labs/brain-sandbox-20261207-1030');
     expect(n.registryPrivate).toBe('wildfeuer-labs/brain-registry-private-20261207-1030');
+    expect(n.linked).toBe('wildfeuer-labs/brain-linked-20261207-1030');
     expect(n.mounts).toBe('ramon/ai-workspace-mounts-20261207-1030');
   });
 
@@ -186,11 +187,12 @@ describe('github scratch repos', () => {
         ? ok(JSON.stringify([
             { name: 'brain-sandbox-20261201-0900' },
             { name: 'brain-sandbox-20261207-1030' },
+            { name: 'brain-linked-20261201-0900' },
             { name: 'brain-sandbox' },
           ]))
         : ok('[]'),
     );
-    expect(await leftovers(exec, 'ramon', '20261207-1030')).toEqual(['wildfeuer-labs/brain-sandbox-20261201-0900']);
+    expect(await leftovers(exec, 'ramon', '20261207-1030')).toEqual(['wildfeuer-labs/brain-sandbox-20261201-0900', 'wildfeuer-labs/brain-linked-20261201-0900']);
   });
 
   it('grant team', async () => {

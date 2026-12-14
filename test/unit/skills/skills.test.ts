@@ -133,6 +133,14 @@ describe('core skills', () => {
     expect(section).not.toMatch(/registry list --json <[^>]*words/);
   });
 
+  it('ask points to the workspace rule for the links_to offer without splitting the no-answer flow', async () => {
+    const text = await skill('ask');
+    const section = text.slice(text.indexOf('## 5. No answer'));
+    expect(section).toContain('follow the workspace rule for `data.linked`');
+    // The registry paragraph flows straight into the plain no-answer reply.
+    expect(section).toMatch(/go on without mentioning the registry\.\n\nOtherwise say plainly/);
+  });
+
   it('skills name only real agents', async () => {
     const agents = (await readdir(packageCore().agentsDir)).map((f) => f.replace(/\.md$/, ''));
     for (const n of NAMES) {
