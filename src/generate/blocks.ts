@@ -2,7 +2,7 @@ import { fencedLines } from './fences.js';
 
 /**
  * Generated blocks between `<!-- brain-mesh:<name> -->` markers, and git merge-conflict hunks.
- * Pure string functions; generated text uses `\n`, callers restore CRLF with `withEol`.
+ * Pure string functions; `replaceBlock` keeps each line's ending, callers restore CRLF with `withEol`.
  */
 
 export interface Hunk {
@@ -59,16 +59,20 @@ export function replaceBlock(
 ): BlockResult {
   const OPEN = style === 'html' ? `<!-- brain-mesh:${name} -->` : `# brain-mesh:${name}`;
   const CLOSE = style === 'html' ? `<!-- /brain-mesh:${name} -->` : `# /brain-mesh:${name}`;
-  const block = `${OPEN}\n${body}${CLOSE}\n`;
-  const lines = splitLines(text.replace(/\r\n/g, '\n'));
+  const lines = splitLines(text);
   // Markers inside a closed code fence are an example, not the block (html style only: hash files have no fences).
   const fenced = style === 'html' ? fencedLines(lines.join('\n')) : new Set<number>();
   const isMarker = (l: string) => l.trim() === OPEN || l.trim() === CLOSE;
+  // Each copied line keeps its own ending (its `\r` stays in the string). The block's lines take the ending of its
+  // opening marker, so an existing block doesn't churn; a new block takes the file's first line ending.
+  const opening = lines.find((l, i) => !fenced.has(i) && l.trim() === OPEN);
+  const cr = (opening ?? (/^[^\n]*\r\n/.test(text) ? '\r' : '')).endsWith('\r') ? '\r' : '';
+  const blockLines = splitLines(`${OPEN}\n${body}${CLOSE}\n`).map((l) => l + cr);
 
   if (!lines.some((l, i) => !fenced.has(i) && isMarker(l))) {
-    const rest = lines.join('\n');
-    if (rest.trim() === '') return { ok: true, text: block };
-    return { ok: true, text: where === 'append' ? `${rest}\n\n${block}` : `${block}\n${rest}\n` };
+    if (lines.join('\n').trim() === '') return { ok: true, text: blockLines.join('\n') + '\n' };
+    const all = where === 'append' ? [...lines, cr, ...blockLines] : [...blockLines, cr, ...lines];
+    return { ok: true, text: all.join('\n') + '\n' };
   }
 
   // Group lines into plain lines and conflict hunks.
@@ -94,7 +98,7 @@ export function replaceBlock(
         if (inside) return { ok: false, reason: `nested ${OPEN}` };
         inside = true;
         if (++blocks > 1) return { ok: false, reason: 'more than one generated block' };
-        out.push(...splitLines(block));
+        out.push(...blockLines);
       } else if (t === CLOSE) {
         if (!inside) return { ok: false, reason: `${CLOSE} without an opening marker before it` };
         inside = false;
@@ -132,7 +136,7 @@ export function replaceBlock(
     }
     if (opensBlock) {
       if (++blocks > 1) return { ok: false, reason: 'more than one generated block' };
-      out.push(...splitLines(block));
+      out.push(...blockLines);
     }
     inside = exit ?? inside;
   }
@@ -161,7 +165,8 @@ export function stripLinksToConflicts(text: string): string {
   return out.join('\n');
 }
 
-/** Converts generated `\n` text to `\r\n` when the file on disk uses CRLF. */
+/** Converts generated `\n` text to `\r\n` when the file on disk uses CRLF throughout; a mixed file is left as it is. */
 export function withEol(next: string, current: string | null): string {
-  return current !== null && current.includes('\r\n') ? next.replace(/\r?\n/g, '\r\n') : next;
+  const allCrlf = current !== null && current.includes('\r\n') && !/(^|[^\r])\n/.test(current);
+  return allCrlf ? next.replace(/\r?\n/g, '\r\n') : next;
 }

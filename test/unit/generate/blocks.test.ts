@@ -68,8 +68,11 @@ describe('replaceBlock', () => {
     expect(replaceBlock(`${above}${O}\n- a\n${C}\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `${above}${O}\n- b\n${C}\n` });
   });
 
-  it('works on CRLF input and returns LF', () =>
-    expect(replaceBlock(`# T\r\n${O}\r\n- a\r\n${C}\r\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `# T\n${O}\n- b\n${C}\n` }));
+  it('keeps CRLF input CRLF', () =>
+    expect(replaceBlock(`# T\r\n${O}\r\n- a\r\n${C}\r\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `# T\r\n${O}\r\n- b\r\n${C}\r\n` }));
+
+  it('an existing block keeps its own line ending in a mixed file', () =>
+    expect(replaceBlock(`a\r\n${O}\n- a\n${C}\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `a\r\n${O}\n- b\n${C}\n` }));
 });
 
 describe('stripLinksToConflicts', () => {
@@ -141,4 +144,20 @@ describe('replaceBlock and code fences', () => {
       ok: true,
       text: `${F}\n# brain-mesh:managed\nnew\n# /brain-mesh:managed\n${F}\n`,
     }));
+});
+
+describe('line endings per line', () => {
+  it('keeps the ending of each curated line', () =>
+    expect(replaceBlock(`a\r\nb\n${O}\nOLD\n${C}\nc\n`, 'index', 'GEN\n', 'append')).toEqual({
+      ok: true,
+      text: `a\r\nb\n${O}\nGEN\n${C}\nc\n`,
+    }));
+
+  it('a new block takes the file\'s first line ending', () =>
+    expect(replaceBlock('a\r\nb\n', 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `a\r\nb\n\r\n${O}\r\nGEN\r\n${C}\r\n` }));
+
+  it('withEol leaves a mixed file alone', () => {
+    expect(withEol('a\nb\n', 'a\r\nb\n')).toBe('a\nb\n');
+    expect(withEol('a\nb\n', 'a\r\nb\r\n')).toBe('a\r\nb\r\n');
+  });
 });

@@ -239,6 +239,15 @@ describe('final-review fixes', () => {
     expect(r.written).toContain('AGENTS.md');
   });
 
+  it('a mixed-EOL .gitignore keeps its curated lines as they are', async () => {
+    const root = await fullWorkspace();
+    await render(root);
+    const mixed = 'mine\r\nother\n' + (await read(root, '.gitignore'));
+    await write(root, '.gitignore', mixed);
+    await render(root);
+    expect(await read(root, '.gitignore')).toBe(mixed);
+  });
+
   it('the gitignore block leaves out refused paths', async () => {
     const root = await fullWorkspace();
     await writeFiles(root, {

@@ -70,6 +70,18 @@ describe('assertConfigClean', () => {
   });
 });
 
+describe('assertConfigClean and line endings', () => {
+  it('a CRLF .gitignore against an LF HEAD is clean', async () => {
+    const dir = await repo();
+    const text = 'mine\n\n# brain-mesh:managed\n.mesh/\n# /brain-mesh:managed\n';
+    await writeTree(dir, { '.gitignore': text });
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'ignore');
+    await writeTree(dir, { '.gitignore': text.replace(/\n/g, '\r\n') });
+    await assertConfigClean(dir, 'mount');
+  });
+});
+
 describe('pullPush', () => {
   it('a conflicting restore says where the changes are', async () => {
     const dir = await repo();

@@ -42,7 +42,7 @@ export async function identityArgs(root: string): Promise<string[]> {
 /** The text outside the managed block of `.gitignore`, or null when the block cannot be told apart (e.g. conflict markers). */
 function outsideManagedBlock(text: string): string | null {
   const r = replaceBlock(text, 'managed', '', 'append', 'hash');
-  return r.ok ? r.text : null;
+  return r.ok ? r.text.replace(/\r\n/g, '\n') : null;
 }
 
 /** True when `.gitignore` differs from `HEAD` outside the managed block that `sync` and `init` regenerate. */
