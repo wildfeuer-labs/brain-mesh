@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
@@ -13,7 +15,7 @@ import { unifiedDiff } from '../upgrade/diff.js';
 import { overrideChanges, type OverrideChange } from '../upgrade/overrides.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { readMesh, setPin } from '../workspace/mesh-edit.js';
-import { assertConfigClean, assertGitIdentity, commitPaths, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
+import { assertConfigClean, assertGitIdentity, commitPaths, headPin, pullPush, WORKSPACE_CONFIG } from '../workspace/repo.js';
 
 /** The template files a user may edit by hand (spec 4): kept unless accepted. */
 const SEEDS = ['.gitattributes', 'brains/.obsidian/app.json'] as const;
@@ -91,14 +93,15 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       const bad = accept.find((p) => !(SEEDS as readonly string[]).includes(p));
       if (bad !== undefined) throw new CliError(ErrorCode.Usage, `--accept takes a template file (${SEEDS.join(', ')}), not ${bad}`, ExitCode.Usage);
 
-      const from = (await readMesh(root)).brain_mesh;
+      // From HEAD: after a failed commit the working copy already holds the new pin.
+      const from = (await headPin(root)) ?? (await readMesh(root)).brain_mesh;
       if (lt(to, from)) throw new CliError(ErrorCode.Downgrade, `this workspace is on ${from}, which is newer than ${to}; run ${npx(from)} upgrade or a newer one`);
       if ((await readRecord(root)) === null) {
         throw new CliError(ErrorCode.NoRenderRecord, `.mesh/render.json is missing, so hand edits cannot be found; run ${npx(from)} init first to rebuild it, then upgrade`);
       }
       if (!dryRun) {
         await assertGitIdentity(root);
-        await assertConfigClean(root, 'upgrade');
+        await assertConfigClean(root, 'upgrade', { pinOnly: true });
       }
 
       // Before the render: it overwrites the old core copies under .mesh/ that overrides are compared with.
@@ -119,6 +122,17 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         if (err instanceof CliError && err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain) throw err;
         const reason = (err instanceof Error ? err.message : String(err)).trim().split('\n')[0]!;
         skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${reason}; run brain-mesh doctor personal` });
+      }
+      // Decided before anything is written, and in a dry run too. Anything under the personal brain counts, not only
+      // the planned files: a regenerated notes/README.md would link to an uncommitted note and push that link. The inbox
+      // (raw captures) and daily/ are listed in no generated file.
+      if (personal.files.length > 0) {
+        const dirty = await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox', ':(exclude)brains/personal/daily']);
+        if (dirty !== '') {
+          const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
+          skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain ${dryRun ? 'would not be' : 'was not'} upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
+          personal = { ...personal, files: [] };
+        }
       }
       const r = await renderWorkspace(root, { core, pin: to, write: !dryRun, seeds: { accept: new Set(accept) } });
       const warnings: Warning[] = [...r.warnings, ...skipped];
@@ -143,16 +157,22 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         if (from !== to) await setPin(root, to);
         // Only the template files written now: a kept or Obsidian-rewritten app.json is the user's, not the team's.
         const seedsWritten = seeds.filter((s) => s.status !== 'kept' && r.written.includes(s.path)).map((s) => s.path);
-        data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
+        // A seed an earlier, failed run wrote is unchanged now, so not in r.written: it still goes in when the file is
+        // exactly the seed the record names. A user's own edit or an Obsidian rewrite doesn't match, and stays out.
+        for (const path of SEEDS) {
+          const entry = r.record.files.find((f) => f.path === path && f.kind === 'seed');
+          const file = await readFile(join(root, ...path.split('/'))).catch(() => null);
+          const lfSha = file === null ? null : createHash('sha256').update(Buffer.from(file.toString('utf8').replace(/\r\n/g, '\n'), 'utf8')).digest('hex');
+          if (entry !== undefined && lfSha === entry.sha256 && !seedsWritten.includes(path)) seedsWritten.push(path);
+        }
+        try {
+          data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
+        } catch (err) {
+          if (!(err instanceof CliError)) throw err;
+          throw new CliError(err.code, `${err.message}; the upgrade to ${to} is written but not committed: fix the problem and run upgrade again`, err.exitCode);
+        }
         const paths = personal.files.map((f) => `brains/personal/${f}`);
-        // Anything under the personal brain, not only the planned files: a regenerated notes/README.md would link to an
-        // uncommitted note and push that link. The inbox (raw captures) and daily/ are listed in no generated file.
-        const dirty = paths.length === 0 ? '' : await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'brains/personal', ':(exclude)brains/personal/inbox', ':(exclude)brains/personal/daily']);
-        if (dirty !== '') {
-          const files = dirty.split(String.fromCharCode(0)).filter((e) => e.length > 3).map((e) => e.slice(3));
-          warnings.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${files.join(', ')} have uncommitted changes; commit them, then run upgrade again` });
-          data.brainUpgrade = null;
-        } else if (paths.length > 0) {
+        if (paths.length > 0) {
           // What was already changed under the personal brain (inbox and daily notes may be): the undo must leave it alone.
           const prefix = 'brains/personal/';
           const personalChanges = async () => (await brainChanges(root)).filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));

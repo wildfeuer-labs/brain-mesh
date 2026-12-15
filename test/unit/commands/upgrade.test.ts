@@ -205,6 +205,39 @@ describe('upgrade', () => {
     expect((await upgrade(empty)).json().error.code).toBe('E_NO_WORKSPACE');
   });
 
+  describe('a failed workspace commit', () => {
+    /** A pre-commit hook that fails once, then deletes itself. */
+    const failNextCommit = async (root: string) => {
+      const hooks = await tempDir('bm hooks ');
+      await writeFiles(hooks, { 'pre-commit': '#!/bin/sh\nrm -f -- "$0"\necho "hook says no" >&2\nexit 1\n' });
+      await chmod(join(hooks, 'pre-commit'), 0o755);
+      await git(root, 'config', 'core.hooksPath', hooks.replace(/\\/g, '/'));
+    };
+
+    it('a re-run after a failed workspace commit upgrades from the HEAD pin', async () => {
+      const { root } = await setup();
+      await failNextCommit(root);
+      const failed = await upgrade(root);
+      expect(failed.code).not.toBe(0);
+      expect(failed.json().error.message).toMatch(/; the upgrade to 0\.2\.0 is written but not committed: fix the problem and run upgrade again$/);
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.from).toBe('0.1.0');
+      expect((await git(root, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain-mesh from 0.1.0 to 0.2.0');
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
+    });
+
+    it('a hand edit next to the pin still refuses', async () => {
+      const { root } = await setup();
+      await failNextCommit(root);
+      await upgrade(root);
+      await write(root, 'mesh.yaml', (await read(root, 'mesh.yaml')) + '# mine\n');
+      const r = await upgrade(root);
+      expect(r.code).not.toBe(0);
+      expect(r.json().error.code).toBe('E_WORKSPACE_DIRTY');
+    });
+  });
+
   describe('the personal brain', () => {
     /** The personal brain as an older release made it: schema 1, no `types/`. */
     const toSchema1 = async (root: string) => {
@@ -251,6 +284,15 @@ describe('upgrade', () => {
       expect(text.out).toContain('Would upgrade the personal brain from schema 1 to 2.');
       expect(await snapshot(root)).toEqual(before);
       expect(await head(root)).toBe(sha);
+    });
+
+    it('a dry run reports the personal brain skip', async () => {
+      const { root } = await setup('0.1.0', toSchema1);
+      await write(root, 'brains/personal/notes/new.md', '---\ntype: note\nsummary: New.\nupdated: 2026-11-27\n---\n# New\n');
+      const r = await upgrade(root, '0.2.0', '--dry-run');
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().data.brainUpgrade).toBeNull();
+      expect(r.json().warnings).toContainEqual({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: expect.stringMatching(/^the personal brain would not be upgraded: brains\/personal\/notes\/new\.md have uncommitted changes/) });
     });
 
     it('an invalid personal brain.yaml is skipped with a warning', async () => {

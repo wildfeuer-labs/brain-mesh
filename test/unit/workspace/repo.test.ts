@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { assertConfigClean, commitChanged, commitPaths, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
+import { assertConfigClean, commitChanged, commitPaths, pinOnlyChange, pullPush, WORKSPACE_CONFIG } from '../../../src/workspace/repo.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { git } from '../../helpers/workspace.js';
@@ -80,6 +80,16 @@ describe('assertConfigClean and line endings', () => {
     await writeTree(dir, { '.gitignore': text.replace(/\n/g, '\r\n') });
     await assertConfigClean(dir, 'mount');
   });
+});
+
+describe('pinOnlyChange', () => {
+  const head = '# header\nbrain_mesh: 0.1.0\nuser: octo\n';
+  it('true for a pin-only change, also with CRLF', () => {
+    expect(pinOnlyChange(head, head.replace('0.1.0', '0.2.0'))).toBe(true);
+    expect(pinOnlyChange(head, head.replace('0.1.0', '0.2.0').replace(/\n/g, '\r\n'))).toBe(true);
+    expect(pinOnlyChange(head.trimEnd(), head.replace('0.1.0', '0.2.0'))).toBe(true);
+  });
+  it('false when another line differs', () => expect(pinOnlyChange(head, head.replace('0.1.0', '0.2.0').replace('octo', 'other'))).toBe(false));
 });
 
 describe('pullPush', () => {
