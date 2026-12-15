@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { upgradeBrainOnDisk } from '../../../src/brain/upgrade.js';
 import { ErrorCode } from '../../../src/output.js';
 import { packageCore } from '../../../src/render/core.js';
 import { BUILTIN_TYPES, type BuiltinType } from '../../../src/types/builtin.js';
-import { planBrainUpgrade, withSchema } from '../../../src/types/upgrade.js';
+import { dropFields, planBrainUpgrade, withSchema } from '../../../src/types/upgrade.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { run } from '../../helpers/cli.js';
 import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
@@ -23,6 +24,31 @@ const withHowtoField = (kind: 'string' | 'number'): Record<number, readonly Buil
 });
 
 const HOWTO_YAML = '# how long it takes\nfields:\n  estimated_time:\n    kind: string\n  # who runs it\n  owner_team:\n    kind: string\n';
+
+describe('dropFields', () => {
+  it('keeps BOM, CRLF and formatting', () =>
+    expect(dropFields('\uFEFFname: x\r\nfields:\r\n  a:   {kind: text}   # c\r\n  owner: {kind: person}\r\n', ['owner'])).toEqual({
+      text: '\uFEFFname: x\r\nfields:\r\n  a:   {kind: text}   # c\r\n',
+      empty: false,
+    }));
+
+  it('drops a multi-line field and its comment line', () =>
+    expect(dropFields('fields:\n  a:\n    kind: text\n  # the owner\n  owner:\n    kind: person\n    required: true\n  b:\n    kind: text\n', ['owner'])).toEqual({
+      text: 'fields:\n  a:\n    kind: text\n  b:\n    kind: text\n',
+      empty: false,
+    }));
+
+  it('empty fields with a description removes the fields key', () =>
+    expect(dropFields('description: d\nfields:\n  owner: {kind: person}\n', ['owner'])).toEqual({ text: 'description: d\n', empty: true }));
+
+  it('flow-style fields fall back and keep BOM and CRLF', () => {
+    const r = dropFields('\uFEFFfields: {owner: {kind: person}, a: {kind: text}}\r\n', ['owner']);
+    expect(r.text.startsWith('\uFEFF')).toBe(true);
+    expect(/(^|[^\r])\n/.test(r.text)).toBe(false);
+    expect(parse(r.text.slice(1))).toEqual({ fields: { a: { kind: 'text' } } });
+    expect(r.empty).toBe(false);
+  });
+});
 
 describe('withSchema', () => {
   it('replaces only the schema line and keeps line endings', () => {

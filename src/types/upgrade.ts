@@ -1,4 +1,5 @@
-import { parseDocument } from 'yaml';
+import { isMap, parseDocument, type Pair, type YAMLMap } from 'yaml';
+import { withEol } from '../generate/blocks.js';
 import { CliError, ErrorCode } from '../output.js';
 import { typesReadmeText } from '../render/brain.js';
 import type { BrainModel } from '../workspace/load.js';
@@ -14,6 +15,50 @@ export function withSchema(manifestText: string, n: number): string {
   const re = /^schema:[ \t]*\d+/m;
   if (!re.test(manifestText)) throw new CliError(ErrorCode.Internal, 'brain.yaml has no top-level schema line');
   return manifestText.replace(re, `schema: ${n}`);
+}
+
+/**
+ * Removes the fields `names` from a type definition's `fields:` map, keeping every other byte (BOM, line endings,
+ * comments, formatting): each dropped field's lines, with the comment lines directly above it, are cut out of the text.
+ * A field map left empty loses its `fields:` line. A flow-style map (`fields: {…}`) is re-serialised instead, with the
+ * BOM and an all-CRLF file's line endings put back. `empty` is true when no field is left.
+ */
+export function dropFields(text: string, names: readonly string[]): { text: string; empty: boolean } {
+  const bom = text.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const body = text.slice(bom.length);
+  const doc = parseDocument(body);
+  const fields = doc.get('fields', true);
+  if (!isMap(fields)) return { text, empty: true };
+  const map = fields as YAMLMap;
+  const keyOf = (p: Pair) => (p.key as { value?: unknown } | null)?.value;
+  const left = map.items.filter((p) => !names.includes(String(keyOf(p)))).length;
+  if (map.flow) {
+    for (const name of names) doc.deleteIn(['fields', name]);
+    if (left === 0 && doc.get('description') !== undefined) doc.delete('fields');
+    return { text: bom + withEol(doc.toString(), body), empty: left === 0 };
+  }
+  const lineStart = (at: number) => body.lastIndexOf('\n', at - 1) + 1;
+  const lineEnd = (at: number) => (at > 0 && body[at - 1] === '\n' ? at : body.indexOf('\n', at) === -1 ? body.length : body.indexOf('\n', at) + 1);
+  const range = (n: unknown) => (n as { range?: [number, number, number] } | null)?.range;
+  const cuts: [number, number][] = [];
+  const fieldsKey = range((isMap(doc.contents) ? doc.contents.items.find((p) => keyOf(p) === 'fields') : undefined)?.key)!;
+  let prevEnd = lineEnd(fieldsKey[2]);
+  for (const p of map.items) {
+    const keyRange = range(p.key)!;
+    const end = lineEnd((range(p.value) ?? keyRange)[2]);
+    if (names.includes(String(keyOf(p)))) {
+      let start = lineStart(keyRange[0]);
+      while (start > prevEnd && body.slice(lineStart(start - 1), start).trim().startsWith('#')) start = lineStart(start - 1);
+      cuts.push([start, end]);
+    }
+    prevEnd = end;
+  }
+  if (left === 0) {
+    cuts.unshift([lineStart(fieldsKey[0]), lineEnd(fieldsKey[2])]);
+  }
+  let out = body;
+  for (const [a, b] of [...cuts].sort((x, y) => y[0] - x[0])) out = out.slice(0, a) + out.slice(b);
+  return { text: bom + out, empty: left === 0 };
 }
 
 const sameValues = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -47,11 +92,8 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
       else collisions.push(`${path}: ${name} is now a core field of kind ${core.kind}`);
     }
     if (drop.length === 0) continue;
-    const doc = parseDocument(text.replace(/^﻿/, ''));
-    for (const name of drop) doc.deleteIn(['fields', name]);
-    const left = doc.getIn(['fields']);
-    const empty = left === undefined || left === null || (typeof left === 'object' && 'items' in left && (left as { items: unknown[] }).items.length === 0);
-    writes.set(path, empty && doc.get('description') === undefined ? null : doc.toString());
+    const { text: next, empty } = dropFields(text, drop);
+    writes.set(path, empty && parseDocument(next.replace(/^\uFEFF/, '')).get('description') === undefined ? null : next);
   }
   if (collisions.length > 0) return { ok: false, collisions };
 
