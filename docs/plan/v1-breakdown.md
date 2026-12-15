@@ -92,3 +92,15 @@ Scenario R5:
 
 - [ ] Turn 1's first grader line bundles four claims (links to it, names it, gives the description, asks read-only); a failure is hard to diagnose.
 - [ ] `mountedRead` doesn't check the mounted URL, and it and `meshMount` duplicate R4's code.
+
+## Deferred minors from hardening 2
+
+From the hardening 2 final review. None blocks chunk 18 or 19.
+
+- [ ] An `--accept`ed `app.json` written by a failed `upgrade` isn't committed by the re-run (the merge differs from the seed).
+- [ ] `brain upgrade --dry-run` on an unpublished brain off `main` reports success; the real run writes, is refused by the direct route and is undone. Check the branch before the write.
+- [ ] `dropFields` on a field with an anchor that another field aliases leaves a dangling alias.
+- [ ] `dropFields` can leave a blank line: after a block scalar with trailing blank lines, or where an emptied `fields:` map was.
+- [ ] Override detection builds binary-file diffs from UTF-8 text: a change only in invalid bytes is missed, and a reported one shows a header-only diff.
+- [ ] `upgrade` takes `from` from `HEAD`'s `brain_mesh` text; a hand-broken pin there gives `E_INTERNAL` instead of `E_MESH_INVALID`.
+- [ ] `commit` on an unpublished brain off `main` with nothing to commit now refuses instead of reporting nothing to commit.
