@@ -97,8 +97,8 @@ Scenario R5:
 
 From the hardening 2 final review. None blocks chunk 18 or 19.
 
-- [ ] An `--accept`ed `app.json` written by a failed `upgrade` isn't committed by the re-run (the merge differs from the seed).
-- [ ] `brain upgrade --dry-run` on an unpublished brain off `main` reports success; the real run writes, is refused by the direct route and is undone. Check the branch before the write.
+- [x] An `--accept`ed `app.json` written by a failed `upgrade` isn't committed by the re-run (the merge differs from the seed). (Fixed.)
+- [x] `brain upgrade --dry-run` on an unpublished brain off `main` reports success; the real run writes, is refused by the direct route and is undone. Check the branch before the write. (Fixed.)
 - [ ] `dropFields` on a field with an anchor that another field aliases leaves a dangling alias.
 - [ ] `dropFields` can leave a blank line: after a block scalar with trailing blank lines, or where an emptied `fields:` map was.
 - [ ] Override detection builds binary-file diffs from UTF-8 text: a change only in invalid bytes is missed, and a reported one shows a header-only diff.

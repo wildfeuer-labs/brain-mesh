@@ -224,6 +224,23 @@ describe('brain upgrade', () => {
     return { ...ws, dir };
   }
 
+  it('an unpublished brain off main is refused before anything is written, also in a dry run', async () => {
+    const { root, dir } = await schema1Brain();
+    await git(dir, 'switch', '-q', '-c', 'draft');
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    for (const dry of [['--dry-run'], []]) {
+      const r = await upgrade(root, 'brain-ideas', ...dry);
+      expect(r.code, r.out).toBe(1);
+      expect(r.json().error).toEqual({
+        code: 'E_GIT',
+        message: 'brains/brain-ideas/ is on branch draft, but brain publish pushes main; run git switch main in brains/brain-ideas/ first',
+      });
+    }
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 1$/m);
+  });
+
   it('commits an unpublished brain directly', async () => {
     const { root, dir } = await schema1Brain();
     const r = await upgrade(root, 'brain-ideas');
