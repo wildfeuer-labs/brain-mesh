@@ -411,12 +411,18 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
         keep(e, ok, seedSha);
         continue;
       }
-      if (opts.seeds === undefined || lf(current) === lf(e.content)) {
+      if (lf(current) === lf(e.content)) {
         recorded.push({ path: e.path, kind: 'seed', sha256: seedSha });
         continue;
       }
-      // Upgrade mode (chunk 11 plan, decision 4). Unchanged upstream: nothing to offer, the user's version stays.
       const old = prevEntry.get(e.path);
+      if (opts.seeds === undefined) {
+        // Outside upgrade the file stays as it is, and so does its record entry: recording the new seed's sha would
+        // make upgrade believe upstream hasn't changed, and never offer the new seed.
+        if (old !== undefined) recorded.push(old);
+        continue;
+      }
+      // Upgrade mode (chunk 11 plan, decision 4). Unchanged upstream: nothing to offer, the user's version stays.
       if (old !== undefined && old.sha256 === seedSha) {
         recorded.push(old);
         continue;
