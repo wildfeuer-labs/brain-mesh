@@ -305,6 +305,15 @@ describe('hook files', () => {
     expect((await read(root, '.mesh/hooks/pre-commit')).startsWith('#!/bin/sh\n')).toBe(true);
   });
 
+  it.skipIf(process.platform === 'win32')('a dry run does not chmod an unchanged hook', async () => {
+    const root = await fullWorkspace();
+    await render(root);
+    const file = join(root, '.mesh', 'hooks', 'pre-commit');
+    await chmod(file, 0o644);
+    await renderWorkspace(root, { core: FIXTURE_CORE, write: false });
+    expect((await stat(file)).mode & 0o777).toBe(0o644);
+  });
+
   it.skipIf(process.platform === 'win32')('pre-commit is executable', async () => {
     const root = await fullWorkspace();
     await render(root);

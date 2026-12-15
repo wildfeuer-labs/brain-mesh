@@ -79,7 +79,7 @@ export async function contributePr(o: {
   const wanted = `mesh/${o.user}/${prSlug(o.message)}`;
   if (o.dryRun) {
     if (await hasMergesSince(dir, '@{u}')) throw merges('its upstream');
-    return { ...result, branch: wanted, warnings };
+    return { ...result, branch: await freeBranch(dir, wanted), warnings };
   }
 
   await checkPushRights(host, o.url, warnings, RIGHTS_HINT);

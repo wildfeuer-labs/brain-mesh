@@ -42,6 +42,23 @@ describe('commit for shared brains', () => {
     expect((await status(dir)).trim()).toBe('');
   });
 
+  it('the direct route refuses another branch', async () => {
+    const { root, dir } = await setup();
+    await git(dir, 'switch', '-q', '-c', 'draft');
+    await writeTree(dir, { 'notes/idea.md': IDEA });
+    await run(['doctor', 'brain-ideas', '--fix', '--json'], root);
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    for (const dry of [[], ['--dry-run']]) {
+      const r = await run(['commit', 'brain-ideas', ...dry, '-m', 'Add idea', '--json'], root);
+      expect(r.code, r.out).toBe(1);
+      expect(r.json().error).toEqual({
+        code: 'E_GIT',
+        message: 'brains/brain-ideas/ is on branch draft, but brain publish pushes main; run git switch main in brains/brain-ideas/ first',
+      });
+    }
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+  });
+
   it('read mount is refused', async () => {
     const { base, root } = await setup();
     const url = await sharedRemote(base, 'brain-sre');

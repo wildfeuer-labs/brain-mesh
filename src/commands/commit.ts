@@ -84,6 +84,12 @@ async function commitPersonal(root: string, message: string, dryRun: boolean): P
 /** The shared unpublished row of spec 7.2: commit straight to the clone's branch; there is no remote. */
 export async function commitDirect(dir: string, id: string, files: string[], message: string, dryRun: boolean): Promise<CommitData> {
   const base: CommitData = { brain: id, route: 'direct', committed: false, commit: null, files, pushed: false, pushedCommits: 0, branch: null, pr: null, dryRun };
+  // `brain publish` pushes main: a commit on any other branch would never be published.
+  const current = await git(dir, ['symbolic-ref', '--short', '-q', 'HEAD']);
+  if (current.exitCode !== 0 || current.stdout.trim() !== 'main') {
+    const on = current.exitCode === 0 ? `branch ${current.stdout.trim()}` : 'a detached HEAD';
+    throw new CliError(ErrorCode.Git, `brains/${id}/ is on ${on}, but brain publish pushes main; run git switch main in brains/${id}/ first`);
+  }
   if (dryRun || files.length === 0) return base;
   await gitOk(dir, ['add', '-A']);
   await gitOk(dir, ['commit', '-q', '-m', message]);

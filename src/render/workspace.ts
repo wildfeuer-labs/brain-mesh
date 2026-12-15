@@ -463,7 +463,7 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
     }
     // managed
     if (current !== null && (e.bytes ? current.equals(e.content) : lf(current) === lf(e.content))) {
-      if (e.executable) await makeExecutable(abs(e.path));
+      if (e.executable && doWrite) await makeExecutable(abs(e.path));
       recorded.push({ path: e.path, kind: 'managed', sha256: sha256(e.content) });
       continue;
     }
