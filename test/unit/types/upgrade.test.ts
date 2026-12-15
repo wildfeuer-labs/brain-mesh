@@ -41,6 +41,24 @@ describe('dropFields', () => {
   it('empty fields with a description removes the fields key', () =>
     expect(dropFields('description: d\nfields:\n  owner: {kind: person}\n', ['owner'])).toEqual({ text: 'description: d\n', empty: true }));
 
+  it('a trailing comment of the dropped field goes, the next field stays', () => {
+    const t = 'fields:\n  a:\n    kind: string\n    # trailing\n  b: {kind: date}\n';
+    expect(dropFields(t, ['a'])).toEqual({ text: 'fields:\n  b: {kind: date}\n', empty: false });
+    expect(dropFields(t.replace(/\n/g, '\r\n'), ['a'])).toEqual({ text: 'fields:\r\n  b: {kind: date}\r\n', empty: false });
+  });
+
+  it('a dropped last field with a trailing comment keeps the next top-level key', () =>
+    expect(dropFields('fields:\n  b: {kind: date}\n  a:\n    kind: string\n    # trailing\nhome: x\n', ['a'])).toEqual({
+      text: 'fields:\n  b: {kind: date}\nhome: x\n',
+      empty: false,
+    }));
+
+  it('a dropped block-map field before another block-map field keeps that key', () =>
+    expect(dropFields('fields:\n  a:\n    kind: string\n    # trailing\n  b:\n    kind: date\n', ['a'])).toEqual({
+      text: 'fields:\n  b:\n    kind: date\n',
+      empty: false,
+    }));
+
   it('flow-style fields fall back and keep BOM and CRLF', () => {
     const r = dropFields('\uFEFFfields: {owner: {kind: person}, a: {kind: text}}\r\n', ['owner']);
     expect(r.text.startsWith('\uFEFF')).toBe(true);

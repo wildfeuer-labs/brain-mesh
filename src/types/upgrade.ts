@@ -43,9 +43,22 @@ export function dropFields(text: string, names: readonly string[]): { text: stri
   const cuts: [number, number][] = [];
   const fieldsKey = range((isMap(doc.contents) ? doc.contents.items.find((p) => keyOf(p) === 'fields') : undefined)?.key)!;
   let prevEnd = lineEnd(fieldsKey[2]);
-  for (const p of map.items) {
+  const items = map.items;
+  for (let i = 0; i < items.length; i++) {
+    const p = items[i]!;
     const keyRange = range(p.key)!;
-    const end = lineEnd((range(p.value) ?? keyRange)[2]);
+    // The value's own end ([1]); the node end ([2]) runs on into the next line's indentation.
+    let end = lineEnd((range(p.value) ?? keyRange)[1]);
+    // Comment lines indented deeper than the key belong to this field; never past the next key.
+    const indent = keyRange[0] - lineStart(keyRange[0]);
+    const nextKey = items[i + 1] === undefined ? body.length : lineStart(range(items[i + 1]!.key)![0]);
+    while (end < nextKey) {
+      const line = body.slice(end, lineEnd(end + 1));
+      const depth = line.length - line.trimStart().length;
+      if (!line.trimStart().startsWith('#') || depth <= indent) break;
+      end = lineEnd(end + 1);
+    }
+    end = Math.min(end, nextKey);
     if (names.includes(String(keyOf(p)))) {
       let start = lineStart(keyRange[0]);
       while (start > prevEnd && body.slice(lineStart(start - 1), start).trim().startsWith('#')) start = lineStart(start - 1);
