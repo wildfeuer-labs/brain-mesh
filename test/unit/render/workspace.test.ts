@@ -248,6 +248,17 @@ describe('final-review fixes', () => {
     expect(await read(root, '.gitignore')).toBe(mixed);
   });
 
+  it('a changed CRLF local skill is not reported as hand-edited', async () => {
+    const root = await fullWorkspace();
+    const skill = (body: string) => `---\r\nname: tool\r\ndescription: t\r\n---\r\n${body}\r\n`;
+    await writeFiles(root, { '.local/skills/tool/SKILL.md': skill('one') });
+    await render(root);
+    await write(root, '.local/skills/tool/SKILL.md', skill('two'));
+    const r = await render(root);
+    expect(r.written).toContain('.claude/skills/tool/SKILL.md');
+    expect(r.changes.filter((c) => c.handEdited).map((c) => c.path)).toEqual([]);
+  });
+
   it('the gitignore block leaves out refused paths', async () => {
     const root = await fullWorkspace();
     await writeFiles(root, {
