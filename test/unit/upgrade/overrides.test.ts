@@ -63,6 +63,38 @@ describe('overrideChanges', () => {
     expect(changes[0]!.diff).toMatch(/^-Old text\.$/m);
   });
 
+  it('a changed non-SKILL.md file of an overridden core skill is reported', async () => {
+    const root = await fullWorkspace();
+    await renderWorkspace(root, { core: NEW_CORE });
+    await write(root, '.mesh/skills/ask/scripts/helper.sh', (await read(root, '.mesh/skills/ask/scripts/helper.sh')) + 'echo old\n');
+    await writeFiles(root, { '.local/skills/ask/SKILL.md': skill('ask') });
+    const { core, local } = await sources(root);
+    const changes = await overrideChanges(root, core, local);
+    expect(changes.map(({ name, status }) => ({ name, status }))).toEqual([{ name: 'ask', status: 'changed' }]);
+    expect(changes[0]!.diff).toContain('--- a/.mesh/skills/ask/scripts/helper.sh');
+    expect(changes[0]!.diff).toMatch(/^-echo old$/m);
+  });
+
+  it('a file added or removed upstream is reported', async () => {
+    const root = await fullWorkspace();
+    await renderWorkspace(root, { core: NEW_CORE });
+    await rm(join(root, '.mesh', 'skills', 'ask', 'scripts', 'helper.sh'));
+    await writeFiles(root, { '.mesh/skills/ask/old.md': 'gone upstream\n', '.local/skills/ask/SKILL.md': skill('ask') });
+    const { core, local } = await sources(root);
+    const changes = await overrideChanges(root, core, local);
+    expect(changes.map(({ name, status }) => ({ name, status }))).toEqual([{ name: 'ask', status: 'changed' }]);
+    expect(changes[0]!.diff).toContain('+++ b/.mesh/skills/ask/scripts/helper.sh');
+    expect(changes[0]!.diff).toMatch(/^-gone upstream$/m);
+  });
+
+  it('an unchanged overridden skill gives nothing', async () => {
+    const root = await fullWorkspace();
+    await renderWorkspace(root, { core: NEW_CORE });
+    await writeFiles(root, { '.local/skills/ask/SKILL.md': skill('ask') });
+    const { core, local } = await sources(root);
+    expect(await overrideChanges(root, core, local)).toEqual([]);
+  });
+
   it('no overrides, no changes', async () => {
     const root = await fullWorkspace();
     await renderWorkspace(root, { core: await oldCore() });
