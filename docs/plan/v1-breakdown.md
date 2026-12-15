@@ -24,6 +24,8 @@ Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registr
 
 Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them; R5 runs on the next alpha.
 
+Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunk 17 in the next alpha.
+
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 
 ## Dependencies
@@ -42,10 +44,10 @@ Upgrade:
 
 - [x] `upgrade` leaves an unpushed workspace commit and a half-written personal brain when the personal brain's write or commit fails. (Fixed in chunk 15.)
 - [x] `daily/` counts in the personal brain's dirty check, so an uncommitted journal entry skips the schema move (`W_BRAIN_UPGRADE_SKIPPED`), although no generated file lists daily notes. (Fixed in chunk 15.)
-- [ ] The pin is bumped before a personal brain skip is decided, so the skip is reported after the workspace commit.
+- [x] The pin is bumped before a personal brain skip is decided, so the skip is reported after the workspace commit. (Fixed in hardening 2: decided before anything is written, and in a dry run.)
 - [x] A re-run of `brain upgrade` while its PR is still open fails with a confusing message (it is undone safely). (Fixed: it opened a second PR; it now names the open one, `data.pending`.)
 - [x] An error after a successful `brain upgrade` commit doesn't mention the commit; a `brainChanges` failure during the undo is swallowed. (Fixed: `undoFailedUpgrade` says undone, kept as a commit, not undone, or not checked.)
-- [ ] Rewritten type files go through `doc.toString()`, which normalises a BOM and CRLF.
+- [x] Rewritten type files go through `doc.toString()`, which normalises a BOM and CRLF. (Fixed in hardening 2: dropped fields are cut from the text.)
 - [ ] A whole-type name that a future schema adds as a built-in is not handled as a collision.
 - [ ] Porcelain `-z` parsing in the dirty check reads a rename as one path.
 
@@ -57,7 +59,7 @@ Type definitions and doctor:
 - [ ] Passing both `types/sub` and `types/sub/x.yaml` can report the same cause twice.
 - [ ] `doctor` doesn't flag a stray `brain-mesh:types` block in a schema-1 brain's `AGENTS.md` (only after a hand downgrade).
 - [ ] Small code duplication: `FieldSpec` construction in `resolve.ts`; the type lookup in the links and frontmatter checks; a cast in `links.ts`.
-- [ ] Literal BOM characters in `src/types/definition.ts` and `src/types/upgrade.ts` (as in the chunk 3 minor).
+- [ ] Literal BOM characters in `src/types/definition.ts` and `src/types/upgrade.ts` (as in the chunk 3 minor). (Hardening 2 removed the one in `upgrade.ts`.)
 
 Generated text and skills:
 
@@ -77,7 +79,7 @@ From the chunk 17 task reviews and final review. None blocks chunk 18 or 19.
 
 Mount and the offer:
 
-- [ ] In a damaged workspace (`AGENTS.md` or `.gitignore` missing), a config file the render creates survives a failed-commit rollback as an untracked file.
+- [x] In a damaged workspace (`AGENTS.md` or `.gitignore` missing), a config file the render creates survives a failed-commit rollback as an untracked file. (Fixed in hardening 2.)
 - [ ] `offerText` joins several commands as "Mount with: brain-mesh mount a / brain-mesh mount b"; and its branch for a registered entry without a description is dead code (`RegistryEntry.description` is required).
 - [ ] The README `mount` row doesn't say that a failed commit leaves nothing mounted.
 
