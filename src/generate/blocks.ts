@@ -1,3 +1,5 @@
+import { fencedLines } from './fences.js';
+
 /**
  * Generated blocks between `<!-- brain-mesh:<name> -->` markers, and git merge-conflict hunks.
  * Pure string functions; generated text uses `\n`, callers restore CRLF with `withEol`.
@@ -41,7 +43,7 @@ export function conflictHunks(text: string): Hunk[] {
 
 export type BlockResult = { ok: true; text: string } | { ok: false; reason: string };
 
-type Unit = { kind: 'line'; line: string } | { kind: 'hunk'; lines: string[]; sides: string[][] };
+type Unit = { kind: 'line'; line: string; fenced: boolean } | { kind: 'hunk'; lines: string[]; sides: string[][]; fenced: boolean };
 
 /**
  * Replaces the block `name` with `body`, healing conflict hunks that lie inside it.
@@ -59,9 +61,11 @@ export function replaceBlock(
   const CLOSE = style === 'html' ? `<!-- /brain-mesh:${name} -->` : `# /brain-mesh:${name}`;
   const block = `${OPEN}\n${body}${CLOSE}\n`;
   const lines = splitLines(text.replace(/\r\n/g, '\n'));
+  // Markers inside a closed code fence are an example, not the block (html style only: hash files have no fences).
+  const fenced = style === 'html' ? fencedLines(lines.join('\n')) : new Set<number>();
   const isMarker = (l: string) => l.trim() === OPEN || l.trim() === CLOSE;
 
-  if (!lines.some(isMarker)) {
+  if (!lines.some((l, i) => !fenced.has(i) && isMarker(l))) {
     const rest = lines.join('\n');
     if (rest.trim() === '') return { ok: true, text: block };
     return { ok: true, text: where === 'append' ? `${rest}\n\n${block}` : `${block}\n${rest}\n` };
@@ -72,11 +76,11 @@ export function replaceBlock(
   const units: Unit[] = [];
   let i = 0;
   for (const h of hunks) {
-    for (; i < h.start; i++) units.push({ kind: 'line', line: lines[i]! });
-    units.push({ kind: 'hunk', lines: lines.slice(h.start, h.end + 1), sides: h.sides });
+    for (; i < h.start; i++) units.push({ kind: 'line', line: lines[i]!, fenced: fenced.has(i) });
+    units.push({ kind: 'hunk', lines: lines.slice(h.start, h.end + 1), sides: h.sides, fenced: fenced.has(h.start) });
     i = h.end + 1;
   }
-  for (; i < lines.length; i++) units.push({ kind: 'line', line: lines[i]! });
+  for (; i < lines.length; i++) units.push({ kind: 'line', line: lines[i]!, fenced: fenced.has(i) });
 
   // State outside hunks just before and after each unit decides whether a hunk is inside the block.
   const out: string[] = [];
@@ -85,7 +89,7 @@ export function replaceBlock(
   for (let u = 0; u < units.length; u++) {
     const unit = units[u]!;
     if (unit.kind === 'line') {
-      const t = unit.line.trim();
+      const t = unit.fenced ? '' : unit.line.trim();
       if (t === OPEN) {
         if (inside) return { ok: false, reason: `nested ${OPEN}` };
         inside = true;
@@ -100,7 +104,7 @@ export function replaceBlock(
       continue;
     }
 
-    const hasMarkers = unit.sides.some((s) => s.some(isMarker));
+    const hasMarkers = !unit.fenced && unit.sides.some((s) => s.some(isMarker));
     if (!hasMarkers) {
       if (!inside) out.push(...unit.lines); // a conflict in curated text: not ours to resolve
       continue;

@@ -117,3 +117,28 @@ describe('replaceBlock hash style', () => {
       text: 'a\n\n# brain-mesh:managed\nnew\n# /brain-mesh:managed\nb\n',
     }));
 });
+
+describe('replaceBlock and code fences', () => {
+  const F = '```';
+  it('ignores block markers inside a closed fence', () => {
+    const t = `# Notes\n\n${F}\n${O}\nmy example\n${C}\n${F}\n`;
+    expect(replaceBlock(t, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `${t}\n${O}\nGEN\n${C}\n` });
+  });
+
+  it('replaces the real block when a fenced example precedes it', () => {
+    const fenced = `${F}\n${O}\nmy example\n${C}\n${F}\n`;
+    expect(replaceBlock(`${fenced}\n${O}\nOLD\n${C}\n`, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `${fenced}\n${O}\nGEN\n${C}\n` });
+  });
+
+  it('an unclosed fence does not hide the real block', () => {
+    const r = replaceBlock(`${F}\nx\n${O}\nOLD\n${C}\n`, 'index', 'GEN\n', 'append');
+    expect(r).toEqual({ ok: true, text: `${F}\nx\n${O}\nGEN\n${C}\n` });
+    expect(replaceBlock((r as { text: string }).text, 'index', 'GEN\n', 'append')).toEqual(r);
+  });
+
+  it('hash style ignores fences', () =>
+    expect(replaceBlock(`${F}\n# brain-mesh:managed\nold\n# /brain-mesh:managed\n${F}\n`, 'managed', 'new\n', 'append', 'hash')).toEqual({
+      ok: true,
+      text: `${F}\n# brain-mesh:managed\nnew\n# /brain-mesh:managed\n${F}\n`,
+    }));
+});
