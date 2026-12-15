@@ -529,7 +529,7 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
 const OBSIDIAN_APP = 'brains/.obsidian/app.json';
 
 /** The seed's keys over the user's JSON object, keeping the user's other keys; the seed alone when either is not an object. */
-function mergeJson(current: string, seed: string): string {
+export function mergeJson(current: string, seed: string): string {
   const obj = (s: string): Record<string, unknown> | null => {
     try {
       const v: unknown = JSON.parse(s);

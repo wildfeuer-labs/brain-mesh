@@ -227,6 +227,33 @@ describe('upgrade', () => {
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
     });
 
+    it('a re-run commits the app.json that the failed run accepted', async () => {
+      const { root } = await setup();
+      const mine = '{\n  "useMarkdownLinks": true,\n  "newLinkFormat": "relative",\n  "theme": "obsidian"\n}\n';
+      await write(root, 'brains/.obsidian/app.json', mine);
+      await git(root, 'commit', '-q', '-am', 'theme');
+      await failNextCommit(root);
+      expect((await upgrade(root, '0.2.0', '--accept', 'brains/.obsidian/app.json')).code).not.toBe(0);
+      const r = await upgrade(root, '0.2.0', '--accept', 'brains/.obsidian/app.json');
+      expect(r.code, r.out).toBe(0);
+      expect((await git(root, 'show', '--name-only', '--format=', 'HEAD')).trim().split('\n')).toContain('brains/.obsidian/app.json');
+      expect(JSON.parse(await read(root, 'brains/.obsidian/app.json'))).toMatchObject({ alwaysUpdateLinks: true, theme: 'obsidian' });
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
+    });
+
+    it('a re-run leaves an app.json edit that is not the accepted merge', async () => {
+      const { root } = await setup();
+      await write(root, 'brains/.obsidian/app.json', '{\n  "useMarkdownLinks": true,\n  "newLinkFormat": "relative",\n  "theme": "obsidian"\n}\n');
+      await git(root, 'commit', '-q', '-am', 'theme');
+      await failNextCommit(root);
+      await upgrade(root, '0.2.0', '--accept', 'brains/.obsidian/app.json');
+      await write(root, 'brains/.obsidian/app.json', (await read(root, 'brains/.obsidian/app.json')).replace('"obsidian"', '"dark"'));
+      const r = await upgrade(root);
+      expect(r.code, r.out).toBe(0);
+      expect((await git(root, 'show', '--name-only', '--format=', 'HEAD')).trim().split('\n')).not.toContain('brains/.obsidian/app.json');
+      expect(await read(root, 'brains/.obsidian/app.json')).toContain('"theme": "dark"');
+    });
+
     it('a hand edit next to the pin still refuses', async () => {
       const { root } = await setup();
       await failNextCommit(root);

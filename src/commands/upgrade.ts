@@ -6,10 +6,10 @@ import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
 import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { brainChanges } from '../contribute/gate.js';
-import { gitOk } from '../git.js';
+import { git, gitOk } from '../git.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { packageCore, readAgents, readSkills, type CoreSource } from '../render/core.js';
-import { readRecord, renderWorkspace } from '../render/workspace.js';
+import { mergeJson, readRecord, renderWorkspace } from '../render/workspace.js';
 import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
 import { unifiedDiff } from '../upgrade/diff.js';
 import { overrideChanges, type OverrideChange } from '../upgrade/overrides.js';
@@ -159,11 +159,25 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
         const seedsWritten = seeds.filter((s) => s.status !== 'kept' && r.written.includes(s.path)).map((s) => s.path);
         // A seed an earlier, failed run wrote is unchanged now, so not in r.written: it still goes in when the file is
         // exactly the seed the record names. A user's own edit or an Obsidian rewrite doesn't match, and stays out.
+        // An accepted app.json is the merge, not the seed: it goes in when it is exactly what --accept makes of the
+        // committed file, and the record says the new seed was taken.
+        const lfText = (b: Buffer | string) => b.toString().replace(/\r\n/g, '\n').replace(/\n+$/, '');
+        const sha = (t: string) => createHash('sha256').update(Buffer.from(t, 'utf8')).digest('hex');
         for (const path of SEEDS) {
+          if (seedsWritten.includes(path)) continue;
           const entry = r.record.files.find((f) => f.path === path && f.kind === 'seed');
           const file = await readFile(join(root, ...path.split('/'))).catch(() => null);
-          const lfSha = file === null ? null : createHash('sha256').update(Buffer.from(file.toString('utf8').replace(/\r\n/g, '\n'), 'utf8')).digest('hex');
-          if (entry !== undefined && lfSha === entry.sha256 && !seedsWritten.includes(path)) seedsWritten.push(path);
+          if (entry === undefined || file === null) continue;
+          if (sha(file.toString('utf8').replace(/\r\n/g, '\n')) === entry.sha256) {
+            seedsWritten.push(path);
+            continue;
+          }
+          if (path !== 'brains/.obsidian/app.json') continue;
+          const seed = await readFile(join(core.templatesDir, 'workspace', 'obsidian-app.json'), 'utf8').catch(() => null);
+          const head = await git(root, ['show', `HEAD:${path}`]);
+          if (seed === null || head.exitCode !== 0 || sha(seed.replace(/\r\n/g, '\n')) !== entry.sha256) continue;
+          const merged = lfText(mergeJson(head.stdout, seed));
+          if (lfText(file) === merged && merged !== lfText(head.stdout)) seedsWritten.push(path);
         }
         try {
           data.commit = await commitPaths(root, [...WORKSPACE_CONFIG, ...seedsWritten], `Upgrade brain-mesh from ${from} to ${to}`);
