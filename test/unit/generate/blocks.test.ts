@@ -139,6 +139,18 @@ describe('replaceBlock and code fences', () => {
     expect(replaceBlock((r as { text: string }).text, 'index', 'GEN\n', 'append')).toEqual(r);
   });
 
+  it('a stray fence paired with a later code block does not duplicate the block', () => {
+    const t = `${F}\nstray\n${O}\nOLD\n${C}\n\n${F}\ncode\n${F}\n`;
+    expect(replaceBlock(t, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: t.replace('OLD', 'GEN') });
+  });
+
+  it('a stray fence above a block that holds its own fences still finds the block', () => {
+    const T = '<!-- brain-mesh:types -->';
+    const TC = '<!-- /brain-mesh:types -->';
+    const t = `# A\n${F}\nstray\n\n${T}\n${F}yaml\nx: 1\n${F}\n${TC}\n`;
+    expect(replaceBlock(t, 'types', 'new\n', 'append')).toEqual({ ok: true, text: `# A\n${F}\nstray\n\n${T}\nnew\n${TC}\n` });
+  });
+
   it('hash style ignores fences', () =>
     expect(replaceBlock(`${F}\n# brain-mesh:managed\nold\n# /brain-mesh:managed\n${F}\n`, 'managed', 'new\n', 'append', 'hash')).toEqual({
       ok: true,

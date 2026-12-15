@@ -1,4 +1,4 @@
-import { fencedLines } from './fences.js';
+import { fences } from './fences.js';
 
 /**
  * Generated blocks between `<!-- brain-mesh:<name> -->` markers, and git merge-conflict hunks.
@@ -41,6 +41,22 @@ export function conflictHunks(text: string): Hunk[] {
   return hunks;
 }
 
+/**
+ * Lines whose markers are an example inside a closed code fence, not the block (html style only: hash files have no
+ * fences). When the fences can't be trusted, no line is: an opening fence left dangling means a stray fence may have
+ * paired with a later one, and unfenced markers that don't run open, close, open, close… mean a fence cut through the
+ * real block (the generated types block holds fences of its own). Treating every marker as real is the old behaviour.
+ */
+function fencedMarkers(lines: string[], style: 'html' | 'hash', OPEN: string, CLOSE: string): Set<number> {
+  if (style !== 'html') return new Set();
+  const { fenced, dangling } = fences(lines.join('\n'));
+  const markers = lines.flatMap((l, i) => (l.trim() === OPEN || l.trim() === CLOSE ? [i] : []));
+  if (!markers.some((i) => fenced.has(i))) return fenced;
+  const real = markers.filter((i) => !fenced.has(i)).map((i) => lines[i]!.trim());
+  const ordered = real.length % 2 === 0 && real.every((t, k) => t === (k % 2 === 0 ? OPEN : CLOSE));
+  return dangling || !ordered ? new Set() : fenced;
+}
+
 export type BlockResult = { ok: true; text: string } | { ok: false; reason: string };
 
 type Unit = { kind: 'line'; line: string; fenced: boolean } | { kind: 'hunk'; lines: string[]; sides: string[][]; fenced: boolean };
@@ -60,9 +76,8 @@ export function replaceBlock(
   const OPEN = style === 'html' ? `<!-- brain-mesh:${name} -->` : `# brain-mesh:${name}`;
   const CLOSE = style === 'html' ? `<!-- /brain-mesh:${name} -->` : `# /brain-mesh:${name}`;
   const lines = splitLines(text);
-  // Markers inside a closed code fence are an example, not the block (html style only: hash files have no fences).
-  const fenced = style === 'html' ? fencedLines(lines.join('\n')) : new Set<number>();
   const isMarker = (l: string) => l.trim() === OPEN || l.trim() === CLOSE;
+  const fenced = fencedMarkers(lines, style, OPEN, CLOSE);
   // Each copied line keeps its own ending (its `\r` stays in the string). The block's lines take the ending of its
   // opening marker, so an existing block doesn't churn; a new block takes the file's first line ending.
   const opening = lines.find((l, i) => !fenced.has(i) && l.trim() === OPEN);
