@@ -126,14 +126,30 @@ describe('loadWorkspace', () => {
 describe('loadBrainRepo', () => {
   it('places the repo at brains/<folder name>', async () => {
     const dir = join(await tempDir(), 'brain-team-x');
-    await writeTree(dir, Object.fromEntries(brainFiles(sharedManifest({ id: 'brain-team-x', name: 'X', description: 'X brain.', owner: '@org/x' }))));
+    await writeTree(dir, {
+      ...Object.fromEntries(brainFiles(sharedManifest({ id: 'brain-team-x', name: 'X', description: 'X brain.', owner: '@org/x' }))),
+      '.git/HEAD': 'ref: refs/heads/main\n',
+    });
     const ws = await loadBrainRepo(dir);
+    expect([...ws.paths].some((p) => /(^|\/)\.git(\/|$)/.test(p))).toBe(false);
     expect(ws.root).toBe(dir);
     expect([ws.mesh, ws.meshError, ws.missing, ws.unlisted, ws.obsidianApp]).toEqual([null, null, [], [], null]);
     expect(ws.brains.map((b) => [b.id, b.dir, b.mount])).toEqual([['brain-team-x', 'brains/brain-team-x', { id: 'brain-team-x', mode: 'contribute' }]]);
     expect(ws.paths.has('brains/brain-team-x/brain.yaml')).toBe(true);
     expect(ws.paths.has('brains/brain-team-x')).toBe(true);
     expect(ws.brains[0]!.workflowText).toBeNull(); // Task 5 flips this once brainFiles writes the workflow
+  });
+});
+
+describe('loadBrainRepo workflowText', () => {
+  it('reads the workflow file of the repo', async () => {
+    const dir = join(await tempDir(), 'brain-team-x');
+    await writeTree(dir, {
+      ...Object.fromEntries(brainFiles(sharedManifest({ id: 'brain-team-x', name: 'X', description: 'X brain.', owner: '@org/x' }))),
+      '.github/workflows/brain-mesh.yml': 'name: brain-mesh\n',
+    });
+    const ws = await loadBrainRepo(dir);
+    expect(ws.brains[0]!.workflowText).toBe('name: brain-mesh\n');
   });
 });
 

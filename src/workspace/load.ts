@@ -173,9 +173,9 @@ async function readMesh(root: string): Promise<{ mesh: MeshConfig | null; error:
 
 const WORKFLOW_PATH = '.github/workflows/brain-mesh.yml';
 
-/** Loads one brain from `fsDir`; `tree` holds its walk results, brain-relative. Shared by both loaders. */
+/** Loads one brain from `brainDir`; `tree` holds its walk results, brain-relative. Shared by both loaders. */
 async function loadBrain(
-  fsDir: string,
+  brainDir: string,
   id: string,
   mount: Mount | null,
   deps: LoadDeps,
@@ -185,7 +185,6 @@ async function loadBrain(
   const files = [...tree.files].sort(byString);
   const dirs = [...tree.dirs].sort(byString);
   const symlinks = [...tree.links].sort(byString);
-  const brainDir = fsDir;
   const { manifest, error: manifestError, text: manifestText } = await readManifest(brainDir);
 
   const notes: NoteModel[] = [];
@@ -341,5 +340,15 @@ export async function loadBrainRepo(dir: string, overrides: Partial<LoadDeps> = 
   const mount: Mount = { id, mode: 'contribute' };
   const brain = await loadBrain(dir, id, mount, deps, warnings, tree);
   const paths = new Set<string>([`brains/${id}`, ...[...tree.files, ...tree.dirs].map((p) => posix.join('brains', id, p))]);
-  return { root: dir, mesh: null, meshError: null, brains: [brain], missing: [], unlisted: [], paths, obsidianApp: null, warnings };
+  return {
+    root: dir,
+    mesh: null,
+    meshError: null,
+    brains: [brain],
+    missing: [],
+    unlisted: [],
+    paths,
+    obsidianApp: null,
+    warnings,
+  };
 }
