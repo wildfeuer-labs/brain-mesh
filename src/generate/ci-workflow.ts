@@ -1,3 +1,4 @@
+// Changing the generated workflow changes every schema-2 brain and fails CI for contributors on older cores: it needs a schema bump (test/unit/render/schema2-shared-brain.test.ts).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { packageCore } from '../render/core.js';
