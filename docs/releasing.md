@@ -22,6 +22,11 @@ An alpha published with `--tag next` can become `latest` without a new publish. 
 
 To roll back, point `latest` at the version from step 1 the same way. Record the promotion in the [run log](scenarios.md#run-log) with the scenario run it rests on, and say which scenarios were not run if it rests on a partial one.
 
+Shared brains depend on `latest` too. Since chunk 18, a shared brain on schema 2 carries a workflow that installs `brain-mesh-ai-workspace@latest` and runs `doctor --ci` on every pull request:
+
+- Rolling `latest` back to a version without `doctor --ci` (before 0.4.0) breaks CI on every such brain.
+- While a release with chunk 18 is only on `next`, brains created or fixed with it get a workflow that `latest` can't run yet, so their pull requests fail until the promotion. Scenario [CI1](scenarios.md#ci1-the-brains-check-on-a-pull-request) runs right after the promotion.
+
 ## Deprecating
 
 Old versions that must not be used get `npm deprecate brain-mesh-ai-workspace@<version> "<why>"`.
