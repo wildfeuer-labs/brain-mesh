@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ciWorkflowGenerator, ciWorkflowText } from '../../../src/generate/ci-workflow.js';
+import { planGenerated } from '../../../src/generate/plan.js';
 import { loadWorkspace, type BrainModel, type WorkspaceModel } from '../../../src/workspace/load.js';
 import { fullWorkspace } from '../../helpers/workspace.js';
 
@@ -32,6 +33,18 @@ describe('ciWorkflowGenerator', () => {
     const edited = ciWorkflowText() + '      - run: echo hi\n';
     const [f] = plan(ws, { ...brain(ws, 'brain-team-platform'), workflowText: edited }, 2).files;
     expect(f!.next).not.toBe(f!.current);
+  });
+
+  it('is never planned through a linked parent folder', async () => {
+    const ws = await loadWorkspace(await fullWorkspace());
+    const path = 'brains/brain-team-platform/.github/workflows/brain-mesh.yml';
+    for (const link of ['.github', '.github/workflows', '.GitHub']) {
+      const b = brain(ws, 'brain-team-platform');
+      const linked: BrainModel = { ...b, manifest: { ...b.manifest!, schema: 2 }, workflowText: null, symlinks: [link] };
+      const r = planGenerated({ ...ws, brains: ws.brains.map((x) => (x === b ? linked : x)) }, 'brain-team-platform');
+      expect(r.files.map((f) => f.path), link).not.toContain(path);
+      expect(r.problems, link).toContainEqual(expect.objectContaining({ code: 'generated-path-taken', path, message: `${link} is a symbolic link; brain-mesh does not write through links` }));
+    }
   });
 
   it('the template runs doctor --ci and names no version but latest', () => {

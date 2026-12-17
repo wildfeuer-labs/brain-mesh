@@ -43,11 +43,14 @@ function recoverManifest(b: BrainModel): BrainManifest | null {
   }
 }
 
-/** Why `f` must not be written: its path is a symlink, or a create would hit a file whose name differs only in case. */
+/** Why `f` must not be written: its path or a folder above it is a symlink, or a create would hit a file whose name differs only in case. */
 function takenBy(b: BrainModel, f: PlannedFile): string | null {
   const rel = f.path.slice(b.dir.length + 1);
   const lower = rel.toLowerCase();
-  const link = b.symlinks.find((l) => l.toLowerCase() === lower);
+  const link = b.symlinks.find((l) => {
+    const linkLower = l.toLowerCase();
+    return linkLower === lower || lower.startsWith(`${linkLower}/`);
+  });
   if (link !== undefined) return `${link} is a symbolic link; brain-mesh does not write through links`;
   if (f.current !== null) return null;
   const variant = [...b.files, ...b.dirs].find((p) => p !== rel && p.toLowerCase() === lower);
