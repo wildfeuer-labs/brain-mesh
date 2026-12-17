@@ -32,7 +32,7 @@ export function parseDefinition(text: string, o: { extension: boolean }): Parsed
   if (!parsed.success) {
     const i = parsed.error.issues[0]!;
     const where = i.path.length > 0 ? `${i.path.join('.')}: ` : '';
-    if (i.path.at(-1) === 'kind') {
+    if (i.path.length === 3 && i.path[0] === 'fields' && i.path[2] === 'kind') {
       const given = String((raw as { fields?: Record<string, { kind?: unknown }> }).fields?.[String(i.path[1])]?.kind);
       return { ok: false, message: `${where}unknown kind ${given}; use string, number, boolean, date, list, enum or link` };
     }

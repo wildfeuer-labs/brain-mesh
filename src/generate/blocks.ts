@@ -160,6 +160,28 @@ export function replaceBlock(
 }
 
 /**
+ * Removes the block `name` with its markers and the blank line `replaceBlock(…, 'append')` put before it. Text
+ * without the block comes back unchanged. Refuses like `replaceBlock` when a conflict hunk crosses the block.
+ */
+export function removeBlock(text: string, name: 'index' | 'agents' | 'types' | 'managed', style: 'html' | 'hash' = 'html'): BlockResult {
+  const OPEN = style === 'html' ? `<!-- brain-mesh:${name} -->` : `# brain-mesh:${name}`;
+  const CLOSE = style === 'html' ? `<!-- /brain-mesh:${name} -->` : `# /brain-mesh:${name}`;
+  const lines = splitLines(text);
+  const fenced = fencedMarkers(lines, style, OPEN, CLOSE);
+  if (!lines.some((l, i) => !fenced.has(i) && (l.trim() === OPEN || l.trim() === CLOSE))) return { ok: true, text };
+  // Let replaceBlock validate and collapse the block (conflict hunks included) to one marked line, then cut it out.
+  const SENTINEL = 'brain-mesh removeBlock sentinel';
+  const swapped = replaceBlock(text, name, `${SENTINEL}\n`, 'append', style);
+  if (!swapped.ok) return swapped;
+  const out = splitLines(swapped.text);
+  const k = out.findIndex((l) => l.trim() === SENTINEL);
+  const last = k + 2 === out.length;
+  const from = last && k >= 2 && out[k - 2]!.trim() === '' ? k - 2 : k - 1;
+  out.splice(from, k + 2 - from);
+  return { ok: true, text: out.length === 0 ? '' : out.join('\n') + '\n' };
+}
+
+/**
  * Replaces each conflict hunk whose every line, on every side, is a `links_to:` line with one side's line,
  * at the hunk's position (spec 4, ruling 10). A hunk with no such line on any side is removed.
  */

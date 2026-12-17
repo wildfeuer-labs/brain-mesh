@@ -25,7 +25,14 @@ describe('typesOf', () => {
     await writeFiles(root, { [`${P}/brain.yaml`]: ':\n  - [\n', [`${P}/types/recipe.yaml`]: 'description: A recipe.\n' });
     const b = (await loadWorkspace(root)).brains.find((x) => x.id === 'brain-team-platform')!;
     const set = typesOf(b);
-    expect(set.problems.map((p) => p.code)).toEqual(['types-schema-too-old']);
+    expect(set.problems.map((p) => p.code)).toEqual([]);
     expect(set.types.has('recipe')).toBe(false);
+  });
+
+  it('a brain without a readable manifest gets no types-schema-too-old', async () => {
+    const root = await fullWorkspace();
+    await writeFiles(root, { [`${P}/brain.yaml`]: ':\n  - [\n', [`${P}/types/x.yaml`]: 'description: X.\n' });
+    const b = (await loadWorkspace(root)).brains.find((x) => x.id === 'brain-team-platform')!;
+    expect(typesOf(b).problems.map((p) => p.code)).not.toContain('types-schema-too-old');
   });
 });

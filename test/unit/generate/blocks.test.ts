@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conflictHunks, replaceBlock, stripLinksToConflicts, withEol } from '../../../src/generate/blocks.js';
+import { conflictHunks, removeBlock, replaceBlock, stripLinksToConflicts, withEol } from '../../../src/generate/blocks.js';
 
 const O = '<!-- brain-mesh:index -->';
 const C = '<!-- /brain-mesh:index -->';
@@ -171,5 +171,28 @@ describe('line endings per line', () => {
   it('withEol leaves a mixed file alone', () => {
     expect(withEol('a\nb\n', 'a\r\nb\n')).toBe('a\nb\n');
     expect(withEol('a\nb\n', 'a\r\nb\r\n')).toBe('a\r\nb\r\n');
+  });
+});
+
+describe('removeBlock', () => {
+  const T_OPEN = '<!-- brain-mesh:types -->';
+  const T_CLOSE = '<!-- /brain-mesh:types -->';
+  it('leaves text without the block alone', () => expect(removeBlock('a\n', 'types')).toEqual({ ok: true, text: 'a\n' }));
+  it('undoes an append', () => {
+    const added = replaceBlock('a\nb\n', 'types', 'x\n', 'append');
+    expect(added.ok && removeBlock(added.text, 'types')).toEqual({ ok: true, text: 'a\nb\n' });
+  });
+  it('undoes an append in a CRLF file', () => {
+    const added = replaceBlock('a\r\nb\r\n', 'types', 'x\n', 'append');
+    expect(added.ok && removeBlock(added.text, 'types')).toEqual({ ok: true, text: 'a\r\nb\r\n' });
+  });
+  it('removes a block that is the whole file', () => expect(removeBlock(`${T_OPEN}\nx\n${T_CLOSE}\n`, 'types')).toEqual({ ok: true, text: '' }));
+  it('keeps the other blocks', () => {
+    const text = `${O}\ni\n${C}\n\n${T_OPEN}\nx\n${T_CLOSE}\n`;
+    expect(removeBlock(text, 'types')).toEqual({ ok: true, text: `${O}\ni\n${C}\n` });
+  });
+  it('refuses when a conflict hunk crosses the block', () => {
+    const text = `a\n\n${T_OPEN}\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> b\n`;
+    expect(removeBlock(text, 'types').ok).toBe(false);
   });
 });

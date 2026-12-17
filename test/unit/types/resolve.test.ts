@@ -28,6 +28,11 @@ function resolve(i: In = {}) {
 describe('resolveTypes', () => {
   it('SUPPORTED_SCHEMA is 2', () => expect(SUPPORTED_SCHEMA).toBe(2));
 
+  it('an unreadable definition does not orphan its template', () => {
+    const set = resolve({ files: {}, entries: ['types/recipe.md', 'types/recipe.yaml'] });
+    expect(set.problems.map((p) => p.code)).not.toContain('type-template-orphan');
+  });
+
   it('schema 1 and 2 give the same built-ins', () => {
     const one = resolve({ schema: 1 });
     const two = resolve({ schema: 2 });

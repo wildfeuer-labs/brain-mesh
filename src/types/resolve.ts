@@ -92,11 +92,13 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
 
   const invalid = (path: string, message: string): void => void problems.push({ code: 'type-definition-invalid', path, message });
   const templates = new Set<string>();
+  const declared = new Set<string>();
   for (const entry of [...i.typesEntries].sort()) {
     if (!entry.startsWith(TYPES_DIR)) continue;
     const rest = entry.slice(TYPES_DIR.length);
     if (rest.includes('/')) invalid(entry, `${entry}: types/ is a flat folder; subfolders are not allowed`);
-    else if (rest === 'README.md' || rest.endsWith('.yaml')) continue;
+    else if (rest.endsWith('.yaml')) declared.add(rest.slice(0, -'.yaml'.length));
+    else if (rest === 'README.md') continue;
     else if (rest.endsWith('.md') && KEBAB.test(rest.slice(0, -3))) templates.add(rest.slice(0, -3));
     else if (rest.endsWith('.md')) invalid(entry, `${entry}: a type name is lowercase kebab-case`);
     else invalid(entry, `${entry}: types/ holds README.md, <name>.yaml and <name>.md only`);
@@ -141,7 +143,7 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
     } else if (builtin !== undefined) {
       const t = types.get(name);
       if (t !== undefined && t.origin === 'builtin') t.template = { kind: 'brain', path };
-    } else if (!defined.has(name)) {
+    } else if (!defined.has(name) && !declared.has(name)) {
       problems.push({ code: 'type-template-orphan', path, message: `${path} has no type definition; add types/${name}.yaml or remove it` });
     }
   }

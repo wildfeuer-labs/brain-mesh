@@ -21,6 +21,8 @@ export function typesOf(b: BrainModel): TypeSet {
     typeFiles: b.typeFiles,
     typesEntries: [...b.files, ...b.dirs].filter(direct),
   });
+  // `manifest-invalid` already reports a brain without a readable manifest; the schema-1 fallback is not a finding.
+  if (b.manifest === null) set.problems = set.problems.filter((p) => p.code !== 'types-schema-too-old');
   cache.set(b, set);
   return set;
 }
