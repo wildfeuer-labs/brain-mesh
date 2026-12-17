@@ -82,6 +82,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
     manifestError: null,
     manifestText,
     codeownersText: null,
+    workflowText: null,
     files: m.schema >= 2 ? ['AGENTS.md', 'brain.yaml', 'types/README.md'] : ['AGENTS.md', 'brain.yaml'],
     typeFiles: new Map(),
     dirs: [],

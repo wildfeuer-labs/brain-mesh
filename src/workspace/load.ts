@@ -1,5 +1,5 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises';
-import { join, posix } from 'node:path';
+import { basename, join, posix } from 'node:path';
 import { parse } from 'yaml';
 import type { z } from 'zod';
 import type { Link } from '../brain/links.js';
@@ -33,6 +33,8 @@ export interface BrainModel {
   manifestText: string | null;
   /** Raw root `CODEOWNERS` text; null when missing or unreadable. */
   codeownersText: string | null;
+  /** Raw `.github/workflows/brain-mesh.yml` text; null when missing or unreadable. */
+  workflowText: string | null;
   /** Brain-relative POSIX paths, sorted; no `.git/**`, no symlinks. */
   files: string[];
   /** `types/*.yaml` (brain-relative path → text), sorted; unreadable files are left out with a warning. */
@@ -169,6 +171,114 @@ async function readMesh(root: string): Promise<{ mesh: MeshConfig | null; error:
   return result.success ? { mesh: result.data, error: null } : { mesh: null, error: firstIssue(result.error) };
 }
 
+const WORKFLOW_PATH = '.github/workflows/brain-mesh.yml';
+
+/** Loads one brain from `fsDir`; `tree` holds its walk results, brain-relative. Shared by both loaders. */
+async function loadBrain(
+  fsDir: string,
+  id: string,
+  mount: Mount | null,
+  deps: LoadDeps,
+  warnings: Warning[],
+  tree: { files: string[]; dirs: string[]; links: string[] },
+): Promise<BrainModel> {
+  const files = [...tree.files].sort(byString);
+  const dirs = [...tree.dirs].sort(byString);
+  const symlinks = [...tree.links].sort(byString);
+  const brainDir = fsDir;
+  const { manifest, error: manifestError, text: manifestText } = await readManifest(brainDir);
+
+  const notes: NoteModel[] = [];
+  const mdPaths = files.filter((f) => f.endsWith('.md'));
+  // Read in parallel (bounded), then handle results in path order so output stays deterministic.
+  const texts = await mapLimit(mdPaths, READ_CONCURRENCY, (path) =>
+    deps.readText(join(brainDir, ...path.split('/'))).then(
+      (text) => ({ ok: true as const, text }),
+      (err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message.split('\n')[0]! : String(err) }),
+    ),
+  );
+  mdPaths.forEach((path, i) => {
+    const r = texts[i]!;
+    if (!r.ok) {
+      warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${path}: ${r.reason}` });
+      return;
+    }
+    notes.push({ path, text: r.text, ...parseNote(r.text, { links: deps.parseLinks }) });
+  });
+
+  const typeFiles = new Map<string, string>();
+  const yamlPaths = files.filter((f) => /^types\/[^/]+\.yaml$/.test(f));
+  const yamlTexts = await mapLimit(yamlPaths, READ_CONCURRENCY, (path) =>
+    deps.readText(join(brainDir, ...path.split('/'))).then(
+      (text) => ({ ok: true as const, text }),
+      (err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message.split('\n')[0]! : String(err) }),
+    ),
+  );
+  yamlPaths.forEach((path, i) => {
+    const r = yamlTexts[i]!;
+    if (r.ok) typeFiles.set(path, r.text);
+    else warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${path}: ${r.reason}` });
+  });
+
+  const shebangs: string[] = [];
+  for (const path of files.filter((f) => !f.endsWith('.md'))) {
+    if (await startsWithShebang(join(brainDir, ...path.split('/')))) shebangs.push(path);
+  }
+
+  let codeownersText: string | null = null;
+  if (files.includes('CODEOWNERS')) {
+    try {
+      codeownersText = await deps.readText(join(brainDir, 'CODEOWNERS'));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message.split('\n')[0]! : String(err);
+      warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/CODEOWNERS: ${reason}` });
+    }
+  }
+
+  let workflowText: string | null = null;
+  if (files.includes(WORKFLOW_PATH)) {
+    try {
+      workflowText = await deps.readText(join(brainDir, ...WORKFLOW_PATH.split('/')));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message.split('\n')[0]! : String(err);
+      warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${WORKFLOW_PATH}: ${reason}` });
+    }
+  }
+
+  let dirty: boolean | null = null;
+  if (mount?.mode === 'read') {
+    if (!(await exists(join(brainDir, '.git')))) {
+      warnings.push({ code: 'W_GIT_STATUS', message: `could not check ${id} for uncommitted changes: brains/${id} has no .git` });
+    } else {
+      try {
+        dirty = await deps.isDirty(brainDir);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message.split('\n')[0]! : String(err);
+        warnings.push({ code: 'W_GIT_STATUS', message: `could not check ${id} for uncommitted changes: ${reason}` });
+      }
+    }
+  }
+
+  return {
+  id,
+  dir: `brains/${id}`,
+  type: manifest?.type ?? (id === 'personal' ? 'personal' : 'shared'),
+  mount,
+  manifest,
+  manifestError,
+  manifestText,
+  codeownersText,
+  workflowText,
+  files,
+  typeFiles,
+  dirs,
+  symlinks,
+  notes,
+  shebangs,
+  dirty,
+};
+}
+
 /** Loads a read-only model of the workspace at `root` (the folder holding `mesh.yaml`). */
 export async function loadWorkspace(root: string, overrides: Partial<LoadDeps> = {}): Promise<WorkspaceModel> {
   const deps: LoadDeps = { ...defaultDeps, ...overrides };
@@ -198,91 +308,15 @@ export async function loadWorkspace(root: string, overrides: Partial<LoadDeps> =
   const brains: BrainModel[] = [];
   for (const id of ids) {
     const prefix = `${id}/`;
-    const files = all.files.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length)).sort(byString);
-    const dirs = all.dirs.filter((d) => d.startsWith(prefix)).map((d) => d.slice(prefix.length)).sort(byString);
-    const symlinks = all.links.filter((l) => l.startsWith(prefix)).map((l) => l.slice(prefix.length)).sort(byString);
-    const brainDir = join(brainsDir, id);
-    const { manifest, error: manifestError, text: manifestText } = await readManifest(brainDir);
+    const sub = (list: string[]) => list.filter((f) => f.startsWith(prefix)).map((f) => f.slice(prefix.length));
     const mount = id === 'personal' ? null : (mounts.find((m) => m.id === id) ?? null);
-
-    const notes: NoteModel[] = [];
-    const mdPaths = files.filter((f) => f.endsWith('.md'));
-    // Read in parallel (bounded), then handle results in path order so output stays deterministic.
-    const texts = await mapLimit(mdPaths, READ_CONCURRENCY, (path) =>
-      deps.readText(join(brainDir, ...path.split('/'))).then(
-        (text) => ({ ok: true as const, text }),
-        (err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message.split('\n')[0]! : String(err) }),
-      ),
+    brains.push(
+      await loadBrain(join(brainsDir, id), id, mount, deps, warnings, {
+        files: sub(all.files),
+        dirs: sub(all.dirs),
+        links: sub(all.links),
+      }),
     );
-    mdPaths.forEach((path, i) => {
-      const r = texts[i]!;
-      if (!r.ok) {
-        warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${path}: ${r.reason}` });
-        return;
-      }
-      notes.push({ path, text: r.text, ...parseNote(r.text, { links: deps.parseLinks }) });
-    });
-
-    const typeFiles = new Map<string, string>();
-    const yamlPaths = files.filter((f) => /^types\/[^/]+\.yaml$/.test(f));
-    const yamlTexts = await mapLimit(yamlPaths, READ_CONCURRENCY, (path) =>
-      deps.readText(join(brainDir, ...path.split('/'))).then(
-        (text) => ({ ok: true as const, text }),
-        (err: unknown) => ({ ok: false as const, reason: err instanceof Error ? err.message.split('\n')[0]! : String(err) }),
-      ),
-    );
-    yamlPaths.forEach((path, i) => {
-      const r = yamlTexts[i]!;
-      if (r.ok) typeFiles.set(path, r.text);
-      else warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/${path}: ${r.reason}` });
-    });
-
-    const shebangs: string[] = [];
-    for (const path of files.filter((f) => !f.endsWith('.md'))) {
-      if (await startsWithShebang(join(brainDir, ...path.split('/')))) shebangs.push(path);
-    }
-
-    let codeownersText: string | null = null;
-    if (files.includes('CODEOWNERS')) {
-      try {
-        codeownersText = await deps.readText(join(brainDir, 'CODEOWNERS'));
-      } catch (err) {
-        const reason = err instanceof Error ? err.message.split('\n')[0]! : String(err);
-        warnings.push({ code: 'W_FILE_UNREADABLE', message: `could not read brains/${id}/CODEOWNERS: ${reason}` });
-      }
-    }
-
-    let dirty: boolean | null = null;
-    if (mount?.mode === 'read') {
-      if (!(await exists(join(brainDir, '.git')))) {
-        warnings.push({ code: 'W_GIT_STATUS', message: `could not check ${id} for uncommitted changes: brains/${id} has no .git` });
-      } else {
-        try {
-          dirty = await deps.isDirty(brainDir);
-        } catch (err) {
-          const reason = err instanceof Error ? err.message.split('\n')[0]! : String(err);
-          warnings.push({ code: 'W_GIT_STATUS', message: `could not check ${id} for uncommitted changes: ${reason}` });
-        }
-      }
-    }
-
-    brains.push({
-      id,
-      dir: `brains/${id}`,
-      type: manifest?.type ?? (id === 'personal' ? 'personal' : 'shared'),
-      mount,
-      manifest,
-      manifestError,
-      manifestText,
-      codeownersText,
-      files,
-      typeFiles,
-      dirs,
-      symlinks,
-      notes,
-      shebangs,
-      dirty,
-    });
   }
 
   let obsidianApp: string | null = null;
@@ -296,4 +330,16 @@ export async function loadWorkspace(root: string, overrides: Partial<LoadDeps> =
   }
 
   return { root, mesh, meshError, brains, missing: missing.sort(byString), unlisted, paths, obsidianApp, warnings };
+}
+
+/** Loads a single brain repo at `dir` with no workspace, placing it at a virtual `brains/<folder name>`. */
+export async function loadBrainRepo(dir: string, overrides: Partial<LoadDeps> = {}): Promise<WorkspaceModel> {
+  const deps: LoadDeps = { ...defaultDeps, ...overrides };
+  const id = basename(dir);
+  const tree = await walk(dir);
+  const warnings: Warning[] = [];
+  const mount: Mount = { id, mode: 'contribute' };
+  const brain = await loadBrain(dir, id, mount, deps, warnings, tree);
+  const paths = new Set<string>([`brains/${id}`, ...[...tree.files, ...tree.dirs].map((p) => posix.join('brains', id, p))]);
+  return { root: dir, mesh: null, meshError: null, brains: [brain], missing: [], unlisted: [], paths, obsidianApp: null, warnings };
 }

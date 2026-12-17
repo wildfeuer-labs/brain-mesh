@@ -1,7 +1,9 @@
 import { readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
+import { brainFiles, sharedManifest } from '../../../src/render/brain.js';
+import { loadBrainRepo, loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
+import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { fullWorkspace, git, removePath, writeFiles } from '../../helpers/workspace.js';
 
 const brain = (ws: WorkspaceModel, id: string) => ws.brains.find((b) => b.id === id)!;
@@ -118,5 +120,45 @@ describe('loadWorkspace', () => {
       'brains/brain-ideas/brain.yaml': 'id: brain-ideas\nname: x\ntype: shared\nschema: 1\nowner: "@a"\npolicies: {people: accountability}\n',
     });
     expect(brain(await loadWorkspace(root), 'brain-ideas').manifestError).toMatch(/^description: /);
+  });
+});
+
+describe('loadBrainRepo', () => {
+  it('places the repo at brains/<folder name>', async () => {
+    const dir = join(await tempDir(), 'brain-team-x');
+    await writeTree(dir, Object.fromEntries(brainFiles(sharedManifest({ id: 'brain-team-x', name: 'X', description: 'X brain.', owner: '@org/x' }))));
+    const ws = await loadBrainRepo(dir);
+    expect(ws.root).toBe(dir);
+    expect([ws.mesh, ws.meshError, ws.missing, ws.unlisted, ws.obsidianApp]).toEqual([null, null, [], [], null]);
+    expect(ws.brains.map((b) => [b.id, b.dir, b.mount])).toEqual([['brain-team-x', 'brains/brain-team-x', { id: 'brain-team-x', mode: 'contribute' }]]);
+    expect(ws.paths.has('brains/brain-team-x/brain.yaml')).toBe(true);
+    expect(ws.paths.has('brains/brain-team-x')).toBe(true);
+    expect(ws.brains[0]!.workflowText).toBeNull(); // Task 5 flips this once brainFiles writes the workflow
+  });
+});
+
+describe('workflowText', () => {
+  const workflow = join('brains', 'brain-team-platform', '.github', 'workflows', 'brain-mesh.yml');
+
+  it('loadWorkspace reads the workflow file', async () => {
+    const root = await fullWorkspace();
+    await writeFiles(root, { 'brains/brain-team-platform/.github/workflows/brain-mesh.yml': 'name: brain-mesh\n' });
+    const ws = await loadWorkspace(root);
+    expect(brain(ws, 'brain-team-platform').workflowText).toBe('name: brain-mesh\n');
+    expect(brain(ws, 'brain-ideas').workflowText).toBeNull();
+  });
+
+  it('an unreadable workflow becomes a warning', async () => {
+    const root = await fullWorkspace();
+    await writeFiles(root, { 'brains/brain-team-platform/.github/workflows/brain-mesh.yml': 'x\n' });
+    const locked = join(root, workflow);
+    const ws = await loadWorkspace(root, {
+      readText: async (path) => {
+        if (path === locked) throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+        return readFile(path, 'utf8');
+      },
+    });
+    expect(ws.warnings).toEqual([{ code: 'W_FILE_UNREADABLE', message: 'could not read brains/brain-team-platform/.github/workflows/brain-mesh.yml: EPERM: operation not permitted' }]);
+    expect(brain(ws, 'brain-team-platform').workflowText).toBeNull();
   });
 });
