@@ -24,7 +24,7 @@ Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registr
 
 Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them; R5 runs on the next alpha.
 
-Chunk 18 status: Code done: `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. CI1 runs on the next alpha.
+Chunk 18 status: Code done: `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. CI1 runs right after the release is promoted to `latest`, because the workflow installs `latest` (see [releasing.md](../releasing.md#promoting-an-alpha-to-latest)); a failure is fixed in the next version.
 
 Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunk 17 in the next alpha.
 

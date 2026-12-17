@@ -91,12 +91,14 @@ If `.git/` contents show up, the vault template adds `.git` to `userIgnoreFilter
 
 ### CI1 The brain's check on a pull request
 
-**Steps:** use a scratch shared brain on GitHub, created with `bm brain new` so it has `.github/workflows/brain-mesh.yml`. Make **brain-mesh / doctor** a required check on `main`. Open a pull request that adds a note whose `owner` is not an allowed person key. Wait for the check. Then push a fix that gives the note a valid owner, and wait again.
+The workflow installs `brain-mesh-ai-workspace@latest`, and alphas publish to `next`. So run CI1 right after the release is promoted to `latest` ([releasing.md](releasing.md#promoting-an-alpha-to-latest)). A failure is fixed in the next version.
+
+**Steps:** use a scratch shared brain on GitHub, created with `bm brain new` so it has `.github/workflows/brain-mesh.yml`. Make **brain-mesh / doctor** a required check on `main`. Open a pull request that adds a person note (`type: person`) with a frontmatter key outside the allowed set, for example `salary:`. Wait for the check. Then push a commit that removes the key, and wait again.
 
 **Pass when:**
-- the check fails on the first push, and its log names the finding;
+- the check fails on the first push, and its log shows `person-key-not-allowed`;
 - the check passes after the fix;
-- the log shows `doctor --ci` ran from the pull request's checkout, and no owner or push-rights error appears (only the `W_NETWORK_SKIPPED` warning).
+- the log shows `doctor --ci` ran from the pull request's checkout, with the warning `owner and push-rights checks skipped: --ci` and no owner-not-found or owner-no-write finding.
 
 ## Copilot smoke test
 
