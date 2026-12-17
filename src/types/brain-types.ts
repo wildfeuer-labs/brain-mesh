@@ -1,5 +1,5 @@
-import type { BrainModel } from '../workspace/load.js';
-import type { TypeSet } from './model.js';
+import type { BrainModel, NoteModel } from '../workspace/load.js';
+import type { NoteType, TypeSet } from './model.js';
 import { resolveTypes } from './resolve.js';
 
 const cache = new WeakMap<BrainModel, TypeSet>();
@@ -25,4 +25,9 @@ export function typesOf(b: BrainModel): TypeSet {
   if (b.manifest === null) set.problems = set.problems.filter((p) => p.code !== 'types-schema-too-old');
   cache.set(b, set);
   return set;
+}
+
+/** The type a note declares in its frontmatter, if it is a known one. */
+export function noteType(types: TypeSet['types'], note: NoteModel): NoteType | undefined {
+  return typeof note.frontmatter?.type === 'string' ? types.get(note.frontmatter.type) : undefined;
 }

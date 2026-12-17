@@ -34,7 +34,7 @@ export function safetyChecks(ws: WorkspaceModel): Finding[] {
 
     for (const note of b.notes) {
       if (posix.basename(note.path) !== 'CLAUDE.md') continue;
-      const text = note.text.replace(/^﻿/, '').replace(/\r\n/g, '\n');
+      const text = note.text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
       if (text !== '@AGENTS.md' && text !== '@AGENTS.md\n') {
         out.push(finding('claude-md-invalid', { brain: b.id, path: at(note.path), message: 'CLAUDE.md in a brain must be exactly the line @AGENTS.md' }));
       }

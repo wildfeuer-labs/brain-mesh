@@ -30,15 +30,20 @@ function fromBuiltin(b: BuiltinType, template: Template): NoteType {
 
 type Declared = { kind?: FieldSpec['kind']; required?: boolean; values?: string[] };
 
+/** A field spec from a declaration that has a kind. */
+function fieldSpec(d: Declared & { kind: FieldSpec['kind'] }): FieldSpec {
+  const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
+  if (d.values !== undefined) spec.values = d.values;
+  return spec;
+}
+
 /** Fields of a custom type, or the reason the definition is invalid. */
 function customFields(declared: [string, Declared][]): Map<string, FieldSpec> | string {
   const fields = new Map<string, FieldSpec>();
   for (const [name, d] of declared) {
     if (BASE_FIELDS.includes(name)) return `field ${name} is a base field of every note and cannot be declared by a custom type`;
     if (d.kind === undefined) return `field ${name} needs a kind`;
-    const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
-    if (d.values !== undefined) spec.values = d.values;
-    fields.set(name, spec);
+    fields.set(name, fieldSpec({ ...d, kind: d.kind }));
   }
   return fields;
 }
@@ -57,9 +62,7 @@ function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, D
     const have = fields.get(name);
     if (have === undefined) {
       if (d.kind === undefined) return `field ${name} needs a kind`;
-      const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
-      if (d.values !== undefined) spec.values = d.values;
-      fields.set(name, spec);
+      fields.set(name, fieldSpec({ ...d, kind: d.kind }));
       continue;
     }
     if (d.kind !== undefined && d.kind !== have.kind) return `field ${name} is a ${have.kind} field of the built-in type; an extension cannot change its kind`;

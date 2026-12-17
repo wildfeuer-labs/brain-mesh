@@ -24,7 +24,7 @@ export type ParsedDefinition =
 export function parseDefinition(text: string, o: { extension: boolean }): ParsedDefinition {
   let raw: unknown;
   try {
-    raw = parse(text.replace(/^﻿/, ''));
+    raw = parse(text.replace(/^\uFEFF/, ''));
   } catch (e) {
     return { ok: false, message: `not valid YAML: ${(e as Error).message.split('\n')[0]}` };
   }
