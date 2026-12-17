@@ -145,7 +145,7 @@ describe('upgradeBrainOnDisk', () => {
     const r = await upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true });
     expect(r.from).toBe(1);
     expect(r.to).toBe(2);
-    expect(r.files).toEqual(['AGENTS.md', 'brain.yaml', 'types/README.md']);
+    expect(r.files).toEqual(['.github/workflows/brain-mesh.yml', 'AGENTS.md', 'brain.yaml', 'types/README.md']);
     const dir = join(root, 'brains', 'brain-team-platform');
     expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toContain('<!-- brain-mesh:types -->');
     expect(await readFile(join(dir, 'types', 'README.md'), 'utf8')).toBe(README);

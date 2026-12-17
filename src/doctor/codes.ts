@@ -45,6 +45,7 @@ export const CHECKS = {
   'links-to-outdated': { severity: 'error', fixable: true, description: '`links_to` in `brain.yaml` does not list the brains this brain links to.' },
   'moc-outdated': { severity: 'error', fixable: true, description: 'A generated MOC list is missing entries, lists notes that no longer belong, or is missing its markers.' },
   'codeowners-outdated': { severity: 'error', fixable: true, description: "A shared brain's root `CODEOWNERS` is missing or does not match the brain and area owners." },
+  'ci-workflow-outdated': { severity: 'error', fixable: true, description: "A shared brain on schema 2 or later has no `.github/workflows/brain-mesh.yml`, or it differs from the one brain-mesh generates." },
   'agents-md-outdated': { severity: 'error', fixable: true, description: "The generated part of a brain's `AGENTS.md` is missing or out of date." },
   'claude-md-missing': { severity: 'error', fixable: true, description: 'A brain has no `CLAUDE.md`, so Claude Code never loads its `AGENTS.md`.' },
   'conflict-markers': { severity: 'error', description: 'A file still contains merge-conflict markers. `doctor --fix` resolves them only inside generated content.' },

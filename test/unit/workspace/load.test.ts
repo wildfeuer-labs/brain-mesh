@@ -1,6 +1,7 @@
 import { readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ciWorkflowText } from '../../../src/generate/ci-workflow.js';
 import { brainFiles, sharedManifest } from '../../../src/render/brain.js';
 import { loadBrainRepo, loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
@@ -137,7 +138,7 @@ describe('loadBrainRepo', () => {
     expect(ws.brains.map((b) => [b.id, b.dir, b.mount])).toEqual([['brain-team-x', 'brains/brain-team-x', { id: 'brain-team-x', mode: 'contribute' }]]);
     expect(ws.paths.has('brains/brain-team-x/brain.yaml')).toBe(true);
     expect(ws.paths.has('brains/brain-team-x')).toBe(true);
-    expect(ws.brains[0]!.workflowText).toBeNull(); // Task 5 flips this once brainFiles writes the workflow
+    expect(ws.brains[0]!.workflowText).toBe(ciWorkflowText());
   });
 });
 

@@ -6,6 +6,7 @@ import { BrainManifestSchema, SUPPORTED_SCHEMA, type BrainManifest } from '../sc
 import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
 import { agentsGenerator } from './agents-md.js';
 import { stripLinksToConflicts } from './blocks.js';
+import { ciWorkflowGenerator } from './ci-workflow.js';
 import { codeownersGenerator } from './codeowners.js';
 import { linksToEdit, linksToFor } from './links-to.js';
 import { mocGenerator } from './moc.js';
@@ -25,10 +26,10 @@ const linksToGenerator: Generator = (ws, b) => {
 };
 
 /** Generators in run order; later chunks' tasks append theirs. */
-export const GENERATORS: Generator[] = [linksToGenerator, mocGenerator, codeownersGenerator, agentsGenerator];
+export const GENERATORS: Generator[] = [linksToGenerator, mocGenerator, codeownersGenerator, agentsGenerator, ciWorkflowGenerator];
 
 /** Every code a generator can emit. */
-export const GENERATED_CODES: ReadonlySet<CheckCode> = new Set<CheckCode>(['links-to-outdated', 'generated-block-invalid', 'moc-outdated', 'codeowners-outdated', 'agents-md-outdated', 'claude-md-missing', 'generated-path-taken']);
+export const GENERATED_CODES: ReadonlySet<CheckCode> = new Set<CheckCode>(['links-to-outdated', 'generated-block-invalid', 'moc-outdated', 'codeowners-outdated', 'ci-workflow-outdated', 'agents-md-outdated', 'claude-md-missing', 'generated-path-taken']);
 
 /** The manifest, or one recovered by dropping `links_to`-only merge conflicts. */
 function recoverManifest(b: BrainModel): BrainManifest | null {
