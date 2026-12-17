@@ -5,9 +5,13 @@ import { withEol } from './blocks.js';
 import { planned, type Generator } from './planned.js';
 
 /** `templates/brain/ci-workflow.yml`: the `.github/workflows/brain-mesh.yml` of a shared brain on schema 2 and up. */
-export function ciWorkflowText(templatesDir: string = packageCore().templatesDir): string {
-  return readFileSync(join(templatesDir, 'brain', 'ci-workflow.yml'), 'utf8');
+export function ciWorkflowText(templatesDir?: string): string {
+  if (templatesDir !== undefined) return readFileSync(join(templatesDir, 'brain', 'ci-workflow.yml'), 'utf8');
+  defaultText ??= ciWorkflowText(packageCore().templatesDir);
+  return defaultText;
 }
+
+let defaultText: string | undefined;
 
 /** Plans the CI workflow; the whole file is managed, so it is always fully regenerated. */
 export const ciWorkflowGenerator: Generator = (_ws, b, manifest) => {

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { parseNote } from '../brain/note.js';
 import { agentsGenerator } from '../generate/agents-md.js';
-import { ciWorkflowGenerator } from '../generate/ci-workflow.js';
+import { ciWorkflowText } from '../generate/ci-workflow.js';
 import { codeownersGenerator } from '../generate/codeowners.js';
 import { mocGenerator } from '../generate/moc.js';
 import { SUPPORTED_SCHEMA, type BrainManifest } from '../schemas/brain.js';
@@ -104,9 +104,10 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
     warnings: [],
   };
   const out = new Map<string, string>([['brain.yaml', manifestText]]);
-  for (const generate of [agentsGenerator, mocGenerator, codeownersGenerator, ciWorkflowGenerator]) {
+  for (const generate of [agentsGenerator, mocGenerator, codeownersGenerator]) {
     for (const f of generate(ws, b, m).files) out.set(f.path.slice(b.dir.length + 1), f.next);
   }
+  if (m.type === 'shared' && m.schema >= 2) out.set('.github/workflows/brain-mesh.yml', ciWorkflowText(templatesDir));
   if (m.schema >= 2) out.set('types/README.md', typesReadmeText(templatesDir));
   for (const folder of BRAIN_FOLDERS[m.type]) out.set(`${folder}/.gitkeep`, '');
   return new Map([...out].sort(([x], [y]) => byString(x, y)));
