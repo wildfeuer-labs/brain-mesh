@@ -42,6 +42,7 @@ The runner prints this list at the end of every run. [releasing.md](releasing.md
 - C1–C3: VS Code Copilot smoke test ([below](#copilot-smoke-test)).
 - M3: Obsidian open while mounting and unmounting.
 - Auto-approve: folder trust and the `permissions.allow` rules.
+- CI1: the brain's GitHub Actions check fails a bad pull request and passes a fixed one.
 
 ### Setup
 
@@ -85,6 +86,17 @@ If `.git/` contents show up, the vault template adds `.git` to `userIgnoreFilter
 - before the folder is trusted, the rules are ignored and `claude -p` reads files instead of searching (this is why the guide says to trust the folder);
 - after trusting it, `claude -p` runs the pinned `search … --json` with no approval prompt;
 - the answer cites the notes it found.
+
+## Brain CI
+
+### CI1 The brain's check on a pull request
+
+**Steps:** use a scratch shared brain on GitHub, created with `bm brain new` so it has `.github/workflows/brain-mesh.yml`. Make **brain-mesh / doctor** a required check on `main`. Open a pull request that adds a note whose `owner` is not an allowed person key. Wait for the check. Then push a fix that gives the note a valid owner, and wait again.
+
+**Pass when:**
+- the check fails on the first push, and its log names the finding;
+- the check passes after the fix;
+- the log shows `doctor --ci` ran from the pull request's checkout, and no owner or push-rights error appears (only the `W_NETWORK_SKIPPED` warning).
 
 ## Copilot smoke test
 

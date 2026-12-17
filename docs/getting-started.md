@@ -118,6 +118,12 @@ brain-mesh brain new <git url of the empty repo> --description "What this brain 
 
 This pushes the brain template to the repo and mounts it to contribute. Teammates mount it with the URL.
 
+### CI check for the brain
+
+A shared brain on schema 2 or later has the workflow `.github/workflows/brain-mesh.yml`. It runs `brain-mesh doctor --ci` on every pull request. The file arrives with `brain new`, with `brain upgrade` from schema 1, or with the next `doctor --fix`.
+
+To make the check count, require **brain-mesh / doctor** as a status check on `main` (GitHub: Settings, Branches). The check runs the same rules as `doctor`, without a workspace. Owner and push-rights checks run on contributors' machines, not in CI.
+
 ## 8. A second machine
 
 Clone your workspace repo, install the version pinned in its `mesh.yaml`, then restore the workspace in the clone:
