@@ -24,7 +24,7 @@ All of it is plain markdown in git, with no server or database: brains are ordin
 
 ## Get started
 
-Needs Node 22.12 or newer, git, and the GitHub CLI (`gh`) logged in. Install the `brain-mesh` command once:
+Needs Node 22.12 or newer, git, and the GitHub CLI (`gh`) logged in with the `workflow` scope (`gh auth login -s workflow`, or `gh auth refresh -h github.com -s workflow` for an existing login), so pushes can carry a shared brain's CI workflow. Install the `brain-mesh` command once:
 
 ```bash
 npm install -g brain-mesh-ai-workspace
