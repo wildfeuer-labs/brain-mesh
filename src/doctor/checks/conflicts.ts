@@ -11,7 +11,8 @@ import type { CheckFn } from '../run.js';
  */
 export const conflictChecks: CheckFn = (ws) => {
   const out: Finding[] = [];
-  const healed = new Map(planGenerated(ws).files.map((f) => [f.path, f.next]));
+  // The plan is only needed once a conflict is found; most runs find none.
+  let healed: Map<string, string> | undefined;
   for (const b of ws.brains) {
     const texts: [string, string | null, boolean][] = [
       ...b.notes.filter((n) => placeOf(n.path).kind !== 'ignored').map((n): [string, string, boolean] => [n.path, n.text, true]),
@@ -24,6 +25,7 @@ export const conflictChecks: CheckFn = (ws) => {
       const first = conflictHunks(text).find((h) => !fenced.has(h.start));
       if (first === undefined) continue;
       const path = `${b.dir}/${rel}`;
+      healed ??= new Map(planGenerated(ws).files.map((f) => [f.path, f.next]));
       const next = healed.get(path);
       const fixable = next !== undefined && conflictHunks(next).length === 0;
       out.push(
