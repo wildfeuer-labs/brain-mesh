@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { sortFindings, type Finding } from '../doctor/finding.js';
 import { fixGenerated, type FixedFile } from '../doctor/fix.js';
 import { hostChecks } from '../doctor/host-checks.js';
@@ -55,7 +55,7 @@ async function ciRun(cwd: string, args: readonly string[], opts: Record<string, 
     throw new CliError(ErrorCode.NotABrain, `no brain.yaml in ${cwd}; run doctor --ci at the root of a brain repo`, ExitCode.Failure);
   }
   const ws = await loadBrainRepo(cwd);
-  const id = basename(cwd);
+  const id = ws.brains[0]!.id;
   const findings = sortFindings(runChecks(ws).map((f) => ({ ...f, path: repoRelative(f.path, id) })));
   const errors = findings.filter((f) => f.severity === 'error').length;
   const data: DoctorData = {

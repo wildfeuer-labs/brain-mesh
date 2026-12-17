@@ -238,10 +238,9 @@ describe('doctor --ci', () => {
     expect(r.json().data.findings.map((f: F) => f.code)).toContain('brain-id-mismatch');
   });
 
-  it('a brain-level finding gets the path "."', async () => {
+  it('the id-mismatch finding has a repo-relative path', async () => {
     const r = await ci(await repo({}, 'brain-team-y'));
-    const paths = r.json().data.findings.map((f: F) => f.path);
-    expect(paths.every((p: string | null) => p === null || !p.startsWith('brains/'))).toBe(true);
+    expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'brain-id-mismatch', path: 'brain.yaml' }));
   });
 
   it('no brain.yaml is E_NOT_A_BRAIN', async () => {
