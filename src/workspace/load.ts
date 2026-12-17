@@ -259,23 +259,23 @@ async function loadBrain(
   }
 
   return {
-  id,
-  dir: `brains/${id}`,
-  type: manifest?.type ?? (id === 'personal' ? 'personal' : 'shared'),
-  mount,
-  manifest,
-  manifestError,
-  manifestText,
-  codeownersText,
-  workflowText,
-  files,
-  typeFiles,
-  dirs,
-  symlinks,
-  notes,
-  shebangs,
-  dirty,
-};
+    id,
+    dir: `brains/${id}`,
+    type: manifest?.type ?? (id === 'personal' ? 'personal' : 'shared'),
+    mount,
+    manifest,
+    manifestError,
+    manifestText,
+    codeownersText,
+    workflowText,
+    files,
+    typeFiles,
+    dirs,
+    symlinks,
+    notes,
+    shebangs,
+    dirty,
+  };
 }
 
 /** Loads a read-only model of the workspace at `root` (the folder holding `mesh.yaml`). */
