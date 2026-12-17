@@ -1,10 +1,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { linksToEdit } from '../../../src/generate/links-to.js';
+import { brainFiles, sharedManifest } from '../../../src/render/brain.js';
 import { doctorCommand } from '../../../src/commands/doctor.js';
 import { main } from '../../../src/main.js';
 import { run as runCli, testCommands } from '../../helpers/cli.js';
-import { tempDir } from '../../helpers/fixtures.js';
+import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { fakeHost } from '../../helpers/host.js';
 import { captureIo } from '../../helpers/io.js';
 import { fullWorkspace, removePath } from '../../helpers/workspace.js';
@@ -159,5 +161,109 @@ describe('doctor and the host', () => {
     expect(r.code).toBe(1);
     expect(r.json().data.findings.map((f: { code: string }) => f.code)).toEqual(['brain-upgrade-available', 'brain-upgrade-available', 'push-rights-missing']);
     expect(r.json().data.counts).toEqual({ errors: 1, warnings: 0 });
+  });
+});
+
+describe('doctor --ci', () => {
+  const manifest = (id: string) => sharedManifest({ id, name: 'Team X', description: 'Team X notes.', owner: '@acme/x' });
+  async function repo(extra: Record<string, string> = {}, folder = 'brain-team-x', id = 'brain-team-x'): Promise<string> {
+    const dir = join(await tempDir(), folder);
+    await writeTree(dir, { ...Object.fromEntries(brainFiles(manifest(id))), ...extra });
+    return dir;
+  }
+  const ci = (dir: string, extra: string[] = [], commands?: Parameters<typeof runCli>[2]) => runCli(['doctor', '--ci', '--json', ...extra], dir, commands);
+  const note = (type: string, extra = '') => `---\ntype: ${type}\nsummary: A test note\n${extra}updated: 2026-11-21\n---\n# Test\n`;
+  type F = { code: string; severity: string; path: string | null; line?: number };
+
+  it('a new brain passes', async () => {
+    const r = await ci(await repo());
+    expect(r.code).toBe(0);
+    const d = r.json().data;
+    expect(d.brains).toEqual(['brain-team-x']);
+    expect(d.findings.filter((f: F) => f.severity !== 'info')).toEqual([]);
+    expect(d.counts).toEqual({ errors: 0, warnings: 0 });
+  });
+
+  it('data.root is the folder', async () => {
+    const dir = await repo();
+    expect((await ci(dir)).json().data.root).toBe(dir);
+  });
+
+  it('warns that the network checks were skipped', async () => {
+    const r = await ci(await repo());
+    expect(r.json().warnings).toContainEqual({ code: 'W_NETWORK_SKIPPED', message: 'owner and push-rights checks skipped: --ci' });
+  });
+
+  it('a disallowed person key fails', async () => {
+    const r = await ci(await repo({ 'notes/jane.md': note('person', 'salary: 3\n') }));
+    expect(r.code).toBe(1);
+    expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'person-key-not-allowed', path: 'notes/jane.md' }));
+  });
+
+  it('a broken link fails with a repo-relative path', async () => {
+    const r = await ci(await repo({ 'notes/a.md': note('note') + '\n[x](./gone.md)\n' }));
+    expect(r.code).toBe(1);
+    const f = r.json().data.findings.find((x: F) => x.code === 'link-broken');
+    expect(f.path).toBe('notes/a.md');
+    expect(f.line).toBeGreaterThan(0);
+  });
+
+  it('a link into another brain is only a warning', async () => {
+    const dir = join(await tempDir(), 'brain-team-x');
+    const files = brainFiles(manifest('brain-team-x'));
+    const edit = linksToEdit(files.get('brain.yaml')!, ['brain-other']);
+    if (!edit.ok) throw new Error('links_to edit failed');
+    await writeTree(dir, Object.fromEntries(files.set('brain.yaml', edit.text)));
+    await writeTree(dir, { 'sources/a.md': note('source') + '\n[x](../../brain-other/notes/x.md)\n' });
+    const r = await ci(dir);
+    expect(r.code).toBe(0);
+    expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'link-unmounted', severity: 'warning', path: 'sources/a.md' }));
+  });
+
+  it('other files under .github pass', async () => {
+    const r = await ci(await repo({ '.github/workflows/other.yml': 'name: other\n', '.github/dependabot.yml': 'version: 2\n' }));
+    expect(r.code).toBe(0);
+    expect(r.json().data.findings.filter((f: F) => f.severity !== 'info')).toEqual([]);
+  });
+
+  it('a hand-edited workflow fails', async () => {
+    const r = await ci(await repo({ '.github/workflows/brain-mesh.yml': 'name: edited\n' }));
+    expect(r.code).toBe(1);
+    expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'ci-workflow-outdated', path: '.github/workflows/brain-mesh.yml' }));
+  });
+
+  it('an id that differs from the folder name fails', async () => {
+    const r = await ci(await repo({}, 'brain-team-y'));
+    expect(r.code).toBe(1);
+    expect(r.json().data.findings.map((f: F) => f.code)).toContain('brain-id-mismatch');
+  });
+
+  it('a brain-level finding gets the path "."', async () => {
+    const r = await ci(await repo({}, 'brain-team-y'));
+    const paths = r.json().data.findings.map((f: F) => f.path);
+    expect(paths.every((p: string | null) => p === null || !p.startsWith('brains/'))).toBe(true);
+  });
+
+  it('no brain.yaml is E_NOT_A_BRAIN', async () => {
+    const dir = await tempDir();
+    const r = await ci(dir);
+    expect(r.code).toBe(1);
+    expect(r.json()).toMatchObject({ ok: false, error: { code: 'E_NOT_A_BRAIN', message: `no brain.yaml in ${dir}; run doctor --ci at the root of a brain repo` } });
+  });
+
+  it('rejects a brain argument and --fix', async () => {
+    const dir = await repo();
+    for (const extra of [['brain-team-x'], ['--fix']]) {
+      const r = await ci(dir, extra);
+      expect(r.code).toBe(2);
+      expect(r.json()).toMatchObject({ ok: false, error: { code: 'E_USAGE', message: '--ci checks the brain in this folder; it takes no brain and no --fix' } });
+    }
+  });
+
+  it('never calls the host', async () => {
+    const boom = () => { throw new Error('host called'); };
+    const host = new Proxy({}, { get: () => boom }) as unknown as Parameters<typeof doctorCommand>[0]['host'];
+    const r = await ci(await repo(), [], [doctorCommand({ host })]);
+    expect(r.code).toBe(0);
   });
 });

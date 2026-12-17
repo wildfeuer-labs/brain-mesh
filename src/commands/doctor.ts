@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { sortFindings, type Finding } from '../doctor/finding.js';
 import { fixGenerated, type FixedFile } from '../doctor/fix.js';
 import { hostChecks } from '../doctor/host-checks.js';
@@ -6,7 +8,7 @@ import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
-import { loadWorkspace, type WorkspaceModel } from '../workspace/load.js';
+import { loadBrainRepo, loadWorkspace, type WorkspaceModel } from '../workspace/load.js';
 
 export interface DoctorData {
   root: string;
@@ -35,6 +37,38 @@ function render(data: DoctorData): string {
   return lines.join('\n');
 }
 
+/** `brains/<id>/x` becomes `x` and `brains/<id>` becomes `.`; any other path stays. */
+function repoRelative(path: string | null, id: string): string | null {
+  if (path === null) return null;
+  const base = `brains/${id}`;
+  if (path === base) return '.';
+  return path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
+}
+
+/** `doctor --ci`: the brain repo in `cwd`, no workspace and no host. */
+async function ciRun(cwd: string, args: readonly string[], opts: Record<string, unknown>) {
+  if (args.length > 0 || opts.fix === true) {
+    throw new CliError(ErrorCode.Usage, '--ci checks the brain in this folder; it takes no brain and no --fix', ExitCode.Usage);
+  }
+  const hasManifest = await stat(join(cwd, 'brain.yaml')).then((s) => s.isFile(), () => false);
+  if (!hasManifest) {
+    throw new CliError(ErrorCode.NotABrain, `no brain.yaml in ${cwd}; run doctor --ci at the root of a brain repo`, ExitCode.Failure);
+  }
+  const ws = await loadBrainRepo(cwd);
+  const id = basename(cwd);
+  const findings = sortFindings(runChecks(ws).map((f) => ({ ...f, path: repoRelative(f.path, id) })));
+  const errors = findings.filter((f) => f.severity === 'error').length;
+  const data: DoctorData = {
+    root: cwd,
+    brains: [id],
+    findings,
+    counts: { errors, warnings: findings.filter((f) => f.severity === 'warning').length },
+    fixed: [],
+  };
+  const skipped: Warning = { code: 'W_NETWORK_SKIPPED', message: 'owner and push-rights checks skipped: --ci' };
+  return { data, text: render(data), warnings: [...ws.warnings, skipped], exitCode: errors > 0 ? ExitCode.Failure : ExitCode.Ok };
+}
+
 /** `doctor`: offline checks, then owner validity and push rights through `deps.host` (spec 8). */
 export function doctorCommand(deps: { host: Host }): CommandDef {
   return {
@@ -44,8 +78,10 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
       cmd.argument('[brain]', 'check only this brain');
       cmd.option('--fix', 'regenerate out-of-date generated content');
       cmd.option('--offline', 'skip checks that need the network');
+      cmd.option('--ci', 'check the brain repo in this folder, without a workspace; for CI');
     },
     run: async (ctx, args, opts) => {
+      if (opts.ci === true) return ciRun(ctx.cwd, args, opts);
       const root = await findWorkspaceRoot(ctx.cwd);
       if (root === null) {
         throw new CliError(ErrorCode.NoWorkspace, `no mesh.yaml found in ${ctx.cwd} or any parent folder`, ExitCode.Failure);
