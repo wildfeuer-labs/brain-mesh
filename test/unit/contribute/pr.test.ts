@@ -267,6 +267,15 @@ describe('the pull-request route', () => {
     expect(await snapshot(dir)).toEqual(before);
   });
 
+  it('the PR dry run reports the free branch', async () => {
+    const { root, bare, dir, commands } = await setup();
+    await git(bare, 'branch', BRANCH, 'main');
+    await addNote(root, dir);
+    const r = await commit(root, commands, '--dry-run', '-m', 'Add runner pools');
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.branch).toBe(`${BRANCH}-2`);
+  });
+
   it('dry run, PR route', async () => {
     const host = fakeHost();
     const { root, dir, commands } = await setup({ host });

@@ -129,6 +129,36 @@ describe('seeds in upgrade mode', () => {
     expect(await read(root, '.gitattributes')).toBe('* text=auto eol=lf\n*.psd binary\n');
   });
 
+  it('a plain render keeps the previous entry of an edited seed', async () => {
+    const root = await rendered();
+    const prev = (await readRecord(root))!.files.find((f) => f.path === '.gitattributes');
+    await write(root, '.gitattributes', '* text=auto eol=lf\n*.psd binary\n');
+    const core = await changedCore({ gitattributes: '* text=auto eol=lf\n*.png binary\n' });
+    const r = await renderWorkspace(root, { core });
+    expect(r.record.files.find((f) => f.path === '.gitattributes')).toEqual(prev);
+    const u = await renderWorkspace(root, { core, ...UPGRADE });
+    expect(u.changes.find((c) => c.path === '.gitattributes')).toMatchObject({ status: 'kept', handEdited: true });
+  });
+
+  it('a plain render records no entry for an edited seed it has never recorded', async () => {
+    const root = await rendered();
+    const record = (await readRecord(root))!;
+    await write(root, RECORD_PATH, JSON.stringify({ ...record, files: record.files.filter((f) => f.path !== '.gitattributes') }));
+    await write(root, '.gitattributes', '* text=auto eol=lf\n*.psd binary\n');
+    const core = await changedCore({ gitattributes: '* text=auto eol=lf\n*.png binary\n' });
+    const r = await renderWorkspace(root, { core });
+    expect(r.record.files.find((f) => f.path === '.gitattributes')).toBeUndefined();
+    const u = await renderWorkspace(root, { core, ...UPGRADE });
+    expect(u.changes.find((c) => c.path === '.gitattributes')).toMatchObject({ status: 'kept', handEdited: true });
+  });
+
+  it('a plain render still records a seed equal to the file', async () => {
+    const root = await rendered();
+    await write(root, '.gitattributes', '* text=auto eol=lf\r\n*.png binary\r\n');
+    const r = await renderWorkspace(root, { core: await changedCore({ gitattributes: '* text=auto eol=lf\n*.png binary\n' }) });
+    expect(r.record.files.find((f) => f.path === '.gitattributes')!.sha256).toBe(sha('* text=auto eol=lf\n*.png binary\n'));
+  });
+
   it('accepting app.json merges', async () => {
     const root = await rendered();
     await write(root, 'brains/.obsidian/app.json', '{"useMarkdownLinks": true, "theme": "obsidian"}\n');

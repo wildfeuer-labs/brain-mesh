@@ -239,6 +239,26 @@ describe('final-review fixes', () => {
     expect(r.written).toContain('AGENTS.md');
   });
 
+  it('a mixed-EOL .gitignore keeps its curated lines as they are', async () => {
+    const root = await fullWorkspace();
+    await render(root);
+    const mixed = 'mine\r\nother\n' + (await read(root, '.gitignore'));
+    await write(root, '.gitignore', mixed);
+    await render(root);
+    expect(await read(root, '.gitignore')).toBe(mixed);
+  });
+
+  it('a changed CRLF local skill is not reported as hand-edited', async () => {
+    const root = await fullWorkspace();
+    const skill = (body: string) => `---\r\nname: tool\r\ndescription: t\r\n---\r\n${body}\r\n`;
+    await writeFiles(root, { '.local/skills/tool/SKILL.md': skill('one') });
+    await render(root);
+    await write(root, '.local/skills/tool/SKILL.md', skill('two'));
+    const r = await render(root);
+    expect(r.written).toContain('.claude/skills/tool/SKILL.md');
+    expect(r.changes.filter((c) => c.handEdited).map((c) => c.path)).toEqual([]);
+  });
+
   it('the gitignore block leaves out refused paths', async () => {
     const root = await fullWorkspace();
     await writeFiles(root, {
@@ -283,6 +303,15 @@ describe('hook files', () => {
       ['.mesh/hooks/pre-commit', 'managed'],
     ]);
     expect((await read(root, '.mesh/hooks/pre-commit')).startsWith('#!/bin/sh\n')).toBe(true);
+  });
+
+  it.skipIf(process.platform === 'win32')('a dry run does not chmod an unchanged hook', async () => {
+    const root = await fullWorkspace();
+    await render(root);
+    const file = join(root, '.mesh', 'hooks', 'pre-commit');
+    await chmod(file, 0o644);
+    await renderWorkspace(root, { core: FIXTURE_CORE, write: false });
+    expect((await stat(file)).mode & 0o777).toBe(0o644);
   });
 
   it.skipIf(process.platform === 'win32')('pre-commit is executable', async () => {

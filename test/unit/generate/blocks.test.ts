@@ -68,8 +68,11 @@ describe('replaceBlock', () => {
     expect(replaceBlock(`${above}${O}\n- a\n${C}\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `${above}${O}\n- b\n${C}\n` });
   });
 
-  it('works on CRLF input and returns LF', () =>
-    expect(replaceBlock(`# T\r\n${O}\r\n- a\r\n${C}\r\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `# T\n${O}\n- b\n${C}\n` }));
+  it('keeps CRLF input CRLF', () =>
+    expect(replaceBlock(`# T\r\n${O}\r\n- a\r\n${C}\r\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `# T\r\n${O}\r\n- b\r\n${C}\r\n` }));
+
+  it('an existing block keeps its own line ending in a mixed file', () =>
+    expect(replaceBlock(`a\r\n${O}\n- a\n${C}\n`, 'index', '- b\n', 'append')).toEqual({ ok: true, text: `a\r\n${O}\n- b\n${C}\n` }));
 });
 
 describe('stripLinksToConflicts', () => {
@@ -116,4 +119,57 @@ describe('replaceBlock hash style', () => {
       ok: true,
       text: 'a\n\n# brain-mesh:managed\nnew\n# /brain-mesh:managed\nb\n',
     }));
+});
+
+describe('replaceBlock and code fences', () => {
+  const F = '```';
+  it('ignores block markers inside a closed fence', () => {
+    const t = `# Notes\n\n${F}\n${O}\nmy example\n${C}\n${F}\n`;
+    expect(replaceBlock(t, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `${t}\n${O}\nGEN\n${C}\n` });
+  });
+
+  it('replaces the real block when a fenced example precedes it', () => {
+    const fenced = `${F}\n${O}\nmy example\n${C}\n${F}\n`;
+    expect(replaceBlock(`${fenced}\n${O}\nOLD\n${C}\n`, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `${fenced}\n${O}\nGEN\n${C}\n` });
+  });
+
+  it('an unclosed fence does not hide the real block', () => {
+    const r = replaceBlock(`${F}\nx\n${O}\nOLD\n${C}\n`, 'index', 'GEN\n', 'append');
+    expect(r).toEqual({ ok: true, text: `${F}\nx\n${O}\nGEN\n${C}\n` });
+    expect(replaceBlock((r as { text: string }).text, 'index', 'GEN\n', 'append')).toEqual(r);
+  });
+
+  it('a stray fence paired with a later code block does not duplicate the block', () => {
+    const t = `${F}\nstray\n${O}\nOLD\n${C}\n\n${F}\ncode\n${F}\n`;
+    expect(replaceBlock(t, 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: t.replace('OLD', 'GEN') });
+  });
+
+  it('a stray fence above a block that holds its own fences still finds the block', () => {
+    const T = '<!-- brain-mesh:types -->';
+    const TC = '<!-- /brain-mesh:types -->';
+    const t = `# A\n${F}\nstray\n\n${T}\n${F}yaml\nx: 1\n${F}\n${TC}\n`;
+    expect(replaceBlock(t, 'types', 'new\n', 'append')).toEqual({ ok: true, text: `# A\n${F}\nstray\n\n${T}\nnew\n${TC}\n` });
+  });
+
+  it('hash style ignores fences', () =>
+    expect(replaceBlock(`${F}\n# brain-mesh:managed\nold\n# /brain-mesh:managed\n${F}\n`, 'managed', 'new\n', 'append', 'hash')).toEqual({
+      ok: true,
+      text: `${F}\n# brain-mesh:managed\nnew\n# /brain-mesh:managed\n${F}\n`,
+    }));
+});
+
+describe('line endings per line', () => {
+  it('keeps the ending of each curated line', () =>
+    expect(replaceBlock(`a\r\nb\n${O}\nOLD\n${C}\nc\n`, 'index', 'GEN\n', 'append')).toEqual({
+      ok: true,
+      text: `a\r\nb\n${O}\nGEN\n${C}\nc\n`,
+    }));
+
+  it('a new block takes the file\'s first line ending', () =>
+    expect(replaceBlock('a\r\nb\n', 'index', 'GEN\n', 'append')).toEqual({ ok: true, text: `a\r\nb\n\r\n${O}\r\nGEN\r\n${C}\r\n` }));
+
+  it('withEol leaves a mixed file alone', () => {
+    expect(withEol('a\nb\n', 'a\r\nb\n')).toBe('a\nb\n');
+    expect(withEol('a\nb\n', 'a\r\nb\r\n')).toBe('a\r\nb\r\n');
+  });
 });

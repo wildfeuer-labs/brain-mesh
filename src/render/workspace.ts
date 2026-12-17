@@ -411,12 +411,18 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
         keep(e, ok, seedSha);
         continue;
       }
-      if (opts.seeds === undefined || lf(current) === lf(e.content)) {
+      if (lf(current) === lf(e.content)) {
         recorded.push({ path: e.path, kind: 'seed', sha256: seedSha });
         continue;
       }
-      // Upgrade mode (chunk 11 plan, decision 4). Unchanged upstream: nothing to offer, the user's version stays.
       const old = prevEntry.get(e.path);
+      if (opts.seeds === undefined) {
+        // Outside upgrade the file stays as it is, and so does its record entry: recording the new seed's sha would
+        // make upgrade believe upstream hasn't changed, and never offer the new seed.
+        if (old !== undefined) recorded.push(old);
+        continue;
+      }
+      // Upgrade mode (chunk 11 plan, decision 4). Unchanged upstream: nothing to offer, the user's version stays.
       if (old !== undefined && old.sha256 === seedSha) {
         recorded.push(old);
         continue;
@@ -457,7 +463,7 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
     }
     // managed
     if (current !== null && (e.bytes ? current.equals(e.content) : lf(current) === lf(e.content))) {
-      if (e.executable) await makeExecutable(abs(e.path));
+      if (e.executable && doWrite) await makeExecutable(abs(e.path));
       recorded.push({ path: e.path, kind: 'managed', sha256: sha256(e.content) });
       continue;
     }
@@ -523,7 +529,7 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
 const OBSIDIAN_APP = 'brains/.obsidian/app.json';
 
 /** The seed's keys over the user's JSON object, keeping the user's other keys; the seed alone when either is not an object. */
-function mergeJson(current: string, seed: string): string {
+export function mergeJson(current: string, seed: string): string {
   const obj = (s: string): Record<string, unknown> | null => {
     try {
       const v: unknown = JSON.parse(s);

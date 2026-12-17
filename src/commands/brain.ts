@@ -19,7 +19,7 @@ import { findWorkspaceRoot } from '../workspace/find.js';
 import { editMesh, readMesh } from '../workspace/mesh-edit.js';
 import { assertConfigClean, assertEmptyRemote, assertGitIdentity } from '../workspace/repo.js';
 import { absoluteUrl, isNetworkUrl, repoNameFromUrl } from '../workspace/url.js';
-import { commitDirect } from './commit.js';
+import { assertOnMain, commitDirect } from './commit.js';
 import { record, renderingWorkspaceRoot } from './mount.js';
 
 const firstLine = (s: string) => s.trim().split('\n')[0]!.trim();
@@ -255,6 +255,8 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       }
 
       const route = mount.url === undefined ? 'direct' : 'pr';
+      // Before the write, and in a dry run: the direct commit would refuse anyway, after the files were written.
+      if (mount.url === undefined) await assertOnMain(dir, id);
       if (dryRun) {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: false });
         const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, pending: false, dryRun };

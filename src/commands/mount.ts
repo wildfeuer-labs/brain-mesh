@@ -145,7 +145,7 @@ export function mountCommand(deps: { host: Host }): CommandDef {
         // the original bytes, so a hand-formatted file stays as it was
         for (const [f, bytes] of before) {
           if (bytes !== null) await writeFile(join(root, f), bytes).catch(() => undefined);
-          else if (f === RECORD_PATH) await rm(join(root, f), { force: true }).catch(() => undefined); // the render wrote one where there was none
+          else await rm(join(root, f), { force: true }).catch(() => undefined); // the render wrote one where there was none
         }
         const failure = err instanceof CliError && err.code === ErrorCode.Git ? new CliError(err.code, `${err.message}; nothing was mounted`, err.exitCode) : err;
         throw await removeOrSay(dir, `brains/${id}/`, failure);

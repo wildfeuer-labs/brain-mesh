@@ -95,6 +95,9 @@ export async function readSkills(dir: string, origin: Origin): Promise<{ skills:
     if (!e.isDirectory() || e.name.startsWith('.')) continue;
     const path = `${e.name}/SKILL.md`;
     const files = await readTree(join(dir, e.name));
+    // SKILL.md is a text entry, recorded and compared as LF; the skill's other files are copied byte for byte.
+    const raw = files.get('SKILL.md');
+    if (raw !== undefined) files.set('SKILL.md', Buffer.from(raw.toString('utf8').replace(/\r\n/g, '\n'), 'utf8'));
     const skillMd = files.get('SKILL.md');
     if (skillMd === undefined) {
       problems.push({ path, message: 'SKILL.md is missing' });
@@ -115,7 +118,7 @@ export async function readAgents(dir: string, origin: Origin): Promise<{ agents:
   for (const e of await entries(dir)) {
     if (!e.isFile() || !e.name.endsWith('.md')) continue;
     const stem = e.name.slice(0, -'.md'.length);
-    const { data, body, error } = frontmatterOf(await readFile(join(dir, e.name), 'utf8'));
+    const { data, body, error } = frontmatterOf((await readFile(join(dir, e.name), 'utf8')).replace(/\r\n/g, '\n'));
     let why = error ?? nameProblem(data?.name, stem) ?? descriptionProblem(data?.description);
     const tools = data?.tools;
     if (why === null) {

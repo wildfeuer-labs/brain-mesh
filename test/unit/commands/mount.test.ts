@@ -310,6 +310,16 @@ describe('a failure after the clone', () => {
     expect(await exists(join(root, '.mesh', 'render.json'))).toBe(false);
   });
 
+  it('a failed commit removes config files the render created', async () => {
+    const { root, url } = await setup();
+    await failingHook(root);
+    await rm(join(root, 'AGENTS.md'));
+    const before = (await git(root, 'status', '--porcelain')).trim();
+    expect((await mount(root, url)).json().error.code).toBe('E_GIT');
+    expect(await exists(join(root, 'AGENTS.md'))).toBe(false);
+    expect((await git(root, 'status', '--porcelain')).trim()).toBe(before);
+  });
+
   it("a failed commit leaves the user's other staged files staged", async () => {
     const { root, url } = await setup();
     await failingHook(root);

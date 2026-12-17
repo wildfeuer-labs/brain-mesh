@@ -152,6 +152,10 @@ const CASES: Case[] = [
     name: 'conflict-markers (fenced example ignored)', code: null,
     patch: (r) => edit(r, `${P}/notes/build-glossary.md`, (t) => t + '\n```text\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> pr\n```\n'),
   },
+  {
+    name: 'conflict-markers (an unclosed fence does not hide a hunk)', code: 'conflict-markers', at: `${P}/notes/build-glossary.md`, line: 9,
+    patch: (r) => edit(r, `${P}/notes/build-glossary.md`, (t) => t + '\n```text\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> pr\n'),
+  },
   { name: 'area-readme-missing', code: 'area-readme-missing', at: `${P}/areas/people`, also: ['link-broken', 'link-broken'], patch: (r) => removePath(r, `${P}/areas/people/README.md`) },
   {
     name: 'type-folder-mismatch', code: 'type-folder-mismatch', at: `${P}/maps/ci-performance.md`,

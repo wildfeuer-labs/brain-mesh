@@ -74,6 +74,24 @@ describe('readAgents', () => {
   });
 });
 
+describe('line endings of skill and agent sources', () => {
+  it('readSkills reads a CRLF SKILL.md as LF and keeps other files byte for byte', async () => {
+    const dir = await tempDir('bm crlf skills ');
+    await writeTree(dir, { 'tool/SKILL.md': '---\r\nname: tool\r\ndescription: t\r\n---\r\nT\r\n', 'tool/run.sh': 'echo a\r\n' });
+    const { skills } = await readSkills(dir, 'local');
+    expect(skills[0]!.files.get('SKILL.md')!.toString('utf8')).toBe('---\nname: tool\ndescription: t\n---\nT\n');
+    expect(skills[0]!.files.get('run.sh')!.toString('utf8')).toBe('echo a\r\n');
+  });
+
+  it('readAgents reads CRLF as LF', async () => {
+    const dir = await tempDir('bm crlf agents ');
+    await writeTree(dir, { 'helper.md': '---\r\nname: helper\r\ndescription: h\r\ntools: [read]\r\n---\r\nBody\r\nmore\r\n' });
+    const { agents, problems } = await readAgents(dir, 'local');
+    expect(problems).toEqual([]);
+    expect(JSON.stringify(agents[0])).not.toContain('\\r');
+  });
+});
+
 describe('overlay', () => {
   const s = (name: string, origin: 'core' | 'local'): SkillSource => ({ name, origin, files: new Map() });
   it('local wins', () =>

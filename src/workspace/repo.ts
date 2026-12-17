@@ -42,7 +42,7 @@ export async function identityArgs(root: string): Promise<string[]> {
 /** The text outside the managed block of `.gitignore`, or null when the block cannot be told apart (e.g. conflict markers). */
 function outsideManagedBlock(text: string): string | null {
   const r = replaceBlock(text, 'managed', '', 'append', 'hash');
-  return r.ok ? r.text : null;
+  return r.ok ? r.text.replace(/\r\n/g, '\n') : null;
 }
 
 /** True when `.gitignore` differs from `HEAD` outside the managed block that `sync` and `init` regenerate. */
@@ -55,12 +55,30 @@ async function gitignoreEdited(root: string): Promise<boolean> {
   return a === null || b === null || a !== b;
 }
 
+/** True when `now` differs from `head` only in its top-level `brain_mesh:` line (line endings ignored). */
+export function pinOnlyChange(head: string, now: string): boolean {
+  const pin = /^brain_mesh:.*$/m;
+  // Trailing newlines don't count: git output read through execa has its last one stripped.
+  const norm = (t: string) => t.replace(/\r\n/g, '\n').replace(/\n+$/, '');
+  const a = norm(head);
+  const line = pin.exec(a)?.[0];
+  return line !== undefined && norm(now).replace(pin, line) === a;
+}
+
+/** The `brain_mesh` pin of `mesh.yaml` at `HEAD`, or null when there is none. */
+export async function headPin(root: string): Promise<string | null> {
+  const r = await git(root, ['show', 'HEAD:mesh.yaml']);
+  if (r.exitCode !== 0) return null;
+  const v = /^brain_mesh:[ \t]*["']?([^"'\s#]+)/m.exec(r.stdout)?.[1];
+  return v ?? null;
+}
+
 /**
  * Throws `E_WORKSPACE_DIRTY` when `mesh.yaml` or `.gitignore` has uncommitted changes: `command`
  * commits both, and would sweep the user's own edit into its commit. `AGENTS.md` is generated, so it doesn't
  * count. `.gitignore` counts only outside its managed block, which `sync` regenerates without committing.
  */
-export async function assertConfigClean(root: string, command: string): Promise<void> {
+export async function assertConfigClean(root: string, command: string, opts: { pinOnly?: boolean } = {}): Promise<void> {
   const out = await gitOk(root, ['status', '--porcelain', '-z', '--untracked-files=all', '--', 'mesh.yaml', '.gitignore']);
   const changed = new Set(
     out
@@ -69,6 +87,12 @@ export async function assertConfigClean(root: string, command: string): Promise<
       .map((e) => e.slice(3)),
   );
   if (changed.has('.gitignore') && !(await gitignoreEdited(root))) changed.delete('.gitignore');
+  // `upgrade` writes the pin before its commit; after a failed commit that pin alone is not the user's edit.
+  if (opts.pinOnly === true && changed.has('mesh.yaml')) {
+    const head = await git(root, ['show', 'HEAD:mesh.yaml']);
+    const now = await readFile(join(root, 'mesh.yaml'), 'utf8').catch(() => null);
+    if (head.exitCode === 0 && now !== null && pinOnlyChange(head.stdout, now)) changed.delete('mesh.yaml');
+  }
   const files = ['mesh.yaml', '.gitignore'].filter((f) => changed.has(f));
   if (files.length === 0) return;
   const many = files.length > 1;
