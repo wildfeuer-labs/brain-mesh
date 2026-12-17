@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import { replaceBlock } from '../generate/blocks.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 
@@ -181,7 +181,7 @@ export async function pullPush(root: string): Promise<{ pushed: boolean; warning
     } else {
       const push = await git(root, ['push', '-q'], { network: true });
       if (push.exitCode === 0) pushed = true;
-      else warnings.push({ code: 'W_PUSH_FAILED', message: `could not push: ${firstLine(push.stderr)}` });
+      else warnings.push({ code: 'W_PUSH_FAILED', message: `could not push: ${pushFailure(push.stderr)}` });
     }
   }
   return { pushed, warnings };

@@ -77,6 +77,14 @@ describe('brain new', () => {
     expect((await git(taken, 'rev-list', '--all', '--count')).trim()).toBe('0');
   });
 
+  it('a push GitHub refuses for want of the workflow scope names the gh command that fixes it', async () => {
+    const { base, root } = await setup();
+    const url = await emptyRemote(base, 'brain-ideas');
+    await writeFile(join(url, 'hooks', 'pre-receive'), '#!/bin/sh\necho "refusing to allow an OAuth App to create or update workflow .github/workflows/brain-mesh.yml without workflow scope" >&2\nexit 1\n', { encoding: 'utf8', mode: 0o755 });
+    const r = await brainNew(root, url, '--description', 'Ideas.');
+    expect(r.json().error, r.out).toMatchObject({ code: 'E_GIT', message: expect.stringContaining('gh auth refresh -h github.com -s workflow') });
+  });
+
   // The render reports write failures as warnings, so it can't be made to throw; a pre-push hook that
   // breaks mesh.yaml makes the editMesh after the push throw E_MESH_INVALID instead.
   it('a failure after the push names the mount command', async () => {

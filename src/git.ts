@@ -53,6 +53,19 @@ export async function gitOk(cwd: string, args: readonly string[], opts: GitOptio
   return r.stdout;
 }
 
+/**
+ * Why a push failed, for an error message. GitHub refuses a push that creates or changes a file in
+ * `.github/workflows/` when the OAuth token (often gh's, as git's credential helper) lacks the
+ * `workflow` scope; that rejection gets a hint that says how to fix it. Anything else is git's first
+ * stderr line.
+ */
+export function pushFailure(stderr: string): string {
+  if (/create or update workflow/i.test(stderr)) {
+    return 'GitHub refused it because the token lacks the workflow scope, which a push that adds or changes .github/workflows/ needs; run gh auth refresh -h github.com -s workflow and retry';
+  }
+  return firstLine(stderr);
+}
+
 /** True when `git status --porcelain` in `dir` prints anything. Throws when git fails. */
 export async function gitIsDirty(dir: string): Promise<boolean> {
   return (await gitOk(dir, ['status', '--porcelain'])).trim() !== '';
