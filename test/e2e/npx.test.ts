@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { execa } from 'execa';
 import { describe, expect, inject, it } from 'vitest';
 import { tempDir } from '../helpers/fixtures.js';
-import { npxEnv } from '../helpers/npx-env.js';
+import { npxOptions } from '../helpers/npx-env.js';
 import { PKG_VERSION } from '../helpers/version.js';
 import { fullWorkspace } from '../helpers/workspace.js';
 
@@ -12,10 +12,10 @@ describe('npx from the packed tarball', () => {
   it('runs version --json through npx from the packed tarball, cold then cached', async () => {
     const tarball = inject('tarball');
     const cwd = await tempDir('bm e2e-'); // contains a space
-    const env = npxEnv(join(cwd, 'npm cache'));
+    const npx = npxOptions(join(cwd, 'npm cache'));
     const timed = async () => {
       const t0 = performance.now();
-      const r = await execa('npx', ['-y', '--package', tarball, 'brain-mesh', 'version', '--json'], { cwd, env });
+      const r = await execa('npx', ['-y', '--package', tarball, 'brain-mesh', 'version', '--json'], { cwd, ...npx });
       return { r, ms: Math.round(performance.now() - t0) };
     };
     const cold = await timed();
@@ -31,7 +31,7 @@ describe('npx from the packed tarball', () => {
     const cwd = await tempDir('bm e2e-');
     const r = await execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'nope', '--json'], {
       cwd,
-      env: npxEnv(join(cwd, 'npm cache')),
+      ...npxOptions(join(cwd, 'npm cache')),
       reject: false,
     });
     expect(r.exitCode).toBe(2);
