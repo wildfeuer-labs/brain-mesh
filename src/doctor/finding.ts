@@ -15,7 +15,7 @@ export interface Finding {
 
 export function finding(
   code: CheckCode,
-  f: { brain: string | null; path: string | null; line?: number; message: string },
+  f: { brain: string | null; path: string | null; line?: number; message: string; fixable?: boolean },
 ): Finding {
   const out: Finding = {
     code,
@@ -23,7 +23,7 @@ export function finding(
     brain: f.brain,
     path: f.path,
     message: f.message,
-    fixable: isFixable(code),
+    fixable: f.fixable ?? isFixable(code),
   };
   if (f.line !== undefined) out.line = f.line;
   return out;

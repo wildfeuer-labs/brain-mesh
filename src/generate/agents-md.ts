@@ -3,7 +3,7 @@ import type { BrainManifest } from '../schemas/brain.js';
 import { BASE_FIELDS } from '../types/builtin.js';
 import { typesOf } from '../types/brain-types.js';
 import type { FieldSpec, NoteType, TypeSet } from '../types/model.js';
-import { replaceBlock } from './blocks.js';
+import { removeBlock, replaceBlock } from './blocks.js';
 import { planned, type Generator, type PlannedFile } from './planned.js';
 
 const FRONTMATTER = '- Every note has YAML frontmatter with `type`, `summary` (one specific sentence) and `updated` (YYYY-MM-DD, set on every write).';
@@ -82,7 +82,8 @@ export const agentsGenerator: Generator = (_ws, b, manifest) => {
   const problems: Finding[] = [];
   const current = b.notes.find((n) => n.path === 'AGENTS.md')?.text ?? null;
   const result = replaceBlock(current ?? '', 'agents', agentsBlock(manifest), 'prepend');
-  const full = result.ok && manifest.schema >= 2 ? replaceBlock(result.text, 'types', typesBlock(manifest, typesOf(b)), 'append') : result;
+  // Schema 2 appends the types block; schema 1 has none, so a stray one (a downgraded brain) is removed.
+  const full = !result.ok ? result : manifest.schema >= 2 ? replaceBlock(result.text, 'types', typesBlock(manifest, typesOf(b)), 'append') : removeBlock(result.text, 'types');
   if (full.ok) files.push(planned('agents-md-outdated', b, 'AGENTS.md', current, full.text));
   else problems.push(finding('generated-block-invalid', { brain: b.id, path: `${b.dir}/AGENTS.md`, message: full.reason }));
   if (!b.files.includes('CLAUDE.md')) files.push(planned('claude-md-missing', b, 'CLAUDE.md', null, '@AGENTS.md\n'));

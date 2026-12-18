@@ -10,7 +10,7 @@ This guide takes you from nothing to a working brain-mesh workspace: a personal 
   git config --global user.name "Your Name"
   git config --global user.email you@example.com
   ```
-- **The GitHub CLI (`gh`), logged in.** Run `gh auth login` once and accept the default scopes (`repo`, `read:org`); brain-mesh needs nothing more.
+- **The GitHub CLI (`gh`), logged in with the `workflow` scope.** Run `gh auth login -s workflow` once; with the default scopes (`repo`, `read:org`) plus `workflow`, brain-mesh needs nothing more. Already logged in? Add the scope with `gh auth refresh -h github.com -s workflow`. A shared brain carries a GitHub Actions workflow, and GitHub refuses a push that adds or changes one when the token lacks `workflow`.
 - **Claude Code or VS Code with GitHub Copilot.**
 - **Obsidian** (optional), to read and browse the brains.
 
@@ -118,6 +118,12 @@ brain-mesh brain new <git url of the empty repo> --description "What this brain 
 
 This pushes the brain template to the repo and mounts it to contribute. Teammates mount it with the URL.
 
+### CI check for the brain
+
+A shared brain on schema 2 or later has the workflow `.github/workflows/brain-mesh.yml`. It runs `brain-mesh doctor --ci` on every pull request, using the latest published brain-mesh release. The file arrives with `brain new`, with `brain upgrade` from schema 1, or with the next `doctor --fix`.
+
+To make the check count, require the `doctor` check of the brain-mesh workflow as a status check on `main` (GitHub: Settings, Branches). It appears in the list of checks only after its first run, so open a pull request first. The check runs the same rules as `doctor`, without a workspace. Owner and push-rights checks run on contributors' machines, not in CI.
+
 ## 8. A second machine
 
 Clone your workspace repo, install the version pinned in its `mesh.yaml`, then restore the workspace in the clone:
@@ -186,6 +192,7 @@ Then:
 | `brain-mesh` isn't found after installing | npm's global folder isn't on your `PATH`: `npm prefix -g` shows where it is. Opening a new terminal often fixes it. |
 | `E_GH_AUTH`, "gh is not logged in" | Run `gh auth login`. |
 | `E_GH_MISSING` | Install the GitHub CLI and log in. |
+| `E_GIT`, "the token lacks the workflow scope" | Run `gh auth refresh -h github.com -s workflow`, then the command again. A push that adds or changes `.github/workflows/brain-mesh.yml` needs that scope. |
 | `init` can't create the repo | Your organisation may block repos in your namespace: create an empty repo elsewhere and use `--remote <url>`. |
 | `W_NPX_WARM_FAILED` | Harmless: the first agent call takes a few seconds longer. |
 | `E_NO_REGISTRY` | The workspace has no registry. Run `brain-mesh registry use <url>`. |

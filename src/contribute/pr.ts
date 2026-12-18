@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { CommitData } from '../commands/commit.js';
 import { fixGenerated } from '../doctor/fix.js';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import type { Host } from '../host/host.js';
 import { checkPushRights } from '../mount/rights.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
@@ -152,7 +152,7 @@ export async function contributePr(o: {
     }
     const push = await git(dir, ['push', '-q', '-u', 'origin', branch], { network: true });
     if (push.exitCode !== 0) {
-      return await fail(new CliError(ErrorCode.Git, `the push of ${branch} to ${o.url} failed: ${firstLine(push.stderr)}`), `. Your changes are back, uncommitted, in brains/${id}/`);
+      return await fail(new CliError(ErrorCode.Git, `the push of ${branch} to ${o.url} failed: ${pushFailure(push.stderr)}`), `. Your changes are back, uncommitted, in brains/${id}/`);
     }
   } catch (err) {
     if (restored) throw err;

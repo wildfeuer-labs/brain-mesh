@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { parseNote } from '../brain/note.js';
 import { agentsGenerator } from '../generate/agents-md.js';
+import { ciWorkflowText } from '../generate/ci-workflow.js';
 import { codeownersGenerator } from '../generate/codeowners.js';
 import { mocGenerator } from '../generate/moc.js';
 import { SUPPORTED_SCHEMA, type BrainManifest } from '../schemas/brain.js';
@@ -66,7 +67,7 @@ export function typesReadmeText(templatesDir: string = packageCore().templatesDi
 
 /**
  * Every file of a new brain, brain-relative path → text, sorted: `brain.yaml`, `AGENTS.md`,
- * `CLAUDE.md`, `index.md`, `types/README.md` (schema 2 and up), an empty `<folder>/.gitkeep` per folder of `BRAIN_FOLDERS` and, when shared, `CODEOWNERS`. The generated parts come from the
+ * `CLAUDE.md`, `index.md`, `types/README.md` (schema 2 and up), an empty `<folder>/.gitkeep` per folder of `BRAIN_FOLDERS` and, when shared, `CODEOWNERS` and (schema 2 and up) `.github/workflows/brain-mesh.yml`. The generated parts come from the
  * chunk 4 generators run on the empty brain, so a new brain passes `doctor` as it is.
  * It takes no version, so brain content cannot depend on the core version (ADR 0001).
  */
@@ -82,6 +83,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
     manifestError: null,
     manifestText,
     codeownersText: null,
+    workflowText: null,
     files: m.schema >= 2 ? ['AGENTS.md', 'brain.yaml', 'types/README.md'] : ['AGENTS.md', 'brain.yaml'],
     typeFiles: new Map(),
     dirs: [],
@@ -105,6 +107,7 @@ export function brainFiles(m: BrainManifest, templatesDir: string = packageCore(
   for (const generate of [agentsGenerator, mocGenerator, codeownersGenerator]) {
     for (const f of generate(ws, b, m).files) out.set(f.path.slice(b.dir.length + 1), f.next);
   }
+  if (m.type === 'shared' && m.schema >= 2) out.set('.github/workflows/brain-mesh.yml', ciWorkflowText(templatesDir));
   if (m.schema >= 2) out.set('types/README.md', typesReadmeText(templatesDir));
   for (const folder of BRAIN_FOLDERS[m.type]) out.set(`${folder}/.gitkeep`, '');
   return new Map([...out].sort(([x], [y]) => byString(x, y)));

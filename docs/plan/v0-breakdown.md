@@ -126,7 +126,7 @@ Small fixes the chunk 3 final review raised and left open; none blocks chunk 4.
 - [x] Dot folders under `areas/` (e.g. `areas/.trash/`) count as areas and get `area-readme-missing`; skip them like other dot folders. (Fixed in chunk 13.)
 - [x] Notes in `inbox/` are fully parsed although no check reads them (a 70 MB inbox took 22 s); skip parsing ignored places and keep `text` only where a check needs it. (Chunk 13: won't fix. `search` reads inbox notes, and the ask skill answers from them.)
 - [x] `--offline` is rejected as an unknown option until chunk 8; accepting it as a no-op would be harmless. (Chunk 8: `doctor --offline` exists.)
-- [ ] `src/brain/frontmatter.ts` and `src/doctor/checks/safety.ts` contain literal BOM characters; write them as `'﻿'`.
+- [x] `src/brain/frontmatter.ts` and `src/doctor/checks/safety.ts` contain literal BOM characters; write them as `'﻿'`. (Fixed in chunk 18.)
 
 ## Deferred minors from chunk 4
 
@@ -137,7 +137,7 @@ Small fixes the chunk 4 final review raised and left open.
 - [x] Healing a `links_to`-only conflict moves the key to the end of `brain.yaml` (Ruling 10 says it keeps its position). (Fixed in chunk 17.)
 - [x] `withEol` turns every line CRLF in a mixed-EOL file once, curated LF lines included. (Fixed in hardening 2.)
 - [x] Marker lines inside a code fence count as real `brain-mesh` markers in `replaceBlock` (fenced examples are now ignored by `conflict-markers` only). (Fixed in hardening 2: closed fences only, in both.)
-- [ ] `conflict-markers` is `fixable: false` even when the hunk is inside a generated block, which `--fix` heals; set `fixable` per finding.
+- [x] `conflict-markers` is `fixable: false` even when the hunk is inside a generated block, which `--fix` heals; set `fixable` per finding. (Fixed in chunk 18.)
 - [ ] The generated `AGENTS.md` rule text is a plain constant; key it by brain `schema` and pin it with a snapshot so wording edits in later core versions do not churn brains (ADR 0001).
 - [x] `linksToFor` can put `personal` into a shared brain's `links_to` when it wrongly links to the personal brain; exclude it. (Fixed in chunk 15.)
 - [x] A conflict in curated text still gets its file rewritten for the block below it (the hunk itself is kept byte for byte). (Closed in hardening 2: the hunk is kept byte for byte and `doctor` reports it.)

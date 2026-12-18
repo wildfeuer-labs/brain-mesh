@@ -1,7 +1,6 @@
 import { posix } from 'node:path';
 import { classifyTarget } from '../../brain/links.js';
-import type { Link } from '../../brain/links.js';
-import { typesOf } from '../../types/brain-types.js';
+import { noteType, typesOf } from '../../types/brain-types.js';
 import { linkFields } from '../../types/validate.js';
 import type { WorkspaceModel } from '../../workspace/load.js';
 import { finding, type Finding } from '../finding.js';
@@ -31,10 +30,10 @@ export function linkChecks(ws: WorkspaceModel): Finding[] {
     for (const note of b.notes) {
       if (placeOf(note.path).kind === 'ignored') continue;
       const from = wsPath(b.dir, note.path);
-      const type = typeof note.frontmatter?.type === 'string' ? types.get(note.frontmatter.type) : undefined;
+      const type = noteType(types, note);
       // `link` fields of the note's type count like links in its text, but have no line.
-      const fieldLinks = type !== undefined && note.frontmatter !== null ? linkFields(note.frontmatter, type).map((f) => ({ url: f.value })) : [];
-      for (const link of [...note.links, ...fieldLinks] as (Link | { url: string; line?: undefined })[]) {
+      const fieldLinks = type !== undefined && note.frontmatter !== null ? linkFields(note.frontmatter, type).map((f): { url: string; line?: number } => ({ url: f.value })) : [];
+      for (const link of [...note.links, ...fieldLinks]) {
         const target = classifyTarget(link.url);
         if (target.kind !== 'path') continue;
         const base = link.line === undefined ? { brain: b.id, path: from } : { brain: b.id, path: from, line: link.line };

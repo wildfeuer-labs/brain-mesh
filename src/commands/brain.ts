@@ -4,7 +4,7 @@ import { undoFailedUpgrade, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { prSlug } from '../contribute/slug.js';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
@@ -34,7 +34,7 @@ async function pushToOrigin(dir: string, url: string): Promise<void> {
   const push = await git(dir, ['push', '-q', '-u', 'origin', 'main'], { network: true });
   if (push.exitCode !== 0) {
     await git(dir, ['remote', 'remove', 'origin']);
-    throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${firstLine(push.stderr)}`);
+    throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${pushFailure(push.stderr)}`);
   }
   // A clone gets origin/HEAD from the remote; a pushed brain has to set it, or sync's branch check never fires.
   await git(dir, ['remote', 'set-head', 'origin', 'main']);

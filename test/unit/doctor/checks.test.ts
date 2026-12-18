@@ -379,6 +379,35 @@ describe('runChecks', () => {
   });
 });
 
+describe('conflict-markers fixability', () => {
+  const hunk = (ours: string, theirs: string) => `<<<<<<< HEAD\n${ours}=======\n${theirs}>>>>>>> pr\n`;
+  const glossary = '- [Build glossary](build-glossary.md) — We use one glossary for build terms\n';
+  const conflict = async (root: string) => runChecks(await loadWorkspace(root)).find((x) => x.code === 'conflict-markers')!;
+
+  it('a conflict inside a generated MOC block is fixable', async () => {
+    const root = await fullWorkspace();
+    await edit(root, `${P}/notes/README.md`, (t) => t.replace(glossary, hunk(glossary, '- [Extra](extra.md) — A test note\n')));
+    await writeFiles(root, { [`${P}/notes/extra.md`]: note('note') });
+    const f = await conflict(root);
+    expect(f.fixable).toBe(true);
+    expect(f.message).toBe('unresolved merge-conflict markers in generated content; run brain-mesh doctor --fix');
+  });
+
+  it('a conflict in curated text is not fixable', async () => {
+    const root = await fullWorkspace();
+    await edit(root, `${P}/notes/README.md`, (t) => t.replace('# Notes\n', `# Notes\n\n${hunk('a\n', 'b\n')}`));
+    const f = await conflict(root);
+    expect(f.fixable).toBe(false);
+    expect(f.message).toBe('unresolved merge-conflict markers');
+  });
+
+  it('a links_to-only conflict in brain.yaml is fixable', async () => {
+    const root = await fullWorkspace();
+    await edit(root, `${P}/brain.yaml`, (t) => t.replace(/^links_to:.*$/m, '<<<<<<< HEAD\nlinks_to: [brain-handbook]\n=======\nlinks_to: [brain-other]\n>>>>>>> pr'));
+    expect((await conflict(root)).fixable).toBe(true);
+  });
+});
+
 describe('type-unknown message', () => {
   it('lists every type the brain knows, sorted', async () => {
     const root = await fullWorkspace();

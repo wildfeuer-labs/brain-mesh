@@ -12,7 +12,7 @@ export interface FrontmatterSplit {
 
 /** Splits a leading `---` YAML block from a note. The first line must be exactly `---`. */
 export function splitFrontmatter(text: string): FrontmatterSplit {
-  const src = text.startsWith('﻿') ? text.slice(1) : text;
+  const src = text.startsWith('\uFEFF') ? text.slice(1) : text;
   const open = /^---\r?\n/.exec(src);
   if (!open) return { yaml: null, body: src, bodyStartLine: 1, unterminated: false };
 

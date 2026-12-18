@@ -23,7 +23,7 @@ const doctorErrors = async (root: string) => {
   const d = await run(['doctor', '--json'], root);
   return [d.json().data.counts.errors, d.out] as const;
 };
-const SHARED_FILES = ['AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', 'areas/.gitkeep', 'brain.yaml', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep', 'types/README.md'];
+const SHARED_FILES = ['.github/workflows/brain-mesh.yml', 'AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', 'areas/.gitkeep', 'brain.yaml', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep', 'types/README.md'];
 
 describe('brain new', () => {
   it('brain new <url>', async () => {
@@ -75,6 +75,14 @@ describe('brain new', () => {
     expect(await read(root, 'mesh.yaml')).toBe(mesh);
     expect(await readdir(join(root, 'brains', 'brain-taken'))).toEqual([]);
     expect((await git(taken, 'rev-list', '--all', '--count')).trim()).toBe('0');
+  });
+
+  it('a push GitHub refuses for want of the workflow scope names the gh command that fixes it', async () => {
+    const { base, root } = await setup();
+    const url = await emptyRemote(base, 'brain-ideas');
+    await writeFile(join(url, 'hooks', 'pre-receive'), '#!/bin/sh\necho "refusing to allow an OAuth App to create or update workflow .github/workflows/brain-mesh.yml without workflow scope" >&2\nexit 1\n', { encoding: 'utf8', mode: 0o755 });
+    const r = await brainNew(root, url, '--description', 'Ideas.');
+    expect(r.json().error, r.out).toMatchObject({ code: 'E_GIT', message: expect.stringContaining('gh auth refresh -h github.com -s workflow') });
   });
 
   // The render reports write failures as warnings, so it can't be made to throw; a pre-push hook that

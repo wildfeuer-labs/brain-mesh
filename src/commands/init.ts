@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Option } from 'commander';
 import { runChecks } from '../doctor/run.js';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import type { Host } from '../host/host.js';
 import type { CommandDef } from '../main.js';
 import { loadRegistry } from '../registry/cache.js';
@@ -168,7 +168,7 @@ export function initCommand(deps: { host: Host; warm?: Warm }): CommandDef {
       if (push.exitCode !== 0) {
         throw new CliError(
           ErrorCode.Git,
-          `the workspace is committed in ${root}, but the push to ${remote} failed: ${firstLine(push.stderr)}. Fix that, then run git push -u origin main there`,
+          `the workspace is committed in ${root}, but the push to ${remote} failed: ${pushFailure(push.stderr)}. Fix that, then run git push -u origin main there`,
         );
       }
 

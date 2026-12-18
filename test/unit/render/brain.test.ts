@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { ciWorkflowText } from '../../../src/generate/ci-workflow.js';
 import { brainFiles, manifestYaml, personalManifest, sharedManifest } from '../../../src/render/brain.js';
 import { SharedBrainManifestSchema, type BrainManifest } from '../../../src/schemas/brain.js';
 import { read, run, write } from '../../helpers/cli.js';
@@ -49,6 +50,12 @@ describe('brainFiles', () => {
 
   it('shared brain files', () =>
     expect([...brainFiles(SRE).keys()]).toEqual(['AGENTS.md', 'CLAUDE.md', 'CODEOWNERS', 'areas/.gitkeep', 'brain.yaml', 'index.md', 'maps/.gitkeep', 'notes/.gitkeep', 'projects/.gitkeep', 'sources/.gitkeep']));
+
+  it('a new shared brain has the workflow, a new personal brain has none', () => {
+    expect(brainFiles({ ...SRE, schema: 2 }).get('.github/workflows/brain-mesh.yml')).toBe(ciWorkflowText());
+    expect(brainFiles(personalManifest('octo')).has('.github/workflows/brain-mesh.yml')).toBe(false);
+    expect(brainFiles(SRE).has('.github/workflows/brain-mesh.yml')).toBe(false); // schema 1
+  });
 
   it('personal brain files', () => {
     const files = brainFiles(personalManifest('octo-user'));

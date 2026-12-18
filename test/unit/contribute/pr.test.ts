@@ -163,6 +163,17 @@ describe('the pull-request route', () => {
     expect(await localMesh(dir)).toBe('');
   });
 
+  it('a push GitHub refuses for want of the workflow scope names the gh command that fixes it', async () => {
+    const { root, bare, dir, commands } = await setup();
+    const hook = join(bare, 'hooks', 'pre-receive');
+    await writeFile(hook, '#!/bin/sh\necho "refusing to allow an OAuth App to create or update workflow .github/workflows/brain-mesh.yml without workflow scope" >&2\nexit 1\n', 'utf8');
+    await chmod(hook, 0o755);
+    await addNote(root, dir);
+    const r = await commit(root, commands, '-m', 'Add runner pools');
+    expect(r.json().error, r.out).toMatchObject({ code: 'E_GIT', message: expect.stringContaining('gh auth refresh -h github.com -s workflow') });
+    expect(r.json().error.message).toContain('workflow scope');
+  });
+
   it('PR fails', async () => {
     const host = fakeHost({ prError: new CliError('E_PR_CREATE', 'boom') });
     const { root, bare, dir, commands } = await setup({ host });

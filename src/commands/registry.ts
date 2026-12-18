@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import type { Host, SettingOutcome } from '../host/host.js';
 import { packageVersion } from '../meta.js';
 import { registryFiles } from '../registry/scaffold.js';
@@ -191,7 +191,7 @@ async function pushNewRegistry(url: string, identity: string[]): Promise<string>
     await gitOk(dir, [...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', 'Set up brain-mesh registry']);
     const commit = await gitOk(dir, ['rev-parse', 'HEAD']);
     const push = await git(dir, ['push', '-q', url, 'main'], { network: true });
-    if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${push.stderr.trim().split('\n')[0]}`);
+    if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push to ${url} failed: ${pushFailure(push.stderr)}`);
     return commit;
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse, stringify } from 'yaml';
-import { git, gitOk } from '../git.js';
+import { git, gitOk, pushFailure } from '../git.js';
 import type { Host } from '../host/host.js';
 import { CliError, ErrorCode, type Warning } from '../output.js';
 import { SharedBrainManifestSchema } from '../schemas/brain.js';
@@ -131,7 +131,7 @@ export async function registerBrain(o: { root: string; id: string; update: boole
     await gitOk(work, ['add', '--', `brains/${id}.yaml`]);
     await gitOk(work, [...identity, '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', message]);
     const push = await git(work, ['push', '-q', 'origin', branch], { network: true });
-    if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push of ${branch} to ${cloneUrl} failed: ${firstLine(push.stderr)}`);
+    if (push.exitCode !== 0) throw new CliError(ErrorCode.Git, `the push of ${branch} to ${cloneUrl} failed: ${pushFailure(push.stderr)}`);
     const body = `${entry.description}\n\nOwner: ${entry.owner}`;
     let pr: { number: number; url: string };
     try {

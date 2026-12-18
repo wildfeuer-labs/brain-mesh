@@ -52,6 +52,16 @@ describe('agentsGenerator', () => {
     );
   });
 
+  it('removes a stray types block from a schema-1 AGENTS.md', async () => {
+    const root = await fullWorkspace();
+    await write(root, `${P}/AGENTS.md`, '## Brain-specific notes\n');
+    const plain = planGenerated(await loadWorkspace(root), 'brain-team-platform').files.find((f) => f.path === `${P}/AGENTS.md`)!;
+    await write(root, `${P}/AGENTS.md`, `${plain.next}\n<!-- brain-mesh:types -->\nx\n<!-- /brain-mesh:types -->\n`);
+    const file = planGenerated(await loadWorkspace(root), 'brain-team-platform').files.find((f) => f.path === `${P}/AGENTS.md`)!;
+    expect(file.code).toBe('agents-md-outdated');
+    expect(file.next).toBe(plain.next);
+  });
+
   it('missing CLAUDE.md', async () => {
     const root = await fullWorkspace();
     await removePath(root, 'brains/brain-ideas/CLAUDE.md');

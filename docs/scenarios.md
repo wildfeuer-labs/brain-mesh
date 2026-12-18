@@ -42,6 +42,7 @@ The runner prints this list at the end of every run. [releasing.md](releasing.md
 - C1–C3: VS Code Copilot smoke test ([below](#copilot-smoke-test)).
 - M3: Obsidian open while mounting and unmounting.
 - Auto-approve: folder trust and the `permissions.allow` rules.
+- CI1: the brain's GitHub Actions check fails a bad pull request and passes a fixed one.
 
 ### Setup
 
@@ -85,6 +86,20 @@ If `.git/` contents show up, the vault template adds `.git` to `userIgnoreFilter
 - before the folder is trusted, the rules are ignored and `claude -p` reads files instead of searching (this is why the guide says to trust the folder);
 - after trusting it, `claude -p` runs the pinned `search … --json` with no approval prompt;
 - the answer cites the notes it found.
+
+## Brain CI
+
+### CI1 The brain's check on a pull request
+
+The workflow installs `brain-mesh-ai-workspace@latest`, and alphas publish to `next`. So run CI1 right after the release is promoted to `latest` ([releasing.md](releasing.md#promoting-an-alpha-to-latest)). A failure is fixed in the next version.
+
+**Steps:** record the scopes `gh auth status` lists in the run log. Use a scratch shared brain on GitHub, created with `bm brain new` so it has `.github/workflows/brain-mesh.yml`. Open a pull request that adds a person note (`type: person`) with a frontmatter key outside the allowed set, for example `salary:`. Wait for the check. Now that it has run once, make the `doctor` check of the brain-mesh workflow a required check on `main`. Then push a commit that removes the key, and wait again.
+
+**Pass when:**
+- with a token that lacks the `workflow` scope (for example after `gh auth refresh -h github.com -r workflow`; add it back afterwards), `bm brain new` fails with `E_GIT` and a message that names `gh auth refresh -h github.com -s workflow`;
+- the check fails on the first push, and its log shows `person-key-not-allowed`;
+- the check passes after the fix;
+- the log shows `doctor --ci` ran from the pull request's checkout, with the warning `owner and push-rights checks skipped: --ci` and no owner-not-found or owner-no-write finding.
 
 ## Copilot smoke test
 

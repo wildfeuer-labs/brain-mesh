@@ -30,15 +30,20 @@ function fromBuiltin(b: BuiltinType, template: Template): NoteType {
 
 type Declared = { kind?: FieldSpec['kind']; required?: boolean; values?: string[] };
 
+/** A field spec from a declaration that has a kind. */
+function fieldSpec(d: Declared & { kind: FieldSpec['kind'] }): FieldSpec {
+  const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
+  if (d.values !== undefined) spec.values = d.values;
+  return spec;
+}
+
 /** Fields of a custom type, or the reason the definition is invalid. */
 function customFields(declared: [string, Declared][]): Map<string, FieldSpec> | string {
   const fields = new Map<string, FieldSpec>();
   for (const [name, d] of declared) {
     if (BASE_FIELDS.includes(name)) return `field ${name} is a base field of every note and cannot be declared by a custom type`;
     if (d.kind === undefined) return `field ${name} needs a kind`;
-    const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
-    if (d.values !== undefined) spec.values = d.values;
-    fields.set(name, spec);
+    fields.set(name, fieldSpec({ ...d, kind: d.kind }));
   }
   return fields;
 }
@@ -57,9 +62,7 @@ function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, D
     const have = fields.get(name);
     if (have === undefined) {
       if (d.kind === undefined) return `field ${name} needs a kind`;
-      const spec: FieldSpec = { kind: d.kind, required: d.required ?? false };
-      if (d.values !== undefined) spec.values = d.values;
-      fields.set(name, spec);
+      fields.set(name, fieldSpec({ ...d, kind: d.kind }));
       continue;
     }
     if (d.kind !== undefined && d.kind !== have.kind) return `field ${name} is a ${have.kind} field of the built-in type; an extension cannot change its kind`;
@@ -92,11 +95,13 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
 
   const invalid = (path: string, message: string): void => void problems.push({ code: 'type-definition-invalid', path, message });
   const templates = new Set<string>();
+  const declared = new Set<string>();
   for (const entry of [...i.typesEntries].sort()) {
     if (!entry.startsWith(TYPES_DIR)) continue;
     const rest = entry.slice(TYPES_DIR.length);
     if (rest.includes('/')) invalid(entry, `${entry}: types/ is a flat folder; subfolders are not allowed`);
-    else if (rest === 'README.md' || rest.endsWith('.yaml')) continue;
+    else if (rest.endsWith('.yaml')) declared.add(rest.slice(0, -'.yaml'.length));
+    else if (rest === 'README.md') continue;
     else if (rest.endsWith('.md') && KEBAB.test(rest.slice(0, -3))) templates.add(rest.slice(0, -3));
     else if (rest.endsWith('.md')) invalid(entry, `${entry}: a type name is lowercase kebab-case`);
     else invalid(entry, `${entry}: types/ holds README.md, <name>.yaml and <name>.md only`);
@@ -141,7 +146,7 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
     } else if (builtin !== undefined) {
       const t = types.get(name);
       if (t !== undefined && t.origin === 'builtin') t.template = { kind: 'brain', path };
-    } else if (!defined.has(name)) {
+    } else if (!defined.has(name) && !declared.has(name)) {
       problems.push({ code: 'type-template-orphan', path, message: `${path} has no type definition; add types/${name}.yaml or remove it` });
     }
   }

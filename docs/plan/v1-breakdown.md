@@ -24,6 +24,8 @@ Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registr
 
 Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them; R5 runs on the next alpha.
 
+Chunk 18 status: Code done: `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. CI1 runs right after the release is promoted to `latest`, because the workflow installs `latest` (see [releasing.md](../releasing.md#promoting-an-alpha-to-latest)); a failure is fixed in the next version.
+
 Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunk 17 in the next alpha.
 
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
@@ -53,13 +55,13 @@ Upgrade:
 
 Type definitions and doctor:
 
-- [ ] An unreadable `types/x.yaml` also gives a spurious orphan-template warning for `types/x.md`.
-- [ ] A brain without a readable `brain.yaml` that has `types/` also gets `types-schema-too-old`.
-- [ ] A field named `kind` in a definition gets a misleading "unknown kind" message.
+- [x] An unreadable `types/x.yaml` also gives a spurious orphan-template warning for `types/x.md`. (Fixed in chunk 18.)
+- [x] A brain without a readable `brain.yaml` that has `types/` also gets `types-schema-too-old`. (Fixed in chunk 18.)
+- [x] A field named `kind` in a definition gets a misleading "unknown kind" message. (Fixed in chunk 18.)
 - [ ] Passing both `types/sub` and `types/sub/x.yaml` can report the same cause twice.
-- [ ] `doctor` doesn't flag a stray `brain-mesh:types` block in a schema-1 brain's `AGENTS.md` (only after a hand downgrade).
-- [ ] Small code duplication: `FieldSpec` construction in `resolve.ts`; the type lookup in the links and frontmatter checks; a cast in `links.ts`.
-- [ ] Literal BOM characters in `src/types/definition.ts` and `src/types/upgrade.ts` (as in the chunk 3 minor). (Hardening 2 removed the one in `upgrade.ts`.)
+- [x] `doctor` doesn't flag a stray `brain-mesh:types` block in a schema-1 brain's `AGENTS.md` (only after a hand downgrade). (Fixed in chunk 18.)
+- [x] Small code duplication: `FieldSpec` construction in `resolve.ts`; the type lookup in the links and frontmatter checks; a cast in `links.ts`. (Fixed in chunk 18.)
+- [x] Literal BOM characters in `src/types/definition.ts` and `src/types/upgrade.ts` (as in the chunk 3 minor). (Hardening 2 removed the one in `upgrade.ts`; chunk 18 removed the rest.)
 
 Generated text and skills:
 
