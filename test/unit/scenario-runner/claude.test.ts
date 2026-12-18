@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ClaudeAuthError,
   HOST_SESSION_VARS,
   agentArgs,
   grade,
@@ -22,6 +23,8 @@ const fixture = (name: string) => readFileSync(join(FIXTURES_DIR, 'scenario-runn
 const fakeExec = (stdout: string): Exec => async () => ({ code: 0, stdout, stderr: '', timedOut: false });
 const logFile = join(mkdtempSync(join(tmpdir(), 'claude-test-')), 'grade.log');
 const gradeOpts = { cwd: '.', rubric: ['L1'], prompt: 'q', answer: 'a', extras: {} };
+
+const AUTH = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again';
 
 const after = (args: string[], flag: string): string => args[args.indexOf(flag) + 1] ?? '<missing>';
 
@@ -74,8 +77,32 @@ describe('claude turns', () => {
   });
 
   it('parser on an empty or junk stream', () => {
-    expect(parseStream('')).toEqual({ sessionId: '', answer: '', toolCalls: [], init: null });
+    expect(parseStream('')).toEqual({ sessionId: '', answer: '', toolCalls: [], init: null, error: null });
     expect(parseStream('oops\n[1,2]\n"x"\n').init).toBeNull();
+  });
+
+  it('a result Claude marks as an error is the turn error', () => {
+    const failed = '{"type":"result","is_error":true,"result":"API Error: 500 overloaded"}\n';
+    expect(parseStream(failed)).toMatchObject({ answer: 'API Error: 500 overloaded', error: 'API Error: 500 overloaded' });
+    expect(parseStream('{"type":"result","is_error":false,"result":"ok"}\n').error).toBeNull();
+  });
+
+  it('a turn whose login failed throws ClaudeAuthError', async () => {
+    const stdout = `{"type":"result","is_error":true,"result":"${AUTH}"}\n`;
+    const dir = mkdtempSync(join(tmpdir(), 'claude-auth-'));
+    const turn = runTurn(fakeExec(stdout), { cwd: '.', prompt: 'hi', sessionId: 's', first: true, tools: '', logFile: join(dir, 'turn-1.jsonl') });
+    await expect(turn).rejects.toThrow(ClaudeAuthError);
+    await expect(turn).rejects.toThrow(/Failed to authenticate/);
+  });
+
+  it('a grader whose login failed throws ClaudeAuthError', async () => {
+    const stdout = JSON.stringify({ type: 'result', is_error: true, result: AUTH });
+    await expect(grade(fakeExec(stdout), { ...gradeOpts, logFile })).rejects.toThrow(ClaudeAuthError);
+  });
+
+  it('a grader error says what Claude reported', async () => {
+    const stdout = JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 529 overloaded' });
+    expect(await grade(fakeExec(stdout), { ...gradeOpts, logFile })).toEqual({ pass: false, failed: [], reason: 'grader failed: API Error: 529 overloaded' });
   });
 
   it('grader args', () => {

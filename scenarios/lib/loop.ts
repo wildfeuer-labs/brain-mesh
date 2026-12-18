@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Check, CheckResult } from './checks.js';
-import type { Exec, GradeResult, grade, runTurn } from './claude.js';
+import { ClaudeAuthError, type Exec, type GradeResult, type grade, type runTurn } from './claude.js';
 import { verdictOf, type Attempt, type Outcome } from './report.js';
 import type { Ctx, Scenario } from './scenario.js';
 import { allowedTools, MAX_ATTEMPTS } from './tools.js';
@@ -21,6 +21,8 @@ export interface LoopDeps {
 
 /** The note of a scenario the loop did not start because the run is stopping. */
 const INTERRUPTED = 'run interrupted';
+/** The note of a scenario the loop did not start because Claude Code could not log in. */
+const LOGIN_FAILED = 'claude login failed';
 
 /** `ctx.vars` keys a scenario sets for later links of its chain. */
 const RUN_PREFIX = 'run:';
@@ -30,6 +32,7 @@ const LINK_PREFIX = 'link:';
 const NOTE_KEY = 'note';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const firstLine = (s: string) => s.trim().split(/\r?\n/)[0] ?? '';
 
 /** What one attempt found; written to `attempt.json` in its folder. */
 interface AttemptRecord {
@@ -102,6 +105,8 @@ async function attemptBody(s: Scenario, ctx: Ctx, deps: LoopDeps, rec: AttemptRe
       logFile: join(ctx.attemptDir, `turn-${n}.jsonl`),
     });
     if (result.timedOut) return `timeout after turn ${n}`;
+    // A turn Claude itself failed proves nothing, even if checks that look for "no change" would pass.
+    if (result.error !== null) return `turn ${n}: claude reported an error: ${firstLine(result.error)}`;
     if (result.exitCode !== 0 && !result.answer) return `turn ${n}: claude exited ${result.exitCode}`;
 
     const { results, failed } = await runChecks(t.checks, ctx, result);
@@ -138,6 +143,7 @@ async function attemptBody(s: Scenario, ctx: Ctx, deps: LoopDeps, rec: AttemptRe
     try {
       failure = await turnBody(t, n, i === 0);
     } catch (e) {
+      if (e instanceof ClaudeAuthError) throw e;
       failure = `turn ${n}: threw ${message(e)}`;
     }
     if (failure !== null) return failure;
@@ -145,13 +151,15 @@ async function attemptBody(s: Scenario, ctx: Ctx, deps: LoopDeps, rec: AttemptRe
   return null;
 }
 
-interface ScenarioRun { attempts: Attempt[]; links: string[]; note: string }
+/** `loginFailed`: Claude Code could not log in, so the run stops after this scenario. */
+interface ScenarioRun { attempts: Attempt[]; links: string[]; note: string; loginFailed: boolean }
 
-/** Every attempt of one scenario: agent scenarios retry up to MAX_ATTEMPTS; CLI-only and setup failures never do. */
+/** Every attempt of one scenario: agent scenarios retry up to MAX_ATTEMPTS; CLI-only, setup and login failures never do. */
 async function runScenario(s: Scenario, deps: LoopDeps, runVars: Record<string, string>, label = s.id): Promise<ScenarioRun> {
   const attempts: Attempt[] = [];
   let links: string[] = [];
   let note = '';
+  let loginFailed = false;
   const max = s.agent ? MAX_ATTEMPTS : 1;
   for (let n = 1; n <= max; n++) {
     if (deps.stopping?.()) break;
@@ -165,7 +173,11 @@ async function runScenario(s: Scenario, deps: LoopDeps, runVars: Record<string, 
       Object.assign(ctx.vars, runVars);
       rec.failure = await attemptBody(s, ctx, deps, rec, start);
     } catch (e) {
-      if (e instanceof Final) {
+      if (e instanceof ClaudeAuthError) {
+        rec.failure = `${LOGIN_FAILED}: ${firstLine(e.message)}`;
+        final = true;
+        loginFailed = true;
+      } else if (e instanceof Final) {
         rec.failure = e.failure;
         final = true;
       } else if (!ctx || e instanceof SetupError) {
@@ -193,7 +205,7 @@ async function runScenario(s: Scenario, deps: LoopDeps, runVars: Record<string, 
     deps.log(`${label}  attempt ${n}: ${rec.ok ? 'pass' : rec.failure}`);
     if (rec.ok || final) break;
   }
-  return { attempts, links, note };
+  return { attempts, links, note, loginFailed };
 }
 
 /**
@@ -208,9 +220,10 @@ export async function runAll(scenarios: Scenario[], deps: LoopDeps, asSetup: Sce
   /** Scenario id -> null when it passed, else the note its chain successors get. */
   const done = new Map<string, string | null>();
   const outcomes: Outcome[] = [];
+  let loginFailed = false;
 
   const blockedBy = (s: Scenario): string | null =>
-    deps.stopping?.() ? INTERRUPTED : s.after && byId.has(s.after) ? (done.get(s.after) ?? null) : null;
+    loginFailed ? LOGIN_FAILED : deps.stopping?.() ? INTERRUPTED : s.after && byId.has(s.after) ? (done.get(s.after) ?? null) : null;
 
   const runSetup = async (s: Scenario): Promise<void> => {
     if (done.has(s.id)) return;
@@ -223,6 +236,7 @@ export async function runAll(scenarios: Scenario[], deps: LoopDeps, asSetup: Sce
       return;
     }
     const r = await runScenario(s, deps, runVars, `${s.id} (setup)`);
+    if (r.loginFailed) loginFailed = true;
     done.set(s.id, verdictOf(r.attempts) === 'fail' ? `${s.id} failed as setup` : null);
   };
 
@@ -238,6 +252,7 @@ export async function runAll(scenarios: Scenario[], deps: LoopDeps, asSetup: Sce
       continue;
     }
     const r = await runScenario(s, deps, runVars);
+    if (r.loginFailed) loginFailed = true;
     const verdict = verdictOf(r.attempts);
     done.set(s.id, verdict === 'fail' ? `${s.id} failed` : null);
     outcomes.push({ id: s.id, title: s.title, verdict, attempts: r.attempts, note: r.note, links: r.links, ms: Date.now() - t0 });
