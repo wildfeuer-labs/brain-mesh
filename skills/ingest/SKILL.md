@@ -28,7 +28,9 @@ Then read the `index.md` of each candidate brain, the README of each area the hi
 
 ## 4. Propose
 
-Show one proposal, grouped like this. Every item in the four groups comes from the input and carries, on the item itself, a short quote or timestamp from it, so the user can check it quickly. An update repeats the quote or timestamp of the line it comes from: "see decision 1" or the meeting's date is not enough.
+Show one proposal, grouped like this. Every item in the four groups comes from the input and carries, on the item itself, a short quote or timestamp from it, so the user can check it quickly. An update repeats the quote or timestamp of the line it comes from: "see decision 1" or the meeting's date is not enough. The same goes for an item that covers the same point as another one, in another group: it repeats the quote too, instead of pointing to the other item.
+
+An edit that follows only from another item, not from the input, is not an item of its own. A pointer to a new note in an area's README, an index line, or a link added to a related note goes under the item that causes it, as part of it.
 
 - **Decisions:** only what was decided, kept apart from things merely discussed.
 - **Updates to existing notes:** as a diff of the lines to add (or change, if the user asked).

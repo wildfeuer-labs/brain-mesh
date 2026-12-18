@@ -5,14 +5,14 @@ import { ciWorkflowText } from '../../src/generate/ci-workflow.js';
 import { brainFiles, sharedManifest } from '../../src/render/brain.js';
 import { fixture, tempDir, writeTree } from '../helpers/fixtures.js';
 import { isolateGit } from '../helpers/git-env.js';
-import { npxEnv } from '../helpers/npx-env.js';
+import { npxOptions } from '../helpers/npx-env.js';
 
 describe('doctor from the packed tarball', () => {
   it('doctor runs from the packed tarball', async () => {
     const cwd = await fixture('workspace-full'); // no git step: the read mount has no .git
     // the cache sits at the workspace root, outside brains/, so doctor never sees it
-    const env = npxEnv(join(cwd, 'npm cache'));
-    const r = await execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'doctor', '--offline', '--json'], { cwd, env, reject: false });
+    const npx = npxOptions(join(cwd, 'npm cache'));
+    const r = await execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'doctor', '--offline', '--json'], { cwd, ...npx, reject: false });
     const e = JSON.parse(r.stdout);
     expect(r.exitCode, r.stdout).toBe(0);
     expect(e.data.findings.filter((f: { severity: string }) => f.severity !== 'info')).toEqual([]);
@@ -31,8 +31,8 @@ describe('doctor from the packed tarball', () => {
     await execa('git', ['init', '-q'], { cwd: dir });
     await execa('git', ['add', '-A'], { cwd: dir });
     await execa('git', ['commit', '-q', '-m', 'init'], { cwd: dir });
-    const env = npxEnv(join(root, 'npm cache'));
-    const doctorCi = () => execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'doctor', '--ci', '--json'], { cwd: dir, env, reject: false });
+    const npx = npxOptions(join(root, 'npm cache'));
+    const doctorCi = () => execa('npx', ['-y', '--package', inject('tarball'), 'brain-mesh', 'doctor', '--ci', '--json'], { cwd: dir, ...npx, reject: false });
 
     const clean = await doctorCi();
     expect(clean.exitCode, clean.stdout).toBe(0);
