@@ -209,6 +209,13 @@ describe('preflight', () => {
     await expect(run()).rejects.toThrow(/no init event/);
   });
 
+  it('a probe whose claude -p reports an error stops the run', async () => {
+    const error = 'Failed to authenticate: this login reached its time limit and cannot be renewed.';
+    const { run } = setup({ probe: { init: cleanInit(), skills: ['capture'], agents: ['brain-curator'], error } });
+    await expect(run()).rejects.toThrow(PreflightError);
+    await expect(run()).rejects.toThrow(/claude -p failed: Failed to authenticate.*claude auth login/s);
+  });
+
   it('a probe that throws is a preflight error', async () => {
     const { run } = setup({ probe: new Error('init --remote failed') });
     await expect(run()).rejects.toThrow(PreflightError);

@@ -4,7 +4,8 @@ import { GRADER_MODEL, TURN_TIMEOUT_MS } from './tools.js';
 
 export interface ToolCall { id: string; name: string; input: Record<string, unknown>; result: string; isError: boolean; parentId: string | null }
 export interface InitInfo { model: string; tools: string[]; mcpServers: string[]; slashCommands: string[]; plugins: string[]; agents: string[] }
-export interface TurnResult { sessionId: string; answer: string; toolCalls: ToolCall[]; init: InitInfo | null; timedOut: boolean; exitCode: number }
+/** `error`: the result text when Claude marked the turn as an error (`is_error`), else null. */
+export interface TurnResult { sessionId: string; answer: string; toolCalls: ToolCall[]; init: InitInfo | null; timedOut: boolean; exitCode: number; error: string | null }
 export interface GradeResult { pass: boolean; failed: { line: string; observed: string }[]; reason: string }
 export type Exec = (
   cmd: string,
@@ -168,9 +169,20 @@ function resultText(content: unknown): string {
   return '';
 }
 
+/** Claude Code could not log in: every later turn and grade fails the same way, so the run stops. */
+export class ClaudeAuthError extends Error {
+  override name = 'ClaudeAuthError';
+}
+
+/** Whether a result Claude marked as an error is a failed login (an expired or missing session). */
+export function isAuthFailure(text: string): boolean {
+  return /Failed to authenticate|claude auth login/i.test(text);
+}
+
 export function parseStream(text: string): Omit<TurnResult, 'timedOut' | 'exitCode'> {
   let sessionId = '';
   let answer = '';
+  let error: string | null = null;
   let init: InitInfo | null = null;
   const calls = new Map<string, ToolCall>();
   for (const e of events(text)) {
@@ -180,6 +192,7 @@ export function parseStream(text: string): Omit<TurnResult, 'timedOut' | 'exitCo
       if (typeof e.session_id === 'string') sessionId = e.session_id;
     } else if (e.type === 'result') {
       if (typeof e.result === 'string') answer = e.result;
+      error = e.is_error === true ? (typeof e.result === 'string' && e.result !== '' ? e.result : 'claude reported an error') : null;
     } else if ((e.type === 'assistant' || e.type === 'user') && Array.isArray(e.message?.content)) {
       for (const b of e.message.content) {
         if (e.type === 'assistant' && b?.type === 'tool_use' && typeof b.id === 'string') {
@@ -201,7 +214,7 @@ export function parseStream(text: string): Omit<TurnResult, 'timedOut' | 'exitCo
       }
     }
   }
-  return { sessionId, answer, toolCalls: [...calls.values()], init };
+  return { sessionId, answer, toolCalls: [...calls.values()], init, error };
 }
 
 /** Where claude's stderr goes beside a log file: `turn-1.jsonl` -> `turn-1.stderr.txt`, `grade-1.json` -> `grade-1.stderr.txt`. */
@@ -215,6 +228,7 @@ export async function runTurn(
   await writeFile(o.logFile, r.stdout);
   await writeFile(stderrFile(o.logFile), r.stderr);
   const parsed = parseStream(r.stdout);
+  if (parsed.error !== null && isAuthFailure(parsed.error)) throw new ClaudeAuthError(parsed.error);
   return { ...parsed, sessionId: parsed.sessionId || o.sessionId, timedOut: r.timedOut, exitCode: r.code };
 }
 
@@ -273,6 +287,11 @@ export async function grade(
     out = JSON.parse(r.stdout);
   } catch {
     return { pass: false, failed: [], reason: `grader output is not JSON (exit ${r.code})` };
+  }
+  if (out?.is_error === true) {
+    const text = typeof out.result === 'string' && out.result !== '' ? out.result : 'claude reported an error';
+    if (isAuthFailure(text)) throw new ClaudeAuthError(text);
+    return { pass: false, failed: [], reason: `grader failed: ${text}` };
   }
   const s = out?.structured_output;
   if (!isGraderOutput(s)) return { pass: false, failed: [], reason: 'grader output has no valid structured_output' };

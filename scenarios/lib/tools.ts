@@ -1,6 +1,6 @@
 /** Model that grades rubric lines; one constant so grading does not drift between runs. */
 export const GRADER_MODEL = 'claude-sonnet-5-5';
-export const MAX_ATTEMPTS = 3;
+export const MAX_ATTEMPTS = 2;
 export const TURN_TIMEOUT_MS = 600_000;
 
 /** The `--allowedTools` list from scenarios.md Setup, pinned to the tested version. */

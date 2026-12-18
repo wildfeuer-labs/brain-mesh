@@ -40,6 +40,7 @@ const turn = (o: Partial<TurnResult> = {}): TurnResult => ({
   init: null,
   timedOut: false,
   exitCode: 0,
+  error: null,
   ...o,
 });
 

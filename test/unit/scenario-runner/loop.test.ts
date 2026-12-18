@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { CheckResult } from '../../../scenarios/lib/checks.js';
-import type { Exec, GradeResult, TurnResult, grade as realGrade, runTurn as realRunTurn } from '../../../scenarios/lib/claude.js';
+import { ClaudeAuthError, type Exec, type GradeResult, type TurnResult, type grade as realGrade, type runTurn as realRunTurn } from '../../../scenarios/lib/claude.js';
 import { scratchNames } from '../../../scenarios/lib/github.js';
 import { chainOrder, runAll } from '../../../scenarios/lib/loop.js';
 import type { Ctx, Scenario, Turn } from '../../../scenarios/lib/scenario.js';
@@ -33,6 +33,7 @@ const turnResult = (o: Partial<TurnResult> = {}): TurnResult => ({
   init: null,
   timedOut: false,
   exitCode: 0,
+  error: null,
   ...o,
 });
 
@@ -43,7 +44,7 @@ type TurnArgs = Parameters<typeof realRunTurn>[1];
 type GradeArgs = Parameters<typeof realGrade>[1];
 
 /** Fake deps; `turns` and `grades` answer calls in order (the last one repeats). */
-function fakes(o: { turns?: TurnResult[]; grades?: GradeResult[]; makeCtx?: (s: Scenario, n: number) => Promise<Ctx> } = {}) {
+function fakes(o: { turns?: (TurnResult | Error)[]; grades?: GradeResult[]; makeCtx?: (s: Scenario, n: number) => Promise<Ctx> } = {}) {
   const calls = { makeCtx: [] as [string, number][], turns: [] as TurnArgs[], grades: [] as GradeArgs[], log: [] as string[] };
   const turns = o.turns ?? [turnResult()];
   const grades = o.grades ?? [{ pass: true, failed: [], reason: 'fine' }];
@@ -72,7 +73,9 @@ function fakes(o: { turns?: TurnResult[]; grades?: GradeResult[]; makeCtx?: (s: 
     },
     runTurn: (async (_exec: Exec, a: TurnArgs) => {
       calls.turns.push(a);
-      return turns[Math.min(calls.turns.length - 1, turns.length - 1)]!;
+      const t = turns[Math.min(calls.turns.length - 1, turns.length - 1)]!;
+      if (t instanceof Error) throw t;
+      return t;
     }) as typeof realRunTurn,
     grade: (async (_exec: Exec, a: GradeArgs) => {
       calls.grades.push(a);
@@ -166,8 +169,35 @@ describe('runAll', () => {
     const s = agent('P4', [{ prompt: 'hi', checks: [checkSeq([bad('x', 'nope')])], rubric: ['L1'] }]);
     const [o] = await runAll([s], deps);
     expect(o!.verdict).toBe('fail');
-    expect(o!.attempts).toHaveLength(3);
+    expect(o!.attempts).toHaveLength(2);
     expect(calls.grades).toHaveLength(0);
+  });
+
+  it('a turn Claude reports as an error fails even when its checks pass', async () => {
+    const { deps, calls } = fakes({ turns: [turnResult({ answer: 'API Error: 500', error: 'API Error: 500' })] });
+    const [o] = await runAll([agent('P4d', [{ prompt: 'hi', checks: [checkSeq([ok('nothing changed')])], rubric: ['L1'] }])], deps);
+    expect(o!.verdict).toBe('fail');
+    expect(o!.attempts.map((a) => a.failure)).toEqual(['turn 1: claude reported an error: API Error: 500', 'turn 1: claude reported an error: API Error: 500']);
+    expect(calls.grades).toHaveLength(0);
+  });
+
+  it('a failed claude login stops the run: no retry, later scenarios not run', async () => {
+    const { deps, calls } = fakes({ turns: [new ClaudeAuthError('Failed to authenticate: run claude auth login')] });
+    const outcomes = await runAll([agent('P5', [{ prompt: 'hi', checks: [] }]), cli('R1', async () => [ok('x')]), agent('P6', [{ prompt: 'hi', checks: [] }])], deps);
+    expect(outcomes.map((x) => x.verdict)).toEqual(['fail', 'not run', 'not run']);
+    expect(outcomes[0]!.attempts).toHaveLength(1);
+    expect(outcomes[0]!.attempts[0]!.failure).toBe('claude login failed: Failed to authenticate: run claude auth login');
+    expect(outcomes[1]!.note).toBe('claude login failed');
+    expect(calls.turns).toHaveLength(1);
+  });
+
+  it('a grader whose login failed stops the run too', async () => {
+    const { deps } = fakes();
+    deps.grade = (async () => {
+      throw new ClaudeAuthError('Failed to authenticate');
+    }) as typeof realGrade;
+    const outcomes = await runAll([agent('P7', [{ prompt: 'hi', checks: [], rubric: ['L1'] }]), agent('P8', [{ prompt: 'hi', checks: [] }])], deps);
+    expect(outcomes.map((x) => [x.verdict, x.attempts.length])).toEqual([['fail', 1], ['not run', 0]]);
   });
 
   it('stops at the first failing check', async () => {
@@ -273,7 +303,7 @@ describe('runAll', () => {
     const { deps } = fakes();
     const throwingTurn = { ...deps, runTurn: (async () => { throw new Error('spawn claude ENOENT'); }) as typeof realRunTurn };
     const [a] = await runAll([agent('P13', [{ prompt: 'hi', checks: [] }])], throwingTurn);
-    expect(a!.attempts.map((x) => x.failure)).toEqual(Array(3).fill('turn 1: threw spawn claude ENOENT'));
+    expect(a!.attempts.map((x) => x.failure)).toEqual(Array(2).fill('turn 1: threw spawn claude ENOENT'));
     const prompt = () => {
       throw new Error('no var x');
     };

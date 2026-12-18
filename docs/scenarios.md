@@ -22,14 +22,16 @@ R5 (accept a linked brain offer, spec 6.3) builds one more scratch repo, `wildfe
 
 Each attempt works in `<run folder>/<id>/attempt-<n>/`. Run folders are kept. The report is `<run folder>/report.md`.
 
-An agent scenario runs up to three times. A failed attempt is a failed check, a failed rubric line or a timeout. Each retry starts from a fresh setup.
+An agent scenario runs at most twice: one retry. A failed attempt is a failed check, a failed rubric line, a timeout, or a turn that `claude -p` itself reported as an error (an API error, say). A turn Claude failed never passes, even when its checks would. Each retry starts from a fresh setup.
 
 - **pass:** attempt 1 passed.
-- **partial:** attempt 2 or 3 passed. Partial counts as passed only because of the retry. Read why the earlier attempts failed.
-- **fail:** all three attempts failed.
-- **not run:** a scenario it depends on failed.
+- **partial:** attempt 2 passed. Partial counts as passed only because of the retry. Read why the earlier attempts failed.
+- **fail:** both attempts failed.
+- **not run:** a scenario it depends on failed, or the run stopped (Ctrl-C, or a failed Claude Code login).
 
-A scenario with no `claude -p` step runs once, and so does a runner setup failure (its reason starts with `setup: `). The report lists the reason of every failed attempt, numbered, with the turn and the check or rubric line that failed. The draft run-log row carries the same text.
+A scenario with no `claude -p` step runs once, and so does a runner setup failure (its reason starts with `setup: `).
+
+The Claude Code login is checked twice. The preflight probe stops the run (exit 3) when its `claude -p` reports an error, such as an expired login, before any scenario or GitHub repo is made. If the login fails later, in a turn or in the grader, that attempt fails with `claude login failed: …`, it is not retried, and every later scenario is `not run`. Log in again with `claude auth login`, or for an unattended run use `claude setup-token` and set `CLAUDE_CODE_OAUTH_TOKEN`, then start the run again. The report lists the reason of every failed attempt, numbered, with the turn and the check or rubric line that failed. The draft run-log row carries the same text.
 
 At the end the runner appends one draft row per scenario to the [run log](#run-log). It never commits. Edit the rows, add the by-hand rows, then commit.
 

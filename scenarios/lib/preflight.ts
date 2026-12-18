@@ -3,7 +3,7 @@ import { access, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { assertBaseAllowed } from './args.js';
-import { leaks, runTurn, type Exec, type InitInfo } from './claude.js';
+import { ClaudeAuthError, isAuthFailure, leaks, runTurn, type Exec, type InitInfo } from './claude.js';
 import { allowedTools } from './tools.js';
 import { personalSetup, type Bm } from './workspace.js';
 
@@ -17,7 +17,7 @@ const TEAM = 'brain-sandbox-writers';
 const SCOPES = ['repo', 'delete_repo', 'read:org'] as const;
 
 /** What the shielding probe saw: the init event of one shielded turn and the workspace's own skills and agents. */
-export interface ProbeResult { init: InitInfo | null; skills: string[]; agents: string[] }
+export interface ProbeResult { init: InitInfo | null; skills: string[]; agents: string[]; error?: string | null }
 
 export interface PreflightOptions {
   version: string;
@@ -35,6 +35,7 @@ export interface PreflightOptions {
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const fileExists = (p: string) => access(p).then(() => true, () => false);
 const firstLine = (s: string) => s.trim().split(/\r?\n/)[0] ?? '';
+const LOGIN_FIX = 'Log in again with claude auth login (or claude setup-token and CLAUDE_CODE_OAUTH_TOKEN for an unattended run), then start the run again.';
 
 /** The `gh auth status` block of the active account (or the only one): login and token scopes. */
 function ghAccount(text: string): { login: string; scopes: string[] } | null {
@@ -132,7 +133,12 @@ export async function preflight(
   try {
     probed = await o.probe(join(o.runDir, 'preflight'));
   } catch (e) {
+    if (e instanceof ClaudeAuthError) throw new PreflightError(`The shielding probe's claude -p failed: ${firstLine(e.message)} ${LOGIN_FIX}`);
     throw new PreflightError(`The shielding probe failed: ${message(e)}`);
+  }
+  if (probed.error) {
+    const fix = isAuthFailure(probed.error) ? LOGIN_FIX : 'Check that claude -p runs.';
+    throw new PreflightError(`The shielding probe's claude -p failed: ${firstLine(probed.error)} ${fix}`);
   }
   if (!probed.init) throw new PreflightError('The shielding probe printed no init event; check that claude -p runs and is logged in.');
   const leaked = leaks(probed.init, probed.skills, probed.agents);
@@ -168,6 +174,6 @@ export function shieldingProbe(bm: Bm, exec: Exec, version: string, turn: typeof
     const agents = (await names(join(claudeDir, 'agents'), (e) => !e.isDirectory() && e.name.endsWith('.md'))).map((n) =>
       n.slice(0, -'.md'.length),
     );
-    return { init: r.init, skills, agents };
+    return { init: r.init, skills, agents, error: r.error };
   };
 }
