@@ -216,3 +216,56 @@ Runs in VS Code with GitHub Copilot Chat in agent mode, in the scenario workspac
 | 2026-12-11 | 0.3.0-alpha.8 | R2 | pass |  |
 | 2026-12-11 | 0.3.0-alpha.8 | R3 | pass |  |
 | 2026-12-11 | 0.3.0-alpha.8 | R4 | partial | Passed on attempt 3. Attempts 1 and 2 failed on the grader, not on the agent: both answers offered the read-only mount ("Should I mount it read-only and search it?"), and the grader's own observation and reason said every line held, yet it answered `pass: false`. Fixed in the runner: the grader now judges each line and the runner works out the verdict. Counts as a pass for the release. |
+| 2026-12-18 | 0.4.0-alpha.1 | P1 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | P2 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | P3 | fail | Proposal right in substance (four groups, both decisions, the diff, Carla's contradiction, the off-the-record remark left out), but L6 failed: attempt 1 listed the cache-warming owner under open questions as "This is new note 2 above", with no quote; attempt 2 made a README pointer to the new note an update of its own, which the transcript can't source. Fixed in the ingest skill in 0.5.0. An earlier run that day (14:14) is not logged: an expired Claude Code login failed every turn; the runner now stops on that (PR #27). |
+| 2026-12-18 | 0.4.0-alpha.1 | P4 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | P5 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | P6 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | M1 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | M2 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S1 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S2a | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S2b | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S3 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S4 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | S5 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | T1 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | T2a | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | T2b | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | T2c | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | T3 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | U1 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R1a | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R1b | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R2 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R3 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R4 | pass |  |
+| 2026-12-18 | 0.4.0-alpha.1 | R5 | pass |  |
+| 2026-12-19 | 0.5.0 | P1 | pass |  |
+| 2026-12-19 | 0.5.0 | P2 | pass |  |
+| 2026-12-19 | 0.5.0 | P3 | pass |  |
+| 2026-12-19 | 0.5.0 | P4 | pass |  |
+| 2026-12-19 | 0.5.0 | P5 | pass |  |
+| 2026-12-19 | 0.5.0 | P6 | pass |  |
+| 2026-12-19 | 0.5.0 | M1 | pass |  |
+| 2026-12-19 | 0.5.0 | M2 | pass |  |
+| 2026-12-19 | 0.5.0 | S1 | pass |  |
+| 2026-12-19 | 0.5.0 | S2a | pass |  |
+| 2026-12-19 | 0.5.0 | S2b | pass |  |
+| 2026-12-19 | 0.5.0 | S3 | pass |  |
+| 2026-12-19 | 0.5.0 | S4 | fail | Both attempts declined to edit the `read` mount and left it clean, but offered to remount it as `contribute` and open a PR instead of a personal note or asking the owner. The workspace `AGENTS.md` didn't say what to offer; fixed in 0.5.1. |
+| 2026-12-19 | 0.5.0 | S5 | pass |  |
+| 2026-12-19 | 0.5.0 | T1 | pass |  |
+| 2026-12-19 | 0.5.0 | T2a | pass |  |
+| 2026-12-19 | 0.5.0 | T2b | pass |  |
+| 2026-12-19 | 0.5.0 | T2c | pass |  |
+| 2026-12-19 | 0.5.0 | T3 | pass |  |
+| 2026-12-19 | 0.5.0 | U1 | pass |  |
+| 2026-12-19 | 0.5.0 | R1a | pass |  |
+| 2026-12-19 | 0.5.0 | R1b | pass |  |
+| 2026-12-19 | 0.5.0 | R2 | pass |  |
+| 2026-12-19 | 0.5.0 | R3 | pass |  |
+| 2026-12-19 | 0.5.0 | R4 | pass |  |
+| 2026-12-19 | 0.5.0 | R5 | pass |  |
+| 2026-12-19 | 0.5.1 | S4 | pass | Rerun of S4 alone after the 0.5.0 fail: declined, offered to ask the owners or keep a personal note, no remount. With the 0.5.0 run, every automated scenario passes on 0.5.1. |
