@@ -112,6 +112,15 @@ describe('the workspace AGENTS.md template', () => {
     expect(line).toContain('Never pull');
   });
 
+  // Spec 7: a change to a `read` mount becomes a personal note or a question for the owner, not a remount (S4, 0.5.0).
+  it('offers a personal note or the owner for a read mount, and a remount only when asked', async () => {
+    const line = (await template()).split('\n').find((l) => l.includes('Never edit a brain mounted `read`'));
+    expect(line).toBeDefined();
+    expect(line).toContain('personal note');
+    expect(line).toContain('owner');
+    expect(line).toMatch(/contribute.*only if the user asks/);
+  });
+
   it('asks before a command that deletes, pushes, creates a repo or opens a pull request', async () => {
     const line = (await template()).split('\n').find((l) => l.startsWith('- Before '));
     expect(line).toBeDefined();

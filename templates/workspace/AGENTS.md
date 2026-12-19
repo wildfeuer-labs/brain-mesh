@@ -8,7 +8,7 @@ This folder is a brain-mesh workspace. Brains are folders of markdown notes in `
 - Each brain in `brains/<id>/` has its own `AGENTS.md` with its rules; read it before you write there.
 - `brains/personal/` is the user's private brain. Never copy personal notes or raw transcripts into a shared brain, and never link to the personal brain from one.
 - Use the CLI for every deterministic action, with `--json`: `{{cli}} <command> --json`. Batch work into few calls; each takes about a second.
-- Shared brains change only through the `contribute` skill (a pull request, or a direct commit while unpublished). Never edit a brain mounted `read`.
+- Shared brains change only through the `contribute` skill (a pull request, or a direct commit while unpublished). Never edit a brain mounted `read`: when the user wants one changed, offer to keep the change as a personal note in `brains/personal/`, or name the brain's owner to ask. Offer to remount it as `contribute` only if the user asks for that.
 - After any `mount`, read `data.linked`. For each `registered: true` entry, name it with its description and ask whether to mount it read-only too; run `{{cli}} mount <id> --mode read --json` only after a yes, and don't ask again about an id the user declined. Name `registered: false` entries as linked but not found in a registry; they can be mounted by git URL.
 - After writing notes, run `{{cli}} doctor --fix --json` and fix what it still reports before you commit.
 - To upgrade brain-mesh, run `npx -y brain-mesh-ai-workspace@<new version> upgrade --dry-run --json`, show the user the diffs, then run it again without `--dry-run`, with `--accept <path>` for each template file the user accepts.
