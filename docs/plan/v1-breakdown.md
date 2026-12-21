@@ -22,11 +22,11 @@ Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` f
 
 Chunk 16 status: done. `registry new`, `registry use`, `registry list`, `registry check`, `register`, `mount <id>` and `init --registry` work, the ask skill offers registered brains, and the registry repo's workflow merges plain additions. Folded in four minors: `Owner`, `githubRepoOf`, the unreachable-URL test and `skills.test.ts`. R1–R4 and the rest of the automated scenarios passed on 0.3.0-alpha.8 ([run log](../scenarios.md#run-log)), together with the chunk 14 minors that release fixed; 0.3.0 is the release.
 
-Chunk 17 status: Code done: `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them; R5 runs on the next alpha.
+Chunk 17 status: done. `mount` reports unmounted `links_to` brains through the registry and the workspace instructions offer them. R5 passed on 0.4.0-alpha.1 and 0.5.0 ([run log](../scenarios.md#run-log)); 0.5.0 is the release.
 
-Chunk 18 status: Code done: `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. CI1 runs right after the release is promoted to `latest`, because the workflow installs `latest` (see [releasing.md](../releasing.md#promoting-an-alpha-to-latest)); a failure is fixed in the next version.
+Chunk 18 status: released in 0.5.0, CI1 not run yet. `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. Every automated scenario passes on 0.5.1: the full run on 0.5.0, with S4 fixed and rerun on 0.5.1 ([run log](../scenarios.md#run-log)). CI1 is a by-hand check that can run now that `latest` (0.5.1) has `doctor --ci`; it was set aside on 2026-12-21, so the chunk's done-when is not yet confirmed. A failure is fixed in the next version.
 
-Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunk 17 in the next alpha.
+Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunks 17 and 18 in 0.5.0.
 
 v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
 
