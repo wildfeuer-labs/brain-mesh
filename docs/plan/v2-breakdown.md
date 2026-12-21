@@ -22,7 +22,7 @@ How v2 of [the spec](../spec.md) (section 11, "v2: typed relations") gets built.
 
 Chunk 20 status: implemented on branch chunk-20-schema-3-links, not merged or released.
 
-Schema 3 landed: the `links` kind, the four core relations, relation text in generated `AGENTS.md`, relation targets in `links_to`, the schema 2 → 3 brain upgrade, and new brains on schema 3. Bench on 5000 notes (median of 3): node startup 325 ms, `search` 883 ms, `doctor` 2202 ms. The live check by Ramon on a copy of a real schema 2 brain is still open.
+Schema 3 landed: the `links` kind, the four core relations, relation text in generated `AGENTS.md`, relation targets in `links_to`, the schema 2 → 3 brain upgrade, and new brains on schema 3. Bench on 5000 notes (median of 3): node startup 325 ms, `search` 883 ms, `doctor` 2202 ms. The live check by Ramon on a copy of a real schema 2 brain is still open. A first live run opened the PR correctly, and its CI failed with `schema-unsupported`, because the brain's workflow installs `latest` (0.5.1, schema 2 at most). So `brain upgrade` now warns with `W_CORE_NOT_LATEST`, and [releasing.md](../releasing.md#promoting-an-alpha-to-latest) requires the schema 3 release on `latest` before shared brains are upgraded.
 
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
