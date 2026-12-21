@@ -587,6 +587,7 @@ v0 proves the loop with one personal brain and one shared brain in a single team
 
 1. **v0: one team.** `init` (new and restore), `mount` by URL, `unmount`, `mounts`, `sync`, `doctor` (incl. MOC, `CODEOWNERS` and `links_to` generation), `search`, `brain new`, `brain publish`, `upgrade`; workspace and brain templates; `tools/` scaffold and mixed-commit hook; skills capture, ingest, ask, contribute; consistency-reviewer and people-policy-reviewer agents; github.com host adapter; Claude Code as reference client, Copilot rendered. *Done when:* one team has used a shared brain for a month and lookups answer real questions.
 2. **v1: company rollout.** Registry (register via PR, mount by id), `links_to` auto-mount offer, note types defined in brains with schema 2, `brain upgrade` and the define-type skill (5.9), CI checks for shared brains. *Done when:* a second team mounts the first team's brain and links into it. Copilot stays rendered and smoke-tested (9.2); full parity moved to Later.
+3. **v2: typed relations (proposed).** Schema 3: relations as link fields (`supersedes`, `depends_on`, `applies_to`, `part_of`), the `related` command, superseded notes marked in `search` and MOCs, and the ask skill's Follow step; see the [proposal](proposals/typed-relations.md) and ADRs [0005](adr/0005-typed-relations-are-link-fields.md) and [0006](adr/0006-no-frontmatter-extraction-cache.md). *Done when:* an ask about current state answers from the newest decision of a `supersedes` chain in a real brain.
 
 ### Later (parked ideas)
 
