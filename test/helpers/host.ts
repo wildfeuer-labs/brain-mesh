@@ -22,6 +22,8 @@ export interface FakeHostOptions {
   settings?: { autoMerge?: SettingOutcome; deleteBranchOnMerge?: SettingOutcome; ruleset?: SettingOutcome };
   /** Open pull requests, keyed `owner/name head`, as URLs. */
   openPrs?: Record<string, string>;
+  /** The core version npm's `latest` tag names; default null (unknown, as when offline). */
+  latestCore?: string | null;
 }
 
 /**
@@ -83,6 +85,9 @@ export function fakeHost(o: FakeHostOptions = {}): Host & { created: string[]; c
       const key = `${repo.owner}/${repo.name}`;
       step(`findPr ${key} ${head}`);
       return o.openPrs?.[`${key} ${head}`] ?? null;
+    },
+    async latestCoreVersion() {
+      return o.latestCore ?? null;
     },
   };
 }

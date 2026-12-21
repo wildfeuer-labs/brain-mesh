@@ -2,6 +2,7 @@ import { execa } from 'execa';
 import type { RunResult } from '../git.js';
 import { CliError, ErrorCode } from '../output.js';
 import type { Host, OwnerStatus, Permission, RepoRef, SettingOutcome } from './host.js';
+import { npmLatestCore } from './npm.js';
 
 /** Runs `gh` with `args` (and `input` on stdin); throws `E_GH_MISSING` when gh cannot be started. */
 export type GhRunner = (args: readonly string[], opts?: { input?: string }) => Promise<RunResult>;
@@ -268,5 +269,6 @@ export function githubHost(run: GhRunner = runGh): Host {
       const first = Array.isArray(r.json) ? (r.json[0] as { html_url?: unknown } | undefined) : undefined;
       return typeof first?.html_url === 'string' ? first.html_url : null;
     },
+    latestCoreVersion: () => npmLatestCore(),
   };
 }

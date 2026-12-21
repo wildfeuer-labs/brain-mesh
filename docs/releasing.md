@@ -26,6 +26,7 @@ Shared brains depend on `latest` too. Since chunk 18, a shared brain on schema 2
 
 - Rolling `latest` back to a version without `doctor --ci` (before 0.4.0) breaks CI on every such brain.
 - While a release with chunk 18 is only on `next`, brains created or fixed with it get a workflow that `latest` can't run yet, so their pull requests fail until the promotion. Scenario [CI1](scenarios.md#ci1-the-brains-check-on-a-pull-request) runs right after the promotion.
+- **A release with a new brain schema** (schema 3 arrives with chunk 20) must be on `latest` before any shared brain is upgraded to that schema. The workflow's `latest` reports `schema-unsupported` on a brain whose schema it doesn't know, so an upgrade merged earlier fails that brain's check on every pull request, and contributors on the older core get the same error locally. `brain upgrade` warns with `W_CORE_NOT_LATEST` when its own version is newer than `latest`. The order is: release, promote to `latest`, then upgrade shared brains. Never roll `latest` back past a schema that brains already use.
 
 ## Deprecating
 
