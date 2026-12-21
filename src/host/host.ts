@@ -55,4 +55,9 @@ export interface Host {
   protectDefaultBranch(repo: RepoRef, requiredCheck: string): Promise<SettingOutcome>;
   /** The URL of the open pull request from branch `head` of `repo` itself; null when there is none. */
   findPullRequest(repo: RepoRef, head: string): Promise<string | null>;
+  /**
+   * The core version npm's `latest` tag names, which a shared brain's CI installs; null when npm
+   * cannot be asked. Never throws: callers only use it for a warning.
+   */
+  latestCoreVersion(): Promise<string | null>;
 }

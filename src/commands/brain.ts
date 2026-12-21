@@ -1,5 +1,6 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { gt, valid } from 'semver';
 import { relationProblemsText, undoFailedUpgrade, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
@@ -214,6 +215,22 @@ async function openUpgradePr(dir: string, host: Host, url: string, message: stri
   return null;
 }
 
+/**
+ * A published brain's CI installs the core npm tags `latest`. When this core is newer than that, the brain's
+ * CI cannot read the new schema yet, so merging the upgrade PR now would fail every later PR's check.
+ */
+async function ciBehindWarnings(host: Host, target: number): Promise<Warning[]> {
+  const latest = await host.latestCoreVersion();
+  const mine = packageVersion();
+  if (latest === null || valid(latest) === null || !gt(mine, latest)) return [];
+  return [
+    {
+      code: 'W_CORE_NOT_LATEST',
+      message: `brain-mesh ${mine} is not on npm latest yet (latest is ${latest}); the brain's CI installs latest and fails its doctor check on schema ${target} until ${mine} or newer is promoted to latest, so merge the upgrade PR after that`,
+    },
+  ];
+}
+
 /** `brain upgrade <id>`: moves a shared brain to a newer schema and sends the change by its route of spec 7.2. */
 export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
   return {
@@ -266,7 +283,8 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       if (dryRun) {
         const { from, to: target, files } = await upgradeBrainOnDisk(root, id, to, { write: false });
         const data: BrainUpgradeData = { id, from, to: target, upgraded: files.length > 0, files, route: files.length > 0 ? route : null, pr: null, pending: false, dryRun };
-        return { data, text: upgradeText(data, null) };
+        const warnings = route === 'pr' && files.length > 0 ? await ciBehindWarnings(deps.host, target) : [];
+        return { data, text: upgradeText(data, null), ...(warnings.length > 0 ? { warnings } : {}) };
       }
 
       const message = (from: number, target: number) => `Upgrade brain schema from ${from} to ${target}`;
@@ -294,7 +312,7 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
         const body = `Brains on schema ${target} need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`;
         const { warnings, ...r } = await contributePr({ root, id, url: mount.url, user: mesh.user, message: message(from, target), body, host: deps.host, dryRun: false });
         const done: BrainUpgradeData = { ...data, files: r.files, pr: r.pr };
-        return { data: done, text: upgradeText(done, r.commit), warnings };
+        return { data: done, text: upgradeText(done, r.commit), warnings: [...warnings, ...(await ciBehindWarnings(deps.host, target))] };
       } catch (err) {
         const note = await undoFailedUpgrade(dir, id, headBefore);
         if (note === '') throw err;

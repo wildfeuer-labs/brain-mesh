@@ -314,6 +314,47 @@ describe('brain upgrade', () => {
     expect((await status(dir)).trim()).toBe('');
   });
 
+  describe('warns when this core is not on npm latest yet', () => {
+    /** A published schema-1 brain-sre, mounted through `host`. */
+    async function published(host: ReturnType<typeof fakeHost>) {
+      const base = await tempDir('bm upgrade latest ');
+      await isolateGit({ extra: githubAlias(base) });
+      const ws = await initWorkspace(base);
+      await sharedRemote(base, 'brain-sre', asSchema1(sharedBrainFiles('brain-sre')));
+      expect((await run(['mount', 'https://github.com/acme/brain-sre.git', '--mode', 'contribute', '--json'], ws.root, commandsFor(host))).code).toBe(0);
+      return ws.root;
+    }
+    const message = (latest: string) =>
+      `brain-mesh ${packageVersion()} is not on npm latest yet (latest is ${latest}); the brain's CI installs latest and fails its doctor check on schema 3 until ${packageVersion()} or newer is promoted to latest, so merge the upgrade PR after that`;
+
+    it('names latest in the PR route and in a dry run', async () => {
+      const host = fakeHost({ latestCore: '0.0.1' });
+      const root = await published(host);
+      for (const dry of [['--dry-run'], []]) {
+        const r = await run(['brain', 'upgrade', 'brain-sre', ...dry, '--json'], root, commandsFor(host));
+        expect(r.code, r.out).toBe(0);
+        expect(r.json().warnings).toEqual([{ code: 'W_CORE_NOT_LATEST', message: message('0.0.1') }]);
+      }
+    });
+
+    it('says nothing when latest is this version or unknown', async () => {
+      for (const latestCore of [packageVersion(), null]) {
+        const host = fakeHost({ latestCore });
+        const root = await published(host);
+        const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], root, commandsFor(host));
+        expect(r.code, r.out).toBe(0);
+        expect(r.json().warnings ?? []).toEqual([]);
+      }
+    });
+
+    it('says nothing for an unpublished brain, which has no CI', async () => {
+      const { root } = await schema1Brain();
+      const r = await run(['brain', 'upgrade', 'brain-ideas', '--json'], root, commandsFor(fakeHost({ latestCore: '0.0.1' })));
+      expect(r.code, r.out).toBe(0);
+      expect(r.json().warnings ?? []).toEqual([]);
+    });
+  });
+
   it('a rerun while the upgrade PR is open names it and changes nothing', async () => {
     const base = await tempDir('bm upgrade rerun ');
     await isolateGit({ extra: githubAlias(base) });
