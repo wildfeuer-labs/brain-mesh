@@ -96,8 +96,8 @@ _Avoid_: Type config, schema (when meaning one type)
 A note of type note, decision, howto, person or a custom type; it lives in exactly one area or in the general notes folder.
 _Avoid_: Page, document, article
 
-**Relation** (proposed, schema 3):
-A typed, one-directional link from one note to another, stored as a frontmatter field of kind `link` or `links` whose name is the relation, such as `supersedes` or `depends_on`.
+**Relation**:
+A typed, one-directional link from one note to another (schema 3), stored as a frontmatter field of kind `link` or `links` whose name is the relation, such as `supersedes` or `depends_on`.
 _Avoid_: Edge, triple, predicate
 
 **Backlink**:

@@ -1,8 +1,8 @@
 # Proposal: typed relations (schema 3)
 
-Status: **Proposed** · 2026-12-21 · Ramon · Milestone: v2
+Status: **Accepted** · 2026-12-21 · Ramon · Milestone: v2
 
-From the grilling session of 2026-12-21. Decisions that are hard to reverse are [ADR 0005](../adr/0005-typed-relations-are-link-fields.md) and [ADR 0006](../adr/0006-no-frontmatter-extraction-cache.md). Once accepted, this proposal moves into the spec as section 5.10 and the additions below.
+From the grilling session of 2026-12-21. Decisions that are hard to reverse are [ADR 0005](../adr/0005-typed-relations-are-link-fields.md) and [ADR 0006](../adr/0006-no-frontmatter-extraction-cache.md). Accepted on 2026-12-21 and folded into the [spec](../spec.md) v0.4 (5.10 and the changes in 8); the spec is authoritative from here on, and this document stays as the record of the reasoning. Changes while folding it in: capture stores input verbatim and files nothing, so only ingest and contribute propose relations; superseded notes are reconciled with the delete-outdated-notes rule of 5.5.
 
 ## 1. Why
 
@@ -59,7 +59,7 @@ applies_to: [../../../brain-team-platform/areas/ci/runner-pools.md]
 
 Relations are added automatically but never silently:
 
-- **capture, ingest, contribute** already search for related notes (spec 7.3, step 3). They now also propose relations, as a group in the same proposal the user accepts, edits or rejects item by item. Each proposed relation names its reason in one line.
+- **ingest, contribute** already search for related notes (spec 7.3, step 3). They now also propose relations, as a group in the same proposal the user accepts, edits or rejects item by item. Each proposed relation names its reason in one line.
 - **doctor never infers relations.** It only checks and repairs them (4).
 - The **consistency-reviewer** agent flags a relation the two notes don't support, for example a `supersedes` between notes on different topics, or a `depends_on` with no trace in either note.
 
@@ -125,11 +125,12 @@ Reading, parsing and matching all markdown costs about 600 ms per search at 5,00
 - 5.4: MOC lists mark superseded notes.
 - 5.9: new kind `links`; a `link`/`links` field is a relation; collision rule of 6.
 - New 5.10 *Relations*: sections 2–4 of this proposal.
-- 7.3: capture, ingest, contribute propose relations.
+- 7.3: ingest and contribute propose relations.
+- 5.5: superseded notes are kept while their history matters; deleting one removes the `supersedes` entry.
 - 7.4: lookup step **Follow**.
 - 7.5 and the reviewer agent: relation checks.
 - Command table: `related`; `search` output gains `superseded_by`.
-- `doctor-checks.md`: the checks of 4.
+- `doctor-checks.md`: the checks of 4 (generated from `src/doctor/codes.ts`, so it changes with the implementation).
 - Glossary: **Relation**, **Backlink** (added with this proposal).
 
 ## 9. Parked
