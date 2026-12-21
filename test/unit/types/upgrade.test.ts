@@ -8,6 +8,7 @@ import { ErrorCode } from '../../../src/output.js';
 import { packageCore } from '../../../src/render/core.js';
 import { BUILTIN_TYPES, type BuiltinType } from '../../../src/types/builtin.js';
 import { dropFields, planBrainUpgrade, withSchema } from '../../../src/types/upgrade.js';
+import { runChecks } from '../../../src/doctor/run.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { run } from '../../helpers/cli.js';
 import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
@@ -136,6 +137,73 @@ describe('planBrainUpgrade', () => {
     b.typeFiles = new Map([['types/howto.yaml', HOWTO_YAML]]);
     const plan = planBrainUpgrade(b, 3, withHowtoField('number'));
     expect(plan).toEqual({ ok: false, collisions: ['types/howto.yaml: estimated_time is now a core field of kind number'] });
+  });
+});
+
+describe('planBrainUpgrade, 2 to 3 relations', () => {
+  const on2 = async (files: Record<string, string>, id = 'brain-team-platform') => {
+    const b = await brainOf(await fullWorkspace(), id);
+    b.manifest = { ...b.manifest!, schema: 2 };
+    b.typeFiles = new Map(Object.entries(files));
+    return b;
+  };
+  const writesOf = (b: Awaited<ReturnType<typeof on2>>) => {
+    const plan = planBrainUpgrade(b, 3, BUILTIN_TYPES);
+    if (!plan.ok) throw new Error(plan.collisions.join('; '));
+    return plan.writes;
+  };
+
+  it('drops a link relation from a built-in extension and keeps other fields', async () => {
+    const w = writesOf(await on2({ 'types/decision.yaml': 'fields:\n  supersedes:\n    kind: link\n  reviewed_by:\n    kind: string\n' }));
+    const text = w.get('types/decision.yaml')!;
+    expect(text).not.toContain('supersedes');
+    expect(text).toContain('reviewed_by');
+  });
+
+  it('deletes an extension left empty', async () => {
+    const w = writesOf(await on2({ 'types/decision.yaml': 'fields:\n  supersedes:\n    kind: links\n' }));
+    expect(w.get('types/decision.yaml')).toBeNull();
+  });
+
+  it('a built-in relation with another kind is a collision', async () => {
+    const plan = planBrainUpgrade(await on2({ 'types/decision.yaml': 'fields:\n  supersedes:\n    kind: string\n' }), 3);
+    expect(plan).toEqual({ ok: false, collisions: ['types/decision.yaml: supersedes is now a core field of kind links'] });
+  });
+
+  it('drops a link relation from a custom type and keeps the file with its description', async () => {
+    const w = writesOf(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  supersedes:\n    kind: link\n' }));
+    const text = w.get('types/runbook.yaml')!;
+    expect(text).toContain('description: A runbook.');
+    expect(text).not.toContain('supersedes');
+  });
+
+  it('a custom relation with another kind is a collision', async () => {
+    const plan = planBrainUpgrade(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  depends_on:\n    kind: list\n' }), 3);
+    expect(plan).toEqual({ ok: false, collisions: ['types/runbook.yaml: depends_on is now a core relation of kind links'] });
+  });
+
+  it('person is not a custom type: a relation-named field stays', async () => {
+    const w = writesOf(await on2({ 'types/person.yaml': 'fields:\n  supersedes:\n    kind: link\n' }));
+    expect(w.has('types/person.yaml')).toBe(false);
+  });
+
+  it('upgrading leaves a note that uses the dropped relation byte-identical and valid', async () => {
+    const root = await fullWorkspace();
+    const dir = join(root, 'brains', 'brain-team-platform');
+    const manifest = join(dir, 'brain.yaml');
+    await writeFile(manifest, (await readFile(manifest, 'utf8')).replace(/^schema: 1$/m, 'schema: 2'), 'utf8');
+    const note = '---\ntype: runbook\nsummary: Rolls out the thing\nupdated: 2026-11-21\nsupersedes: old.md\n---\n# Rollout\n';
+    const old = '---\ntype: note\nsummary: The old way\nupdated: 2026-11-20\n---\n# Old\n';
+    await writeFiles(root, {
+      'brains/brain-team-platform/types/runbook.yaml': 'description: A runbook.\nfields:\n  supersedes:\n    kind: link\n',
+      'brains/brain-team-platform/notes/rollout.md': note,
+      'brains/brain-team-platform/notes/old.md': old,
+    });
+    await upgradeBrainOnDisk(root, 'brain-team-platform', 3, { write: true });
+    expect(await readFile(join(dir, 'notes', 'rollout.md'), 'utf8')).toBe(note);
+    expect(await readFile(join(dir, 'types', 'runbook.yaml'), 'utf8')).not.toContain('supersedes');
+    const findings = runChecks(await loadWorkspace(root), 'brain-team-platform').filter((f) => JSON.stringify(f).includes('rollout.md'));
+    expect(findings).toEqual([]);
   });
 });
 

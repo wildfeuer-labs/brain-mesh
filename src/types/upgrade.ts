@@ -3,7 +3,7 @@ import { withEol } from '../generate/blocks.js';
 import { CliError, ErrorCode } from '../output.js';
 import { typesReadmeText } from '../render/brain.js';
 import type { BrainModel } from '../workspace/load.js';
-import { BUILTIN_TYPES, tableFor, type BuiltinType } from './builtin.js';
+import { BUILTIN_TYPES, RELATION_FIELDS, tableFor, type BuiltinType } from './builtin.js';
 import { parseDefinition } from './definition.js';
 
 type Table = Readonly<Record<number, readonly BuiltinType[]>>;
@@ -101,12 +101,29 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
     for (const [name, declared] of def.fields) {
       const core = type.fields[name];
       if (core === undefined || old?.fields[name] !== undefined) continue;
-      if (declared.kind === core.kind && (core.kind !== 'enum' || sameValues(declared.values, core.values))) drop.push(name);
+      const linkToLinks = declared.kind === 'link' && core.kind === 'links';
+      if (linkToLinks || (declared.kind === core.kind && (core.kind !== 'enum' || sameValues(declared.values, core.values)))) drop.push(name);
       else collisions.push(`${path}: ${name} is now a core field of kind ${core.kind}`);
     }
     if (drop.length === 0) continue;
     const { text: next, empty } = dropFields(text, drop);
     writes.set(path, empty && parseDocument(next.replace(/^\uFEFF/, '')).get('description') === undefined ? null : next);
+  }
+  // From schema 3 every custom type gets the core relations: a declared one is dropped when it is a link, else it collides.
+  if (to >= 3) {
+    const builtinPaths = new Set(after.map((t) => `types/${t.name}.yaml`));
+    for (const [path, text] of b.typeFiles) {
+      if (builtinPaths.has(path)) continue;
+      const def = parseDefinition(text, { extension: false });
+      if (!def.ok) continue;
+      const drop: string[] = [];
+      for (const [name, declared] of def.fields) {
+        if (!RELATION_FIELDS.includes(name)) continue;
+        if (declared.kind === 'link' || declared.kind === 'links') drop.push(name);
+        else collisions.push(`${path}: ${name} is now a core relation of kind links`);
+      }
+      if (drop.length > 0) writes.set(path, dropFields(text, drop).text);
+    }
   }
   if (collisions.length > 0) return { ok: false, collisions };
 

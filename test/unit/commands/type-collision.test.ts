@@ -49,6 +49,26 @@ describe('E_TYPE_COLLISION through the CLI', () => {
     expect((await run(['brain', 'upgrade', 'brain-ideas', '--dry-run', '--json'], root)).json().error.code).toBe('E_TYPE_COLLISION');
   });
 
+  it('brain upgrade refuses a custom type that declares a relation with another kind', async () => {
+    await isolateGit();
+    const { root } = await initWorkspace();
+    expect((await run(['brain', 'new', 'brain-ideas', '--description', 'Ideas.', '--json'], root)).code).toBe(0);
+    const dir = join(root, 'brains', 'brain-ideas');
+    const manifest = join(dir, 'brain.yaml');
+    await writeFile(manifest, (await readFile(manifest, 'utf8')).replace(/^schema: 3$/m, 'schema: 2'), 'utf8');
+    await mkdir(join(dir, 'types'), { recursive: true });
+    const runbook = 'description: A runbook.\nfields:\n  depends_on:\n    kind: list\n';
+    await writeFile(join(dir, 'types', 'runbook.yaml'), runbook, 'utf8');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'Schema 2 with a runbook type');
+
+    const r = await run(['brain', 'upgrade', 'brain-ideas', '--json'], root);
+    expect(r.code).not.toBe(0);
+    expect(r.json().error).toEqual({ code: 'E_TYPE_COLLISION', message: 'types/runbook.yaml: depends_on is now a core relation of kind links' });
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(root, 'brains/brain-ideas/types/runbook.yaml')).toBe(runbook);
+  });
+
   it('upgrade refuses before it changes anything', async () => {
     await isolateGit();
     const { root, remote } = await initWorkspace();
