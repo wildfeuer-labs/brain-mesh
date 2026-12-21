@@ -5,7 +5,7 @@ import type { FieldKind } from './model.js';
 const Scalar = z.union([z.string(), z.number(), z.boolean()]);
 
 const FieldDef = z.strictObject({
-  kind: z.enum(['string', 'number', 'boolean', 'date', 'list', 'enum', 'link']).optional(),
+  kind: z.enum(['string', 'number', 'boolean', 'date', 'list', 'enum', 'link', 'links']).optional(),
   required: z.boolean().optional(),
   /** YAML reads `[1, 2]` as numbers; values are compared as strings (Decision 9). */
   values: z.array(Scalar).min(1).optional(),
@@ -34,7 +34,7 @@ export function parseDefinition(text: string, o: { extension: boolean }): Parsed
     const where = i.path.length > 0 ? `${i.path.join('.')}: ` : '';
     if (i.path.length === 3 && i.path[0] === 'fields' && i.path[2] === 'kind') {
       const given = String((raw as { fields?: Record<string, { kind?: unknown }> }).fields?.[String(i.path[1])]?.kind);
-      return { ok: false, message: `${where}unknown kind ${given}; use string, number, boolean, date, list, enum or link` };
+      return { ok: false, message: `${where}unknown kind ${given}; use string, number, boolean, date, list, enum, link or links` };
     }
     return { ok: false, message: `${where}${i.message}` };
   }

@@ -126,6 +126,11 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
       invalid(path, `${path}: ${def.message}`);
       continue;
     }
+    const tooNew = def.fields.find(([, d]) => d.kind === 'links');
+    if (tooNew !== undefined && i.schema < 3) {
+      invalid(path, `${path}: field ${tooNew[0]}: kind links needs brain schema 3`);
+      continue;
+    }
     const brainTemplate: Template = templates.has(name) ? { kind: 'brain', path: `${TYPES_DIR}${name}.md` } : null;
     if (builtin !== undefined) {
       const fields = extendFields(withTemplate(builtin).fields, def.fields);

@@ -33,7 +33,7 @@ export function agentsBlock(m: BrainManifest): string {
   return lines.join('\n') + '\n';
 }
 
-const KIND_COMMENT: Record<Exclude<FieldSpec['kind'], 'enum' | 'any'>, string> = { string: 'string', number: 'number', boolean: 'boolean', date: 'date', list: 'list', link: 'link' };
+const KIND_COMMENT: Record<Exclude<FieldSpec['kind'], 'enum' | 'any'>, string> = { string: 'string', number: 'number', boolean: 'boolean', date: 'date', list: 'list', link: 'link', links: 'links' };
 
 function comment(name: string, f: FieldSpec): string {
   let kind: string;

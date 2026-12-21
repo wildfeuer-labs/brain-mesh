@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_SCHEMA } from '../../../src/schemas/brain.js';
+import { BUILTIN_TYPES } from '../../../src/types/builtin.js';
 import { resolveTypes } from '../../../src/types/resolve.js';
 
 const RECIPE = [
@@ -115,6 +116,23 @@ describe('resolveTypes', () => {
     expect(r.problems[0]!.message).toContain(reason);
     // The invalid file never defines a type.
     expect([...r.types.keys()].sort()).toEqual(['area', 'decision', 'howto', 'map', 'note', 'person', 'project', 'source']);
+  });
+
+  it('kind links needs brain schema 3', () => {
+    const files = { 'types/recipe.yaml': 'description: x\nfields:\n  x: { kind: links }\n' };
+    const r = resolve({ schema: 2, files });
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]!.code).toBe('type-definition-invalid');
+    expect(r.problems[0]!.message).toContain('field x: kind links needs brain schema 3');
+    expect([...r.types.keys()]).not.toContain('recipe');
+  });
+
+  it('kind links resolves on schema 3', () => {
+    const x = BUILTIN_TYPES[1]!;
+    const files = { 'types/recipe.yaml': 'description: x\nfields:\n  x: { kind: links }\n' };
+    const r = resolveTypes({ schema: 3, brainType: 'shared', typeFiles: new Map(Object.entries(files)), typesEntries: Object.keys(files) }, { 1: x, 2: x, 3: x });
+    expect(r.problems).toEqual([]);
+    expect(r.types.get('recipe')?.fields.get('x')).toEqual({ kind: 'links', required: false });
   });
 
   it('person.yaml is fine in the personal brain', () => {

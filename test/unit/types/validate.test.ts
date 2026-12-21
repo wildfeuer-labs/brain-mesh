@@ -69,6 +69,28 @@ describe('checkFields', () => {
   });
 });
 
+describe('links kind', () => {
+  const rel = type({ rel: { kind: 'links', required: false } });
+  const bad = 'rel must be a relative path to a .md note or a list of them';
+
+  it.each([['a.md'], [['a.md', '../b/c.md#part']], [null], [[]]])('accepts %j', (v) => {
+    expect(checkFields({ rel: v }, rel)).toEqual([]);
+  });
+
+  it.each([['a.txt'], [['a.md', 3]], [{ x: 1 }], ['[[a]]']])('rejects %j', (v) => {
+    expect(checkFields({ rel: v }, rel)).toEqual([{ code: 'field-invalid', field: 'rel', message: bad }]);
+  });
+
+  it('linkFields gives one entry per path', () => {
+    expect(linkFields({ rel: 'a.md' }, rel)).toEqual([{ field: 'rel', value: 'a.md' }]);
+    expect(linkFields({ rel: ['a.md', 'b.md'] }, rel)).toEqual([{ field: 'rel', value: 'a.md' }, { field: 'rel', value: 'b.md' }]);
+  });
+
+  it('a link field still accepts any string', () => {
+    expect(one({ kind: 'link', required: false }, 'a.txt')).toEqual([]);
+  });
+});
+
 describe('linkFields', () => {
   it('returns the string values of link fields only', () => {
     const t = type({ a: { kind: 'link', required: false }, b: { kind: 'string', required: false }, c: { kind: 'link', required: false }, d: { kind: 'link', required: false } });
