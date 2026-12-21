@@ -334,7 +334,7 @@ fields:
 
 **Ownership.** The generated `CODEOWNERS` maps `/types/` to the brain owner: a type is a convention for the whole brain, not for one area.
 
-**Schema versions.** Type definitions need `schema: 2`; schema 2's built-in types are the same as schema 1's. Schema 3 adds the `links` kind and the core relations as optional base fields of the knowledge types (5.10). A brain on schema 1 is valid without `types/` and keeps working unchanged. Built-in types are frozen per schema version: any change to one, even a new optional field, ships as a new schema version, so two cores with the same schema version never generate different content.
+**Schema versions.** Type definitions need `schema: 2`; schema 2's built-in types are the same as schema 1's. Schema 3 adds the `links` kind and the core relations as optional fields of note, decision, howto and custom types (5.10). A brain on schema 1 is valid without `types/` and keeps working unchanged. Built-in types are frozen per schema version: any change to one, even a new optional field, ships as a new schema version, so two cores with the same schema version never generate different content.
 
 **Brain upgrade.** Moves a brain to a newer schema version:
 

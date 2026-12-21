@@ -202,8 +202,9 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
     await upgradeBrainOnDisk(root, 'brain-team-platform', 3, { write: true });
     expect(await readFile(join(dir, 'notes', 'rollout.md'), 'utf8')).toBe(note);
     expect(await readFile(join(dir, 'types', 'runbook.yaml'), 'utf8')).not.toContain('supersedes');
-    const findings = runChecks(await loadWorkspace(root), 'brain-team-platform').filter((f) => JSON.stringify(f).includes('rollout.md'));
-    expect(findings).toEqual([]);
+    const all = runChecks(await loadWorkspace(root), 'brain-team-platform');
+    expect(all.filter((f) => JSON.stringify(f).includes('rollout.md'))).toEqual([]);
+    expect(all.filter((f) => f.severity === 'error')).toEqual([]);
   });
 });
 

@@ -37,8 +37,9 @@ v2 is done when an ask about current state answers from the newest decision of a
 
 ## Deferred minors from chunk 20
 
-- [ ] `SCHEMA_3` sets note/decision/howto `fields` to the relations only; spread the schema-1 fields too, so a later built-in field isn't lost.
+- [x] `SCHEMA_3` sets note/decision/howto `fields` to the relations only; spread the schema-1 fields too, so a later built-in field isn't lost. (Fixed in the chunk 20 final review.)
 - [ ] `schema >= 3` is repeated in `resolve.ts`, `agents-md.ts` and `links-to.ts`; a named helper would make the gate easy to find.
 - [ ] The "schema 1 and 2 built-ins are unchanged" test checks identity, not deep equality with a frozen copy.
 - [ ] No test pins that a person extension's own `supersedes` is listed in the types-block skeleton on schema 3.
-- [ ] The Review Focus 4 test filters findings by the note's path; asserting no error findings for the brain would be stronger.
+- [x] The Review Focus 4 test filters findings by the note's path; asserting no error findings for the brain would be stronger. (Fixed in the chunk 20 final review.)
+- [ ] The 2 → 3 upgrade drops a brain's `required: true` on a `link` relation instead of keeping it as `supersedes: { required: true }`.

@@ -77,8 +77,14 @@ describe('links kind', () => {
     expect(checkFields({ rel: v }, rel)).toEqual([]);
   });
 
-  it.each([['a.txt'], [['a.md', 3]], [{ x: 1 }], ['[[a]]']])('rejects %j', (v) => {
+  it.each([['a.txt'], [['a.md', 3]], [{ x: 1 }], ['[[a]]'], ['https://x.org/a.md'], [['a.md', 'mailto:x@y.org#a.md']], ['//host/a.md']])('rejects %j', (v) => {
     expect(checkFields({ rel: v }, rel)).toEqual([{ code: 'field-invalid', field: 'rel', message: bad }]);
+  });
+
+  it('an empty list counts as absent: missing when required', () => {
+    const req = type({ rel: { kind: 'links', required: true } });
+    expect(checkFields({ rel: [] }, req)).toMatchObject([{ code: 'field-missing', field: 'rel' }]);
+    expect(checkFields({ rel: ['a.md'] }, req)).toEqual([]);
   });
 
   it('linkFields gives one entry per path', () => {

@@ -9,7 +9,9 @@ export interface FieldProblem {
 
 const isScalar = (v: unknown): v is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof v);
 
-const isMdPath = (v: unknown): boolean => typeof v === 'string' && v.split('#')[0]!.endsWith('.md');
+const isExternal = (v: string): boolean => /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('//');
+
+const isMdPath = (v: unknown): boolean => typeof v === 'string' && !isExternal(v) && v.split('#')[0]!.endsWith('.md');
 
 /** What is wrong with `value` for `spec`, or null. Kind `any` accepts everything. */
 function wrong(spec: FieldSpec, value: unknown): string | null {
@@ -40,7 +42,8 @@ export function checkFields(fm: Record<string, unknown>, t: NoteType): FieldProb
   const out: FieldProblem[] = [];
   for (const [field, spec] of t.fields) {
     const value = fm[field];
-    if (value === undefined || value === null) {
+    // An empty list counts as absent for `links`.
+    if (value === undefined || value === null || (spec.kind === 'links' && Array.isArray(value) && value.length === 0)) {
       if (spec.required) out.push({ code: 'field-missing', field, message: `${field} is required for type ${t.name}` });
       continue;
     }

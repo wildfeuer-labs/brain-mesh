@@ -43,7 +43,7 @@ const SCHEMA_1: readonly BuiltinType[] = [
 const relations = (): Record<string, FieldSpec> => Object.fromEntries(RELATION_FIELDS.map((f) => [f, optional('links')]));
 
 /** Schema 3: note, decision and howto gain the core relations. */
-const SCHEMA_3: readonly BuiltinType[] = SCHEMA_1.map((b) => (['note', 'decision', 'howto'].includes(b.name) ? { ...b, fields: relations() } : { ...b, fields: { ...b.fields } }));
+const SCHEMA_3: readonly BuiltinType[] = SCHEMA_1.map((b) => (['note', 'decision', 'howto'].includes(b.name) ? { ...b, fields: { ...b.fields, ...relations() } } : { ...b, fields: { ...b.fields } }));
 
 /**
  * Built-in types per brain schema version. They are frozen: any change, even a new optional

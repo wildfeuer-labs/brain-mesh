@@ -185,7 +185,7 @@ describe('schema 3 relations', () => {
     expect(typesOf(b).problems).toEqual([]);
     const text = typesBlock(b.manifest!, typesOf(b));
     expect(text).toContain(
-      "Start a note with its type's frontmatter and the body of its template. Every type may also set `maps`, `project`, `sources` and `owner`; knowledge types may also set the relations `supersedes`, `depends_on`, `applies_to` and `part_of` (each a list of relative links).\n",
+      "Start a note with its type's frontmatter and the body of its template. Every type may also set `maps`, `project`, `sources` and `owner`; note, decision, howto and custom types may also set the relations `supersedes`, `depends_on`, `applies_to` and `part_of` (each a list of relative links).\n",
     );
     const note = text.slice(text.indexOf('### note'), text.indexOf('### person'));
     expect(note).not.toMatch(/supersedes|depends_on|applies_to|part_of/);
@@ -198,7 +198,7 @@ describe('schema 3 relations', () => {
     const { b } = await schema2({});
     const text = typesBlock(b.manifest!, typesOf(b));
     expect(text).toContain('`sources` and `owner`.\n');
-    expect(text).not.toContain('knowledge types may also set');
+    expect(text).not.toContain('custom types may also set');
   });
 });
 
