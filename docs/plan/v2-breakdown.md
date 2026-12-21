@@ -1,0 +1,36 @@
+# v2 breakdown
+
+How v2 of [the spec](../spec.md) (section 11, "v2: typed relations") gets built. It follows the [v1 breakdown](v1-breakdown.md): each numbered chunk becomes one implementation plan in [docs/superpowers/plans/](../superpowers/plans/), written once its predecessors are done. The design is spec 5.10 with ADRs [0005](../adr/0005-typed-relations-are-link-fields.md) and [0006](../adr/0006-no-frontmatter-extraction-cache.md); the reasoning is in the [proposal](../proposals/typed-relations.md).
+
+## Approach
+
+- **Schema first.** Everything else reads relations through the type system, so the schema 3 tables, the `links` kind and the brain upgrade land before any command uses them.
+- **One relation graph.** Chunk 21 builds the graph of a workspace (outgoing edges, backlinks) once; the doctor checks, `related`, `search` and the MOC lists all read it. No chunk computes backlinks its own way.
+- **No cache** (ADR 0006). Every command builds the graph from the files it loads.
+- **Schema 1 and 2 output stays byte-identical** (ADR 0001). Every chunk that touches generated content keeps the baseline tests green.
+- **Open minors from v1** stay in the [v1 breakdown](v1-breakdown.md); a v2 chunk that fixes one ticks it there.
+
+## Chunks
+
+| # | Chunk | Done when |
+| --- | --- | --- |
+| 20 | **Schema 3 and the `links` kind.** `links` in type definitions and checks, the four core relations on note, decision, howto and custom types, relation fields in the `AGENTS.md` rules and types block, relation targets in `links_to`, the schema 2 → 3 brain upgrade with the `link` → `links` rule, new brains on schema 3 (spec 5.9, 5.10 *Core relations*, *Brain relations*, *Rules* first two bullets). | A shared brain upgraded by `brain upgrade` to schema 3 has its relations checked by `doctor`, and schema 1 and 2 brains generate the same files as on 0.5.1. See the [chunk 20 plan](../superpowers/plans/2026-12-21-chunk-20-schema-3-links.md). |
+| 21 | **Relation graph and doctor checks.** `relationGraph(ws)` with edges and backlinks; findings for a self relation, a `supersedes` or `part_of` cycle, a note superseded twice; `--fix` repairs a broken relation or `link` target by its file stem (spec 5.10 *Rules*, 8 doctor bullet). | Each new finding is reported on a fixture, and `doctor --fix` repairs a moved target and leaves an ambiguous one as an error. |
+| 22 | **`related` command.** Outgoing relations, backlinks and body links, `--rel`, `--depth` up to 3, `--brain`, unmounted targets (spec 8 `related` row). | `related` returns a `supersedes` chain across two brains with the right `unmounted` entries, in deterministic order. |
+| 23 | **Superseded notes in `search` and MOCs.** `superseded_by` on search hits and the ranking rule; the `— superseded` marker in generated MOC lists of schema 3 brains (spec 5.4, 8 `search` row). | A superseded note ranks after its successor and is marked in its area README, and schema 1 and 2 MOCs are unchanged. |
+| 24 | **Skills, agents, scenarios.** The ask skill's Follow step; ingest and contribute propose relations; define-type offers the core relations; the consistency reviewer checks relations; new scenarios for a current-state ask and an ingest that proposes `supersedes`; README *Commands* and *Why brain-mesh* (spec 7.3–7.5). | The new scenarios pass on a release candidate, and an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (the v2 done-when of spec 11). |
+
+v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
+
+## Dependencies
+
+```
+20 → 21 → 22 → 24
+     21 → 23 → 24
+```
+
+22 and 23 can be built in parallel once 21 is merged.
+
+## Deferred minors from chunk 20
+
+None yet.
