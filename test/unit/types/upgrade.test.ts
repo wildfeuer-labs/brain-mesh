@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { upgradeBrainOnDisk } from '../../../src/brain/upgrade.js';
+import { parseNote } from '../../../src/brain/note.js';
 import { ErrorCode } from '../../../src/output.js';
 import { packageCore } from '../../../src/render/core.js';
 import { BUILTIN_TYPES, type BuiltinType } from '../../../src/types/builtin.js';
-import { dropFields, planBrainUpgrade, withSchema } from '../../../src/types/upgrade.js';
+import { dropFields, planBrainUpgrade, relationProblemsAfterUpgrade, withSchema } from '../../../src/types/upgrade.js';
 import { runChecks } from '../../../src/doctor/run.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { run } from '../../helpers/cli.js';
@@ -205,6 +206,60 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
     const all = runChecks(await loadWorkspace(root), 'brain-team-platform');
     expect(all.filter((f) => JSON.stringify(f).includes('rollout.md'))).toEqual([]);
     expect(all.filter((f) => f.severity === 'error')).toEqual([]);
+  });
+});
+
+describe('relationProblemsAfterUpgrade', () => {
+  const fm = (type: string, extra: string) => `---\ntype: ${type}\nsummary: s\nupdated: 2026-11-21\n${extra}---\n# T\n`;
+  const on = async (notes: Record<string, string>, schema = 2, typeFiles: Record<string, string> = {}) => {
+    const b = await brainOf(await fullWorkspace(), 'brain-team-platform');
+    b.manifest = { ...b.manifest!, schema };
+    b.typeFiles = new Map(Object.entries(typeFiles));
+    b.notes = Object.entries(notes).map(([path, text]) => ({ path, text, ...parseNote(text) }));
+    return b;
+  };
+
+  it('accepts a .md path and a list of them', async () => {
+    const b = await on({ 'notes/a.md': fm('note', 'supersedes: old.md\ndepends_on: [x.md, ../y.md#h]\n') });
+    expect(relationProblemsAfterUpgrade(b, 3)).toEqual([]);
+  });
+
+  it('reports free text, a wikilink, a non-.md path and a number, sorted', async () => {
+    const b = await on({
+      'notes/b.md': fm('decision', 'part_of: Project X\nsupersedes: the old runbook\n'),
+      'notes/a.md': fm('howto', 'depends_on: "[[x]]"\napplies_to: ../missing.txt\n'),
+      'notes/c.md': fm('note', 'part_of: 3\n'),
+    });
+    expect(relationProblemsAfterUpgrade(b, 3)).toEqual([
+      { path: 'notes/a.md', field: 'applies_to' },
+      { path: 'notes/a.md', field: 'depends_on' },
+      { path: 'notes/b.md', field: 'part_of' },
+      { path: 'notes/b.md', field: 'supersedes' },
+      { path: 'notes/c.md', field: 'part_of' },
+    ]);
+  });
+
+  it('covers custom types but not person, structural types or notes without a type', async () => {
+    const b = await on(
+      {
+        'notes/r.md': fm('runbook', 'part_of: Project X\n'),
+        'notes/p.md': fm('person', 'part_of: Project X\n'),
+        'projects/x.md': fm('project', 'part_of: Project X\n'),
+        'notes/u.md': fm('unknown', 'part_of: Project X\n'),
+        'notes/n.md': '# no frontmatter\n',
+      },
+      2,
+      { 'types/runbook.yaml': 'description: A runbook.\n' },
+    );
+    expect(relationProblemsAfterUpgrade(b, 3)).toEqual([{ path: 'notes/r.md', field: 'part_of' }]);
+  });
+
+  it('is empty when the brain is already on 3, or the target is below 3', async () => {
+    const b = await on({ 'notes/a.md': fm('note', 'part_of: Project X\n') }, 3);
+    expect(relationProblemsAfterUpgrade(b, 3)).toEqual([]);
+    const c = await on({ 'notes/a.md': fm('note', 'part_of: Project X\n') }, 1);
+    expect(relationProblemsAfterUpgrade(c, 2)).toEqual([]);
+    expect(relationProblemsAfterUpgrade(c, 3)).toEqual([{ path: 'notes/a.md', field: 'part_of' }]);
   });
 });
 

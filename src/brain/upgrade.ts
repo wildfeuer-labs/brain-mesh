@@ -6,7 +6,7 @@ import { gitOk } from '../git.js';
 import { planGenerated } from '../generate/plan.js';
 import { CliError, ErrorCode, ExitCode } from '../output.js';
 import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
-import { planBrainUpgrade } from '../types/upgrade.js';
+import { planBrainUpgrade, relationProblemsAfterUpgrade } from '../types/upgrade.js';
 import { loadWorkspace, type BrainModel, type NoteModel, type WorkspaceModel } from '../workspace/load.js';
 import { parseNote } from './note.js';
 
@@ -42,6 +42,18 @@ function withWrites(ws: WorkspaceModel, b: BrainModel, from: number, to: number,
     notes: [...notes.values()].sort((x, y) => byString(x.path, y.path)),
   };
   return { ...ws, brains: ws.brains.map((x) => (x === b ? copy : x)) };
+}
+
+/**
+ * The frontmatter keys of brain `id` that would be invalid on schema `to` (relation keys that are not relative links to
+ * .md notes), worded for a message: `<path> (<field>), …`, at most 10, then `and N more`. Null when there are none.
+ */
+export async function relationProblemsText(root: string, id: string, to: number): Promise<string | null> {
+  const b = (await loadWorkspace(root)).brains.find((x) => x.id === id);
+  if (b === undefined) return null;
+  const all = relationProblemsAfterUpgrade(b, to).map((p) => `${p.path} (${p.field})`);
+  if (all.length === 0) return null;
+  return all.length > 10 ? `${all.slice(0, 10).join(', ')}, and ${all.length - 10} more` : all.join(', ');
 }
 
 /**

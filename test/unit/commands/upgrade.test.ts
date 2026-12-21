@@ -402,6 +402,27 @@ describe('upgrade', () => {
       expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 1');
     });
 
+    it('a note whose relation key is not a link keeps the personal brain on schema 2', async () => {
+      const note = '---\ntype: note\nsummary: A note.\nupdated: 2026-11-27\npart_of: Project X\n---\n# N\n';
+      const { root } = await setup('0.1.0', async (r) => {
+        const file = join(r, 'brains', 'personal', 'brain.yaml');
+        await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 3', 'schema: 2'));
+        await write(r, 'brains/personal/notes/n.md', note);
+      });
+      for (const dry of [['--dry-run'], []]) {
+        const r = await upgrade(root, '0.2.0', ...dry);
+        expect(r.code, r.out).toBe(0);
+        expect(r.json().data.brainUpgrade).toBeNull();
+        expect(r.json().warnings).toContainEqual({
+          code: 'W_BRAIN_UPGRADE_SKIPPED',
+          message: `the personal brain ${dry.length > 0 ? 'would not be' : 'was not'} upgraded: on schema 3 these frontmatter keys must be relative links to .md notes: notes/n.md (part_of); rename or fix them, then run upgrade again`,
+        });
+      }
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 2');
+      expect(await read(root, 'brains/personal/notes/n.md')).toBe(note);
+      expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
+    });
+
     it('a second upgrade has nothing to do', async () => {
       const { root } = await setup('0.1.0', toSchema1);
       expect((await upgrade(root)).code).toBe(0);

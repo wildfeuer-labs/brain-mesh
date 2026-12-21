@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { undoFailedUpgrade, upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { relationProblemsText, undoFailedUpgrade, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { assertGate, brainChanges, hasLocalCommits } from '../contribute/gate.js';
 import { contributePr } from '../contribute/pr.js';
 import { prSlug } from '../contribute/slug.js';
@@ -252,6 +252,12 @@ export function brainUpgradeCommand(deps: { host: Host }): CommandDef {
       }
       if (mount.url !== undefined && (await hasLocalCommits(dir))) {
         throw new CliError(ErrorCode.MountDirty, `brains/${id}/ has commits that are not on origin; run brain-mesh commit ${id} first, then upgrade`);
+      }
+
+      // Before anything is written: on schema 3 a relation-named key that is not a relative .md link is an error.
+      const keys = await relationProblemsText(root, id, to);
+      if (keys !== null) {
+        throw new CliError(ErrorCode.TypeCollision, `brain ${id} cannot move to schema 3: these frontmatter keys must be relative links to .md notes: ${keys}; rename or fix them first`);
       }
 
       const route = mount.url === undefined ? 'direct' : 'pr';

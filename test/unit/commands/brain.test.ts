@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { commandsFor } from '../../../src/commands/index.js';
 import { packageVersion } from '../../../src/meta.js';
-import { read, run } from '../../helpers/cli.js';
+import { read, run, write } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
 import { fakeHost } from '../../helpers/host.js';
@@ -242,6 +242,25 @@ describe('brain upgrade', () => {
       expect(r.json().error).toEqual({
         code: 'E_GIT',
         message: 'brains/brain-ideas/ is on branch draft, but brain publish pushes main; run git switch main in brains/brain-ideas/ first',
+      });
+    }
+    expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
+    expect((await status(dir)).trim()).toBe('');
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 1$/m);
+  });
+
+  it('refuses a brain with a relation key that is not a link, before writing anything', async () => {
+    const { root, dir } = await schema1Brain();
+    await write(root, 'brains/brain-ideas/notes/n.md', '---\ntype: note\nsummary: A note.\nupdated: 2026-11-27\ndepends_on: the old runbook\n---\n# N\n');
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '-q', '-m', 'A note');
+    const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
+    for (const dry of [['--dry-run'], []]) {
+      const r = await upgrade(root, 'brain-ideas', ...dry);
+      expect(r.code, r.out).toBe(1);
+      expect(r.json().error).toEqual({
+        code: 'E_TYPE_COLLISION',
+        message: 'brain brain-ideas cannot move to schema 3: these frontmatter keys must be relative links to .md notes: notes/n.md (depends_on); rename or fix them first',
       });
     }
     expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
