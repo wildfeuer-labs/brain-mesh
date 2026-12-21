@@ -93,6 +93,38 @@ function typeCases(): Case[] {
   ];
 }
 
+const toSchema3 = (root: string) => edit(root, `${P}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 3'));
+const withRelation = async (r: string, extra: string, files: Record<string, string> = {}) => {
+  await toSchema3(r);
+  await writeFiles(r, { [`${P}/notes/pasta.md`]: note('note', extra), ...files });
+};
+
+function relationCases(): Case[] {
+  return [
+    {
+      name: 'relation to a missing note', code: 'link-broken', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRelation(r, 'depends_on: [./gone.md]\n'),
+    },
+    {
+      name: 'relation into an unmounted brain', code: 'link-unmounted', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRelation(r, 'applies_to: ../../brain-sre/index.md\n'),
+    },
+    {
+      name: 'relation into the personal brain', code: 'link-shared-to-personal', at: `${P}/notes/pasta.md`,
+      patch: (r) => withRelation(r, 'part_of: [../../personal/notes/reading-list.md]\n'),
+    },
+    {
+      name: 'supersedes an existing note (single string)', code: null,
+      patch: (r) => withRelation(r, 'supersedes: old.md\n', { [`${P}/notes/old.md`]: note('note') }),
+    },
+    { name: 'supersedes with no value', code: null, patch: (r) => withRelation(r, 'supersedes:\n') },
+    {
+      name: 'supersedes a non-md file', code: 'field-invalid', at: `${P}/notes/pasta.md`, also: ['link-broken'],
+      patch: (r) => withRelation(r, 'supersedes: old.txt\n'),
+    },
+  ];
+}
+
 interface Case {
   name: string;
   code: CheckCode | null;
@@ -341,6 +373,7 @@ const CASES: Case[] = [
     },
   },
   ...typeCases(),
+  ...relationCases(),
 ];
 
 describe('resolveLink', () => {

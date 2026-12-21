@@ -4,6 +4,8 @@ import { classifyTarget } from '../brain/links.js';
 import { resolveLink } from '../doctor/checks/links.js';
 import { placeOf } from '../doctor/layout.js';
 import { BrainId } from '../schemas/common.js';
+import { noteType, typesOf } from '../types/brain-types.js';
+import { linkFields } from '../types/validate.js';
 import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -11,10 +13,14 @@ const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 /** Ids of the other brains this brain's notes link to (spec 6.3), mounted or not; sorted and unique. */
 export function linksToFor(_ws: WorkspaceModel, b: BrainModel): string[] {
   const ids = new Set<string>();
+  const types = typesOf(b).types;
   for (const note of b.notes) {
     if (placeOf(note.path).kind === 'ignored') continue;
     const from = `${b.dir}/${note.path}`;
-    for (const link of note.links) {
+    // From schema 3, relation targets count like body links; before that they must not (ADR 0001).
+    const type = (b.manifest?.schema ?? 0) >= 3 ? noteType(types, note) : undefined;
+    const fieldLinks = type !== undefined && note.frontmatter !== null ? linkFields(note.frontmatter, type).map((f) => ({ url: f.value })) : [];
+    for (const link of [...note.links, ...fieldLinks]) {
       const target = classifyTarget(link.url);
       if (target.kind !== 'path') continue;
       const resolved = resolveLink(from, target.path);
