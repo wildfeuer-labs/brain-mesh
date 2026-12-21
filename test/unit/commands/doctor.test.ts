@@ -116,7 +116,7 @@ describe('doctor', () => {
   it('human output, info findings', async () => {
     const r = await run(['doctor'], await fullWorkspace());
     expect(r.code).toBe(0);
-    expect(r.out).toContain(`${P}/brain.yaml  info  brain-upgrade-available  brain brain-team-platform is on schema 1; brain-mesh brain upgrade brain-team-platform moves it to 2\n`);
+    expect(r.out).toContain(`${P}/brain.yaml  info  brain-upgrade-available  brain brain-team-platform is on schema 1; brain-mesh brain upgrade brain-team-platform moves it to 3\n`);
     expect(r.out.endsWith('doctor: 0 errors, 0 warnings in 4 brains\n')).toBe(true);
   });
 
@@ -124,7 +124,7 @@ describe('doctor', () => {
     const root = await fullWorkspace();
     for (const id of ['brain-ideas', 'brain-team-platform']) {
       const file = join(root, 'brains', id, 'brain.yaml');
-      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 1', 'schema: 2'), 'utf8');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 1', 'schema: 3'), 'utf8');
     }
     await run(['doctor', '--fix', '--offline'], root);
     const r = await run(['doctor'], root);

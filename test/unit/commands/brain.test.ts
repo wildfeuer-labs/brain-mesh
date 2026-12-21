@@ -218,14 +218,14 @@ describe('brain upgrade', () => {
   const status = (dir: string) => git(dir, 'status', '--porcelain', '--untracked-files=all');
   const asSchema1 = (files: Record<string, string>): Record<string, string> => {
     const { 'types/README.md': _gone, ...rest } = files;
-    return { ...rest, 'brain.yaml': files['brain.yaml']!.replace(/^schema: 2$/m, 'schema: 1') };
+    return { ...rest, 'brain.yaml': files['brain.yaml']!.replace(/^schema: 3$/m, 'schema: 1') };
   };
   /** An unpublished brain-ideas, put back on schema 1 in one commit. */
   async function schema1Brain() {
     const ws = await setup();
     expect((await brainNew(ws.root, 'brain-ideas', '--description', 'Ideas.')).code).toBe(0);
     const dir = join(ws.root, 'brains', 'brain-ideas');
-    await writeFile(join(dir, 'brain.yaml'), (await readFile(join(dir, 'brain.yaml'), 'utf8')).replace(/^schema: 2$/m, 'schema: 1'), 'utf8');
+    await writeFile(join(dir, 'brain.yaml'), (await readFile(join(dir, 'brain.yaml'), 'utf8')).replace(/^schema: 3$/m, 'schema: 1'), 'utf8');
     await rm(join(dir, 'types'), { recursive: true });
     await git(dir, 'add', '-A');
     await git(dir, 'commit', '-q', '-m', 'Back to schema 1');
@@ -253,23 +253,23 @@ describe('brain upgrade', () => {
     const { root, dir } = await schema1Brain();
     const r = await upgrade(root, 'brain-ideas');
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ id: 'brain-ideas', from: 1, to: 2, upgraded: true, route: 'direct', pr: null, dryRun: false });
+    expect(r.json().data).toMatchObject({ id: 'brain-ideas', from: 1, to: 3, upgraded: true, route: 'direct', pr: null, dryRun: false });
     expect(r.json().data.files).toEqual(expect.arrayContaining(['brain.yaml', 'types/README.md']));
-    expect((await git(dir, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain schema from 1 to 2');
+    expect((await git(dir, 'log', '-1', '--format=%s')).trim()).toBe('Upgrade brain schema from 1 to 3');
     expect((await git(dir, 'rev-list', '--count', 'HEAD')).trim()).toBe('3');
     expect((await status(dir)).trim()).toBe('');
-    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 2$/m);
+    expect(await read(root, 'brains/brain-ideas/brain.yaml')).toMatch(/^schema: 3$/m);
     const [errors, out] = await doctorErrors(root);
     expect(errors, out).toBe(0);
     const again = await run(['brain', 'upgrade', 'brain-ideas'], root);
-    expect(again.out).toContain('is already on schema 2');
+    expect(again.out).toContain('is already on schema 3');
   });
 
   it('text output names the commit', async () => {
     const { root, dir } = await schema1Brain();
     const r = await run(['brain', 'upgrade', 'brain-ideas'], root);
     const sha = (await git(dir, 'rev-parse', '--short=7', 'HEAD')).trim();
-    expect(r.out.trim()).toBe(`Upgraded brain-ideas from schema 1 to 2: ${sha}.`);
+    expect(r.out.trim()).toBe(`Upgraded brain-ideas from schema 1 to 3: ${sha}.`);
   });
 
   it('opens a PR for a published brain', async () => {
@@ -283,14 +283,14 @@ describe('brain upgrade', () => {
     const dir = join(ws.root, 'brains', 'brain-sre');
     const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commands);
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 2, upgraded: true, route: 'pr', pr: { number: 1, url: 'https://github.com/acme/brain-sre/pull/1' } });
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 3, upgraded: true, route: 'pr', pr: { number: 1, url: 'https://github.com/acme/brain-sre/pull/1' } });
     expect(host.prs).toHaveLength(1);
     expect(host.prs[0]).toMatchObject({
-      title: 'Upgrade brain schema from 1 to 2',
-      body: `Brains on schema 2 need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`,
+      title: 'Upgrade brain schema from 1 to 3',
+      body: `Brains on schema 3 need brain-mesh ${packageVersion()} or newer; every contributor has to upgrade before working in this brain.`,
     });
     const branch = host.prs[0]!.head;
-    expect((await git(bare, 'log', '--format=%s', `main..${branch}`)).trim()).toBe('Upgrade brain schema from 1 to 2');
+    expect((await git(bare, 'log', '--format=%s', `main..${branch}`)).trim()).toBe('Upgrade brain schema from 1 to 3');
     expect((await git(dir, 'branch', '--show-current')).trim()).toBe('main');
     expect((await status(dir)).trim()).toBe('');
   });
@@ -312,7 +312,7 @@ describe('brain upgrade', () => {
 
     const r = await run(['brain', 'upgrade', 'brain-sre', '--json'], ws.root, commandsFor(host));
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 2, upgraded: false, pending: true, files: [], route: 'pr', pr: { number: 1, url } });
+    expect(r.json().data).toMatchObject({ id: 'brain-sre', from: 1, to: 3, upgraded: false, pending: true, files: [], route: 'pr', pr: { number: 1, url } });
     expect(host.prs).toHaveLength(0);
     expect((await git(bare, 'branch', '--list')).trim()).toBe(branches);
     expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
@@ -327,7 +327,7 @@ describe('brain upgrade', () => {
     const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
     const r = await upgrade(root, 'brain-ideas', '--dry-run');
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ from: 1, to: 2, upgraded: true, dryRun: true, pr: null });
+    expect(r.json().data).toMatchObject({ from: 1, to: 3, upgraded: true, dryRun: true, pr: null });
     expect(r.json().data.files).toEqual(expect.arrayContaining(['brain.yaml', 'types/README.md']));
     expect((await status(dir)).trim()).toBe('');
     expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
@@ -360,7 +360,7 @@ describe('brain upgrade', () => {
     const head = (await git(dir, 'rev-parse', 'HEAD')).trim();
     const r = await upgrade(root, 'brain-ideas');
     expect(r.code, r.out).toBe(0);
-    expect(r.json().data).toMatchObject({ from: 2, to: 2, upgraded: false, files: [], route: null, pr: null });
+    expect(r.json().data).toMatchObject({ from: 3, to: 3, upgraded: false, files: [], route: null, pr: null });
     expect((await git(dir, 'rev-parse', 'HEAD')).trim()).toBe(head);
   });
 
@@ -422,8 +422,8 @@ describe('brain upgrade', () => {
 
   it('--to is checked', async () => {
     const { root } = await schema1Brain();
-    const high = await upgrade(root, 'brain-ideas', '--to', '3');
-    expect(high.json().error).toMatchObject({ code: 'E_USAGE', message: 'this core supports brain schema up to 2' });
+    const high = await upgrade(root, 'brain-ideas', '--to', '4');
+    expect(high.json().error).toMatchObject({ code: 'E_USAGE', message: 'this core supports brain schema up to 3' });
     for (const bad of ['0', 'two', '1.5', '-1']) expect((await upgrade(root, 'brain-ideas', `--to=${bad}`)).json().error.code, bad).toBe('E_USAGE');
   });
 });

@@ -195,7 +195,7 @@ describe('upgradeBrainOnDisk', () => {
     });
     await expect(upgradeBrainOnDisk(root, 'brain-team-platform', 9, { write: false })).rejects.toMatchObject({
       code: ErrorCode.Usage,
-      message: 'this core supports brain schema up to 2',
+      message: 'this core supports brain schema up to 3',
     });
   });
 });

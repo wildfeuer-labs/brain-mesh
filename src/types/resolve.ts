@@ -1,4 +1,4 @@
-import { BASE_FIELDS, BUILTIN_TYPES, REQUIRED_BASE_FIELDS, tableFor, type BuiltinType } from './builtin.js';
+import { BASE_FIELDS, BUILTIN_TYPES, RELATION_FIELDS, REQUIRED_BASE_FIELDS, tableFor, type BuiltinType } from './builtin.js';
 import { parseDefinition } from './definition.js';
 import type { FieldSpec, NoteType, Template, TypeProblem, TypeSet } from './model.js';
 
@@ -38,18 +38,20 @@ function fieldSpec(d: Declared & { kind: FieldSpec['kind'] }): FieldSpec {
 }
 
 /** Fields of a custom type, or the reason the definition is invalid. */
-function customFields(declared: [string, Declared][]): Map<string, FieldSpec> | string {
+function customFields(declared: [string, Declared][], schema: number): Map<string, FieldSpec> | string {
   const fields = new Map<string, FieldSpec>();
   for (const [name, d] of declared) {
     if (BASE_FIELDS.includes(name)) return `field ${name} is a base field of every note and cannot be declared by a custom type`;
+    if (schema >= 3 && RELATION_FIELDS.includes(name)) return `field ${name} is a core relation of every knowledge type and cannot be declared by a custom type`;
     if (d.kind === undefined) return `field ${name} needs a kind`;
     fields.set(name, fieldSpec({ ...d, kind: d.kind }));
   }
+  if (schema >= 3) for (const name of RELATION_FIELDS) fields.set(name, { kind: 'links', required: false });
   return fields;
 }
 
 /** The built-in type's fields extended with `declared`, or the reason the extension is invalid. */
-function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, Declared][]): Map<string, FieldSpec> | string {
+function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, Declared][], schema: number): Map<string, FieldSpec> | string {
   const fields = new Map([...base].map(([k, v]) => [k, { ...v }]));
   for (const [name, d] of declared) {
     if (REQUIRED_BASE_FIELDS.includes(name)) return `field ${name} is a required base field of every note and cannot be redefined`;
@@ -60,6 +62,11 @@ function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, D
       continue;
     }
     const have = fields.get(name);
+    if (schema >= 3 && have !== undefined && RELATION_FIELDS.includes(name) && have.kind === 'links') {
+      if (d.kind !== undefined) return `field ${name} is a core relation; an extension can only set required: true on it, without a kind`;
+      if (d.required === true) have.required = true;
+      continue;
+    }
     if (have === undefined) {
       if (d.kind === undefined) return `field ${name} needs a kind`;
       fields.set(name, fieldSpec({ ...d, kind: d.kind }));
@@ -133,11 +140,11 @@ export function resolveTypes(i: ResolveInput, builtins: Readonly<Record<number, 
     }
     const brainTemplate: Template = templates.has(name) ? { kind: 'brain', path: `${TYPES_DIR}${name}.md` } : null;
     if (builtin !== undefined) {
-      const fields = extendFields(withTemplate(builtin).fields, def.fields);
+      const fields = extendFields(withTemplate(builtin).fields, def.fields, i.schema);
       if (typeof fields === 'string') invalid(path, `${path}: ${fields}`);
       else types.set(name, { ...withTemplate(builtin), origin: 'extended', fields, template: brainTemplate ?? { kind: 'core', path: corePath(name) } });
     } else {
-      const fields = customFields(def.fields);
+      const fields = customFields(def.fields, i.schema);
       if (typeof fields === 'string') invalid(path, `${path}: ${fields}`);
       else types.set(name, { name, origin: 'custom', structural: false, description: def.description ?? '', home: 'an area or `notes/`', fields, template: brainTemplate });
     }

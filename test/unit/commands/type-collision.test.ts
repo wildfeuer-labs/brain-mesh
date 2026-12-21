@@ -23,7 +23,7 @@ const status = (dir: string) => git(dir, 'status', '--porcelain', '--untracked-f
 /** Puts brain `dir` back on schema 1 with a `howto` extension that declares `estimated_time` as a string, in one commit. */
 async function schema1WithHowto(dir: string) {
   const manifest = join(dir, 'brain.yaml');
-  await writeFile(manifest, (await readFile(manifest, 'utf8')).replace(/^schema: 2$/m, 'schema: 1'), 'utf8');
+  await writeFile(manifest, (await readFile(manifest, 'utf8')).replace(/^schema: 3$/m, 'schema: 1'), 'utf8');
   await mkdir(join(dir, 'types'), { recursive: true });
   await writeFile(join(dir, 'types', 'howto.yaml'), HOWTO, 'utf8');
 }

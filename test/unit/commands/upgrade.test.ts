@@ -269,7 +269,7 @@ describe('upgrade', () => {
     /** The personal brain as an older release made it: schema 1, no `types/`. */
     const toSchema1 = async (root: string) => {
       const file = join(root, 'brains', 'personal', 'brain.yaml');
-      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 2', 'schema: 1'));
+      await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 3', 'schema: 1'));
       await rm(join(root, 'brains', 'personal', 'types'), { recursive: true, force: true });
     };
     /** A pre-commit hook that rejects any commit staging the personal brain: the dry run and the write succeed, the commit fails. */
@@ -286,18 +286,18 @@ describe('upgrade', () => {
       const { root, remote } = await setup('0.1.0', toSchema1);
       const r = await upgrade(root);
       expect(r.code, r.out).toBe(0);
-      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 3 });
       expect((await git(root, 'show', '--name-only', '--format=', 'HEAD~1')).trim().split('\n').filter((f) => f.startsWith('brains/personal/'))).toEqual([]);
-      expect(await subjects(root)).toEqual(['Upgrade personal brain schema from 1 to 2', 'Upgrade brain-mesh from 0.1.0 to 0.2.0']);
+      expect(await subjects(root)).toEqual(['Upgrade personal brain schema from 1 to 3', 'Upgrade brain-mesh from 0.1.0 to 0.2.0']);
       const files = (await git(root, 'show', '--name-only', '--format=', 'HEAD')).trim().split('\n');
       expect(files).toContain('brains/personal/brain.yaml');
       for (const f of files) expect(f.startsWith('brains/personal/'), f).toBe(true);
-      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 2');
+      expect(await read(root, 'brains/personal/brain.yaml')).toContain('schema: 3');
       expect(r.json().data.commit).toBe((await git(root, 'rev-parse', 'HEAD~1')).trim());
       expect((await git(remote, 'rev-parse', 'main')).trim()).toBe(await head(root));
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('');
       const text = await run(['upgrade'], (await setup('0.1.0', toSchema1)).root, [upgradeCommandFor({ version: '0.2.0' })]);
-      expect(text.out).toContain('Upgraded the personal brain from schema 1 to 2.');
+      expect(text.out).toContain('Upgraded the personal brain from schema 1 to 3.');
     });
 
     it('dry run reports it and writes nothing', async () => {
@@ -306,9 +306,9 @@ describe('upgrade', () => {
       const sha = await head(root);
       const r = await upgrade(root, '0.2.0', '--dry-run');
       expect(r.code, r.out).toBe(0);
-      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 3 });
       const text = await run(['upgrade', '--dry-run'], root, [upgradeCommandFor({ version: '0.2.0' })]);
-      expect(text.out).toContain('Would upgrade the personal brain from schema 1 to 2.');
+      expect(text.out).toContain('Would upgrade the personal brain from schema 1 to 3.');
       expect(await snapshot(root)).toEqual(before);
       expect(await head(root)).toBe(sha);
     });
@@ -361,7 +361,7 @@ describe('upgrade', () => {
       await write(root, 'brains/personal/inbox/capture.md', 'raw\n');
       const r = await upgrade(root);
       expect(r.code, r.out).toBe(0);
-      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 3 });
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/inbox/capture.md');
     });
 
@@ -384,7 +384,7 @@ describe('upgrade', () => {
       await write(root, 'brains/personal/daily/2026-12-02.md', '---\ntype: daily\nsummary: Today.\nupdated: 2026-12-02\n---\n# Today\n');
       const r = await upgrade(root);
       expect(r.code, r.out).toBe(0);
-      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 2 });
+      expect(r.json().data.brainUpgrade).toEqual({ from: 1, to: 3 });
       expect((await git(root, 'status', '--porcelain')).trim()).toBe('?? brains/personal/daily/2026-12-02.md');
     });
 
