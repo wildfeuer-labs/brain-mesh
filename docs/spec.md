@@ -266,7 +266,7 @@ Generated lists are plain relative links, so they work in Obsidian, VS Code, on 
 
 **Person notes in shared brains** may only use the frontmatter keys `type`, `summary`, `updated`, `name`, `role`, `team`, `responsibilities`, `contact`. A body is allowed and is checked by the reviewer agent. A shared brain cannot extend `person` (5.9); the personal brain can.
 
-**People-policy check.** Runs in the `contribute` skill on the changed files before a PR is opened (and in CI later):
+**People-policy check.** Runs in the `contribute` skill on the changed files before a PR is opened; the deterministic half also runs in the brain's CI (`doctor --ci`, 9.4):
 
 - **Deterministic (`doctor`):** person-note frontmatter keys outside the allowed set.
 - **Agent (people-policy reviewer):** reads every passage that mentions a person and flags anything that is not a responsibility, decision or outcome.
@@ -545,7 +545,7 @@ Verified against current client docs in [chunk 1 research](research/2026-11-chun
 | Skills | `.mesh/skills/<n>/`, `.local/skills/<n>/` | `.claude/skills/<n>/` | `.github/skills/<n>/` |
 | Agents | `.mesh/agents/<n>.md`, `.local/agents/<n>.md` | `.claude/agents/<n>.md` | `.github/agents/<n>.agent.md` |
 | Deterministic actions | — | `npx -y brain-mesh-ai-workspace@<pinned> … --json` | same |
-| v0 support level | — | reference client: full scenario checklist | rendered and smoke-tested |
+| Support level | — | reference client: full scenario checklist | rendered and smoke-tested (full parity is in Later, 11) |
 
 - Skills use the Agent Skills format; `name` equals the folder name (Copilot silently skips a mismatch) and `description` is required.
 - Agents use a brain-mesh source format: frontmatter `name` (= file stem), `description`, `tools` from the abstract set `read | search | edit | execute`, mapped per client (`search` → Claude `Grep, Glob`; `execute` → Claude `Bash`, Copilot `execute`). `model` is omitted so both inherit the session model.
@@ -571,7 +571,7 @@ The only supported host for now is github.com. Every host-specific call goes thr
 | Owners `@org/team` | syntax shared by GitHub and GitLab; validation needs the API | adapter: validate owner |
 | `CODEOWNERS` | both read it, in different folders | generated at the repo root, which both read |
 | Registry | a file in a git repo; registration is a PR | PR through the adapter |
-| CI checks (later) | workflow files are per host | checks stay CLI commands; CI files are thin wrappers |
+| CI checks | workflow files are per host | checks stay CLI commands (`doctor --ci`); the generated `.github/workflows/brain-mesh.yml` is a thin wrapper |
 | Newest github.com-only features | yes | never required |
 
 Shared brain repos are created by the user, not by brain-mesh, so no org setting is needed.
@@ -579,7 +579,7 @@ Shared brain repos are created by the user, not by brain-mesh, so no org setting
 ## 10. Testing
 
 - **CLI:** unit and integration tests (Vitest) against fixture brains and fixture workspaces in temp dirs, run in CI on Windows and Linux.
-- **Skills and agents:** a fixture workspace and a written scenario checklist (e.g. ingest a meeting transcript, ask a cross-brain question, flag a person-judgement passage), run by hand on Claude Code before each release; smoke test on Copilot. Automated evals come later.
+- **Skills and agents:** a fixture workspace and a written scenario checklist (e.g. ingest a meeting transcript, ask a cross-brain question, flag a person-judgement passage), run on Claude Code before each release. A scenario runner drives most of the checklist through `claude -p` and grades the answers; the rest stays by hand ([scenarios.md](scenarios.md)). Copilot gets a smoke test. Automated evals come later.
 
 ## 11. Roadmap
 
