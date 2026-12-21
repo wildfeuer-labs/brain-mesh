@@ -159,6 +159,49 @@ describe('schema 2 rules and types block', () => {
   });
 });
 
+const RELATION_RULE =
+  '- Relations are frontmatter lists of relative links to other notes: `supersedes`, `depends_on`, `applies_to`, `part_of`. Store them on the note they start from only; propose them with a one-line reason, never add them unasked.\n';
+const PLACEMENT_LINE =
+  "- Knowledge notes (note, decision, howto, person and this brain's custom types; see Note types) live in `areas/<area>/`, one level deep; notes without an area go to `notes/`; maps in `maps/`, projects in `projects/`, sources in `sources/`.\n";
+
+async function schema3(files: Record<string, string>) {
+  const root = await fullWorkspace();
+  await write(root, `${P}/brain.yaml`, (await read(root, `${P}/brain.yaml`)).replace('schema: 1', 'schema: 3'));
+  for (const [rel, text] of Object.entries(files)) await writeFiles(root, { [`${P}/${rel}`]: text });
+  const ws = await loadWorkspace(root);
+  return { ws, b: ws.brains.find((x) => x.id === 'brain-team-platform')! };
+}
+
+describe('schema 3 relations', () => {
+  it('rules carry the relation rule right after the placement rule, on schema 3 only', async () => {
+    const { b } = await schema3({});
+    expect(agentsBlock(b.manifest!)).toContain(PLACEMENT_LINE + RELATION_RULE);
+    const two = await schema2({});
+    expect(agentsBlock(two.b.manifest!)).not.toContain('Relations are frontmatter');
+  });
+
+  it('types block intro names the relations; skeletons list one only when required', async () => {
+    const { b } = await schema3({ 'types/decision.yaml': 'fields:\n  supersedes:\n    required: true\n' });
+    expect(typesOf(b).problems).toEqual([]);
+    const text = typesBlock(b.manifest!, typesOf(b));
+    expect(text).toContain(
+      "Start a note with its type's frontmatter and the body of its template. Every type may also set `maps`, `project`, `sources` and `owner`; knowledge types may also set the relations `supersedes`, `depends_on`, `applies_to` and `part_of` (each a list of relative links).\n",
+    );
+    const note = text.slice(text.indexOf('### note'), text.indexOf('### person'));
+    expect(note).not.toMatch(/supersedes|depends_on|applies_to|part_of/);
+    const decision = text.slice(text.indexOf('### decision'), text.indexOf('### howto'));
+    expect(decision).toMatch(/^supersedes:\s+# required, links$/m);
+    expect(decision).not.toMatch(/depends_on/);
+  });
+
+  it('schema 2 types block keeps the old intro', async () => {
+    const { b } = await schema2({});
+    const text = typesBlock(b.manifest!, typesOf(b));
+    expect(text).toContain('`sources` and `owner`.\n');
+    expect(text).not.toContain('knowledge types may also set');
+  });
+});
+
 describe('typesBlock description', () => {
   it('adds a period and collapses newlines', async () => {
     const { b } = await schema2({ 'types/recipe.yaml': 'description: |\n  A recipe\n  with steps\nfields:\n  servings:\n    kind: number\n' });
