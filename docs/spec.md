@@ -586,7 +586,7 @@ Shared brain repos are created by the user, not by brain-mesh, so no org setting
 v0 proves the loop with one personal brain and one shared brain in a single team; everything company-wide comes after.
 
 1. **v0: one team.** `init` (new and restore), `mount` by URL, `unmount`, `mounts`, `sync`, `doctor` (incl. MOC, `CODEOWNERS` and `links_to` generation), `search`, `brain new`, `brain publish`, `upgrade`; workspace and brain templates; `tools/` scaffold and mixed-commit hook; skills capture, ingest, ask, contribute; consistency-reviewer and people-policy-reviewer agents; github.com host adapter; Claude Code as reference client, Copilot rendered. *Done when:* one team has used a shared brain for a month and lookups answer real questions.
-2. **v1: company rollout.** Registry (register via PR, mount by id), `links_to` auto-mount offer, note types defined in brains with schema 2, `brain upgrade` and the define-type skill (5.9), Copilot parity, CI checks for shared brains. *Done when:* a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist.
+2. **v1: company rollout.** Registry (register via PR, mount by id), `links_to` auto-mount offer, note types defined in brains with schema 2, `brain upgrade` and the define-type skill (5.9), CI checks for shared brains. *Done when:* a second team mounts the first team's brain and links into it. Copilot stays rendered and smoke-tested (9.2); full parity moved to Later.
 
 ### Later (parked ideas)
 
@@ -603,6 +603,7 @@ v0 proves the loop with one personal brain and one shared brain in a single team
 | PR auto-merge rules | Lower review overhead for low-risk brain changes. |
 | Registry by GitHub topic | Discover brains via topic search instead of a registry repo. |
 | Automated skill evals | Replace the manual scenario checklist. |
+| Copilot parity | Copilot runs the full scenario checklist, not only the smoke test (9.2). Moved out of v1 on 2026-12-21: Copilot Free's 50 requests a month don't cover a checklist run with retries. |
 
 ## 12. Decisions
 

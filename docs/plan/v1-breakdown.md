@@ -16,7 +16,7 @@ How v1 of [the spec](../spec.md) (section 11, "v1: company rollout") gets built.
 | 16 | **Registry.** `register`, `registry list`, `mount <id>`, the `registry:` field in `mesh.yaml`, the registry repo's CI check (spec 8, "Registry (v1)"). | A brain is registered by PR, the PR merges by CI, and a second workspace mounts it by id. |
 | 17 | **`links_to` mount offer.** On `mount`, offer to mount the `links_to` brains read-only (spec 6.3). | Mounting a brain that links to an unmounted one offers it, and accepting mounts it as `read`. |
 | 18 | **CI checks for shared brains.** Thin workflow files that run `doctor` and the deterministic people-policy check on PRs (spec 9.4, "CI checks"). | A shared brain's PR with a `doctor` error fails its check. |
-| 19 | **Copilot parity.** Copilot runs the full scenario checklist, not only the smoke test (spec 9.2). | Copilot passes the scenario checklist. |
+| 19 | **Copilot parity** (postponed, not part of v1). Copilot runs the full scenario checklist, not only the smoke test (spec 9.2). | Copilot passes the scenario checklist. |
 
 Chunk 15 status: done. Fixed unmount's unsaved-work check, `E_WORKSPACE_DIRTY` for `mesh.yaml` and `.gitignore` edits outside the managed block, the lifecycle failure messages, the personal commit index and `pushedCommits`, the empty PR commit, checked `links_to` edits, undone personal brain upgrade failures, and refused newer render records. 0.2.1 is on `latest`; the remaining minors stay listed in both breakdowns.
 
@@ -26,9 +26,11 @@ Chunk 17 status: done. `mount` reports unmounted `links_to` brains through the r
 
 Chunk 18 status: released in 0.5.0, CI1 not run yet. `doctor --ci` checks a brain repo without a workspace, shared brains on schema 2 and up get `.github/workflows/brain-mesh.yml` from `brain new`, `brain upgrade` and `doctor --fix` (finding `ci-workflow-outdated`), and the workflow runs `doctor --ci` on pull requests. Folded in six chunk 14 minors and the chunk 3 and 4 minors listed in the v0 breakdown. Every automated scenario passes on 0.5.1: the full run on 0.5.0, with S4 fixed and rerun on 0.5.1 ([run log](../scenarios.md#run-log)). CI1 is a by-hand check that can run now that `latest` (0.5.1) has `doctor --ci`; it was set aside on 2026-12-21, so the chunk's done-when is not yet confirmed. A failure is fixed in the next version.
 
+Chunk 19 status: postponed on 2026-12-21 and moved to the spec's Later list. A Copilot pass of the agent scenarios takes 30–50 requests with retries, and Copilot Free allows 50 a month with no extras, so there is no room to rerun after a fix. Copilot stays at the smoke test (C1–C3). Pick it up with a paid Copilot plan, ideally with the runner driving Copilot too.
+
 Hardening 2: done. Fixed the minors that could change a user's text, record the wrong state, or commit where nothing gets published ([plan](../superpowers/plans/2026-12-15-hardening-2.md)); released with chunks 17 and 18 in 0.5.0.
 
-v1 is done when a second team mounts the first team's brain and links into it, and Copilot passes the scenario checklist (spec 11).
+v1 is done when a second team mounts the first team's brain and links into it (spec 11). Copilot parity (chunk 19) is postponed.
 
 ## Dependencies
 
