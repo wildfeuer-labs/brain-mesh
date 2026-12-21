@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_SCHEMA } from '../../../src/schemas/brain.js';
+import { BUILTIN_TYPES } from '../../../src/types/builtin.js';
 import { resolveTypes } from '../../../src/types/resolve.js';
 
 const RECIPE = [
@@ -26,7 +27,7 @@ function resolve(i: In = {}) {
 }
 
 describe('resolveTypes', () => {
-  it('SUPPORTED_SCHEMA is 2', () => expect(SUPPORTED_SCHEMA).toBe(2));
+  it('SUPPORTED_SCHEMA is 3', () => expect(SUPPORTED_SCHEMA).toBe(3));
 
   it('an unreadable definition does not orphan its template', () => {
     const set = resolve({ files: {}, entries: ['types/recipe.md', 'types/recipe.yaml'] });
@@ -117,6 +118,22 @@ describe('resolveTypes', () => {
     expect([...r.types.keys()].sort()).toEqual(['area', 'decision', 'howto', 'map', 'note', 'person', 'project', 'source']);
   });
 
+  it('kind links needs brain schema 3', () => {
+    const files = { 'types/recipe.yaml': 'description: x\nfields:\n  x: { kind: links }\n' };
+    const r = resolve({ schema: 2, files });
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]!.code).toBe('type-definition-invalid');
+    expect(r.problems[0]!.message).toContain('field x: kind links needs brain schema 3');
+    expect([...r.types.keys()]).not.toContain('recipe');
+  });
+
+  it('kind links resolves on schema 3', () => {
+    const files = { 'types/recipe.yaml': 'description: x\nfields:\n  x: { kind: links }\n' };
+    const r = resolve({ schema: 3, files });
+    expect(r.problems).toEqual([]);
+    expect(r.types.get('recipe')?.fields.get('x')).toEqual({ kind: 'links', required: false });
+  });
+
   it('person.yaml is fine in the personal brain', () => {
     const r = resolve({ brainType: 'personal', files: { 'types/person.yaml': 'fields:\n  a: { kind: string }\n' } });
     expect(r.problems).toEqual([]);
@@ -162,5 +179,48 @@ describe('resolveTypes', () => {
     const crlf = resolve({ files: { 'types/recipe.yaml': `﻿${RECIPE.replace(/\n/g, '\r\n')}` } });
     expect(crlf.problems).toEqual([]);
     expect(crlf.types).toEqual(lf.types);
+  });
+
+  describe('schema 3 relations', () => {
+    const REL = ['supersedes', 'depends_on', 'applies_to', 'part_of'];
+    it('schema 3 adds relations to knowledge types', () => {
+      const set = resolve({ schema: 3 });
+      for (const n of ['note', 'decision', 'howto']) {
+        expect([...set.types.get(n)!.fields]).toEqual(REL.map((r) => [r, { kind: 'links', required: false }]));
+      }
+      for (const n of ['area', 'map', 'project', 'source']) expect(set.types.get(n)!.fields.size).toBe(0);
+      expect([...set.types.get('person')!.fields.keys()]).not.toContain('supersedes');
+    });
+
+    it('schema 1 and 2 built-ins are unchanged', () => {
+      expect(BUILTIN_TYPES[1]).toBe(BUILTIN_TYPES[2]);
+      for (const n of ['note', 'decision', 'howto']) expect(BUILTIN_TYPES[2]!.find((b) => b.name === n)!.fields).toEqual({});
+    });
+
+    it('custom types get the relations', () => {
+      const set = resolve({ schema: 3, files: { 'types/recipe.yaml': RECIPE } });
+      expect([...set.types.get('recipe')!.fields.keys()]).toEqual(['servings', 'ingredients', 'cuisine', 'source_url', ...REL]);
+    });
+
+    it('a custom type cannot declare a relation', () => {
+      const r = resolve({ schema: 3, files: { 'types/recipe.yaml': 'description: x\nfields:\n  supersedes: { kind: links }\n' } });
+      expect(r.problems[0]!.code).toBe('type-definition-invalid');
+      expect(r.problems[0]!.message).toContain('field supersedes is a core relation of every knowledge type and cannot be declared by a custom type');
+    });
+
+    it('an extension can require a relation', () => {
+      const ok = resolve({ schema: 3, files: { 'types/decision.yaml': 'fields:\n  supersedes: { required: true }\n' } });
+      expect(ok.problems).toEqual([]);
+      expect(ok.types.get('decision')!.fields.get('supersedes')).toEqual({ kind: 'links', required: true });
+      const bad = resolve({ schema: 3, files: { 'types/decision.yaml': 'fields:\n  supersedes: { kind: links, required: true }\n' } });
+      expect(bad.problems[0]!.code).toBe('type-definition-invalid');
+      expect(bad.problems[0]!.message).toContain('field supersedes is a core relation; an extension can only set required: true on it, without a kind');
+    });
+
+    it('person keeps its own supersedes', () => {
+      const r = resolve({ schema: 3, brainType: 'personal', files: { 'types/person.yaml': 'fields:\n  supersedes: { kind: link }\n' } });
+      expect(r.problems).toEqual([]);
+      expect(r.types.get('person')!.fields.get('supersedes')!.kind).toBe('link');
+    });
   });
 });

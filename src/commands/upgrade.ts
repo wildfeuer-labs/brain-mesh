@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { lt } from 'semver';
 import type { CommandDef } from '../main.js';
 import { packageVersion } from '../meta.js';
-import { undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
+import { relationProblemsText, undoBrainPaths, upgradeBrainOnDisk } from '../brain/upgrade.js';
 import { brainChanges } from '../contribute/gate.js';
 import { git, gitOk } from '../git.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
@@ -114,8 +114,11 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
       // A personal brain that cannot be read is skipped with a warning, so upgrade stays a repair path.
       let personal: { from: number; to: number; files: string[] } = { from: 0, to: 0, files: [] };
       const skipped: Warning[] = [];
+      const keys = await relationProblemsText(root, 'personal', SUPPORTED_SCHEMA).catch(() => null);
       try {
-        personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
+        if (keys !== null) {
+          skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain ${dryRun ? 'would not be' : 'was not'} upgraded: on schema 3 these frontmatter keys must be relative links to .md notes: ${keys}; rename or fix them, then run upgrade again` });
+        } else personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
       } catch (err) {
         // A CliError other than these two (a type collision, usage) stops the command; anything else, such as a file
         // system error, skips the personal brain so the workspace upgrade still goes through.

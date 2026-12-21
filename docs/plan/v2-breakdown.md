@@ -20,6 +20,10 @@ How v2 of [the spec](../spec.md) (section 11, "v2: typed relations") gets built.
 | 23 | **Superseded notes in `search` and MOCs.** `superseded_by` on search hits and the ranking rule; the `— superseded` marker in generated MOC lists of schema 3 brains (spec 5.4, 8 `search` row). | A superseded note ranks after its successor and is marked in its area README, and schema 1 and 2 MOCs are unchanged. |
 | 24 | **Skills, agents, scenarios.** The ask skill's Follow step; ingest and contribute propose relations; define-type offers the core relations; the consistency reviewer checks relations; new scenarios for a current-state ask and an ingest that proposes `supersedes`; README *Commands* and *Why brain-mesh* (spec 7.3–7.5). | The new scenarios pass on a release candidate, and an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (the v2 done-when of spec 11). |
 
+Chunk 20 status: implemented on branch chunk-20-schema-3-links, not merged or released.
+
+Schema 3 landed: the `links` kind, the four core relations, relation text in generated `AGENTS.md`, relation targets in `links_to`, the schema 2 → 3 brain upgrade, and new brains on schema 3. Bench on 5000 notes (median of 3): node startup 325 ms, `search` 883 ms, `doctor` 2202 ms. The live check by Ramon on a copy of a real schema 2 brain is still open.
+
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
 ## Dependencies
@@ -33,4 +37,9 @@ v2 is done when an ask about current state answers from the newest decision of a
 
 ## Deferred minors from chunk 20
 
-None yet.
+- [x] `SCHEMA_3` sets note/decision/howto `fields` to the relations only; spread the schema-1 fields too, so a later built-in field isn't lost. (Fixed in the chunk 20 final review.)
+- [ ] `schema >= 3` is repeated in `resolve.ts`, `agents-md.ts` and `links-to.ts`; a named helper would make the gate easy to find.
+- [ ] The "schema 1 and 2 built-ins are unchanged" test checks identity, not deep equality with a frozen copy.
+- [ ] No test pins that a person extension's own `supersedes` is listed in the types-block skeleton on schema 3.
+- [x] The Review Focus 4 test filters findings by the note's path; asserting no error findings for the brain would be stronger. (Fixed in the chunk 20 final review.)
+- [ ] The 2 → 3 upgrade drops a brain's `required: true` on a `link` relation instead of keeping it as `supersedes: { required: true }`.

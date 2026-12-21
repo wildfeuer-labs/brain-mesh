@@ -65,14 +65,14 @@ describe('brainFiles', () => {
     expect(files.get('CLAUDE.md')).toBe('@AGENTS.md\n');
   });
 
-  it('a new shared brain is on schema 2 with types/README.md', async () => {
+  it('a new shared brain is on schema 3 with types/README.md', async () => {
     const m = sharedManifest({ id: 'brain-sre', name: 'SRE', description: 'Reliability.', owner: '@acme/sre' });
-    expect(m.schema).toBe(2);
-    expect(personalManifest('octo').schema).toBe(2);
+    expect(m.schema).toBe(3);
+    expect(personalManifest('octo').schema).toBe(3);
     const files = brainFiles(m);
     expect([...files.keys()]).toContain('types/README.md');
     expect([...files.keys()]).not.toContain('types/.gitkeep');
-    expect(files.get('brain.yaml')).toContain('\nschema: 2\n');
+    expect(files.get('brain.yaml')).toContain('\nschema: 3\n');
     expect(files.get('AGENTS.md')).toContain('<!-- brain-mesh:types -->');
     const root = await fullWorkspace();
     await writeBrain(root, 'brain-sre', files);

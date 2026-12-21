@@ -1,5 +1,5 @@
 /** The kinds a type definition can declare (spec 5.9). */
-export type FieldKind = 'string' | 'number' | 'boolean' | 'date' | 'list' | 'enum' | 'link';
+export type FieldKind = 'string' | 'number' | 'boolean' | 'date' | 'list' | 'enum' | 'link' | 'links';
 
 /**
  * One declared field. Kind `any` is core-only: a built-in field whose values vary between

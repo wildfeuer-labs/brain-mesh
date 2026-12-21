@@ -6,6 +6,9 @@ export const BASE_FIELDS: readonly string[] = ['type', 'summary', 'updated', 'ma
 /** The base fields every note must have. */
 export const REQUIRED_BASE_FIELDS: readonly string[] = ['type', 'summary', 'updated'];
 
+/** The core relations of every knowledge type from schema 3 (spec 5.10), in the order AGENTS.md lists them. */
+export const RELATION_FIELDS: readonly string[] = ['supersedes', 'depends_on', 'applies_to', 'part_of'];
+
 export interface BuiltinType {
   name: string;
   structural: boolean;
@@ -37,6 +40,11 @@ const SCHEMA_1: readonly BuiltinType[] = [
   { name: 'source', structural: true, extendable: 'no', description: 'A book, talk, article or kept capture.', home: '`sources/`', fields: {} },
 ];
 
+const relations = (): Record<string, FieldSpec> => Object.fromEntries(RELATION_FIELDS.map((f) => [f, optional('links')]));
+
+/** Schema 3: note, decision and howto gain the core relations. */
+const SCHEMA_3: readonly BuiltinType[] = SCHEMA_1.map((b) => (['note', 'decision', 'howto'].includes(b.name) ? { ...b, fields: { ...b.fields, ...relations() } } : { ...b, fields: { ...b.fields } }));
+
 /**
  * Built-in types per brain schema version. They are frozen: any change, even a new optional
  * field, ships as a new schema version with its own array (a copy, edited).
@@ -44,6 +52,7 @@ const SCHEMA_1: readonly BuiltinType[] = [
 export const BUILTIN_TYPES: Readonly<Record<number, readonly BuiltinType[]>> = {
   1: SCHEMA_1,
   2: SCHEMA_1,
+  3: SCHEMA_3,
 };
 
 /** The built-ins of the newest table not above `schema`; none when every table is newer. */

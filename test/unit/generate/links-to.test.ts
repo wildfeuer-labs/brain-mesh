@@ -48,6 +48,38 @@ describe('linksToFor: personal', () => {
   });
 });
 
+describe('linksToFor: relations', () => {
+  const rel = (extra: string) => `---\ntype: note\nsummary: A test note\n${extra}updated: 2026-11-21\n---\n# Test\n`;
+  async function setup(schema: number, extra: string): Promise<{ ws: WorkspaceModel }> {
+    const root = await fullWorkspace();
+    const file = join(root, ...`${P}/brain.yaml`.split('/'));
+    await writeFile(file, (await readFile(file, 'utf8')).replace('schema: 1', `schema: ${schema}`), 'utf8');
+    await writeFiles(root, { [`${P}/notes/pasta.md`]: rel(extra) });
+    return { ws: await loadWorkspace(root) };
+  }
+
+  it('a single-string relation counts on schema 3', async () => {
+    // The fixture brain already links to brain-handbook in its text; brain-sre only appears through the relation.
+    const { ws } = await setup(3, 'applies_to: ../../brain-sre/areas/x/y.md\n');
+    expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook', 'brain-sre']);
+  });
+
+  it('a list of relations lists each brain, sorted', async () => {
+    const { ws } = await setup(3, 'depends_on: [../../brain-sre/x.md, ../../brain-handbook/y.md]\n');
+    expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook', 'brain-sre']);
+  });
+
+  it('a relation into personal is not listed', async () => {
+    const { ws } = await setup(3, 'part_of: [../../personal/notes/x.md]\n');
+    expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook']);
+  });
+
+  it('schema 2 ignores frontmatter relations', async () => {
+    const { ws } = await setup(2, 'depends_on: [../../brain-sre/x.md]\n');
+    expect(linksToFor(ws, brain(ws, 'brain-team-platform'))).toEqual(['brain-handbook']);
+  });
+});
+
 describe('linksToEdit', () => {
   it('a quoted key is reported, not duplicated', () => {
     expect(linksToEdit('"links_to": [a]\nid: x\n', ['a', 'b'])).toEqual({ ok: false });
