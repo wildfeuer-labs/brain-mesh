@@ -42,6 +42,77 @@ This creates a private repo `ai-workspace` on your GitHub account and pushes the
 
 [docs/getting-started.md](docs/getting-started.md) walks through the rest: opening the workspace, letting your agent run the CLI, joining your team's brain, a second machine and upgrading. Contributing to brain-mesh itself follows [AGENTS.md](AGENTS.md); releases follow [docs/releasing.md](docs/releasing.md).
 
+## Skills and agents
+
+`brain-mesh init` installs five skills and two reviewer agents into your workspace, for Claude Code (`.claude/skills/`, `.claude/agents/`) and GitHub Copilot (`.github/skills/`, `.github/agents/`). You don't need to name them: ask in plain words and your agent picks the right one. In Claude Code you can also call a skill by name, for example `/capture`.
+
+A typical day runs **capture → ingest → contribute**: keep raw material quickly, turn it into notes when you have time, and share what the team should know. **ask** works at any time, and **define-type** comes in when a new kind of note needs its own fields.
+
+| Skill | What it does | Use it when |
+| --- | --- | --- |
+| `capture` | Saves raw input verbatim to `brains/personal/inbox/` and commits it | You want to keep something now and decide what it means later |
+| `ingest` | Turns an inbox item or the chat into proposed notes, and writes only what you approve | You want a capture, transcript or article filed as knowledge |
+| `ask` | Answers from your mounted brains with links to the notes, and never writes | You want to know what you or your team already know |
+| `contribute` | Checks your changes to a shared brain and opens a pull request after you agree | Notes in a shared brain are ready for the team |
+| `define-type` | Designs a new note type with you, or shows that a simpler option does the job | You want a new kind of note, or more fields on an existing one |
+
+### capture
+
+Drops a thought, link, pasted notes or a meeting transcript into the personal brain's inbox, unchanged: no summary, no reformatting. It creates one file, `brains/personal/inbox/<date>-<slug>.md`, and commits and pushes it. It never edits an existing file and never writes to a shared brain.
+
+Use it when speed matters more than structure, for example in a meeting or when an idea comes up mid-task.
+
+> "Capture this: try Renovate's grouped updates for the platform repos."
+
+### ingest
+
+Reads an inbox item (or what you pasted into the chat), searches your brains for related notes, and shows one proposal grouped as **decisions**, **updates to existing notes**, **new notes** and **open questions**, each with a quote from the source so you can check it. You accept, edit or reject each item; only then does it write. A note goes to your personal brain unless it clearly belongs in a shared brain you contribute to, and then it hands over to `contribute`. It extends existing notes instead of creating near-duplicates, and raw transcripts stay in your personal brain.
+
+Use it to turn captures into lasting knowledge, for example once a week or after a meeting.
+
+> "Ingest the inbox." · "File this transcript from today's platform sync."
+
+### ask
+
+Answers a question from the notes in your personal brain and the shared brains you mounted, links every note it used, and names the brains it searched. When notes disagree, it shows both and says which is newer. When nothing answers, it looks in the registry for a brain that might ("I don't have this, but `brain-sre` covers on-call. Mount it to read?"), and otherwise names the owner to ask. It never writes anything.
+
+Use it instead of searching folders yourself, for anything you, your team or a neighbouring team may have written down.
+
+> "What did we decide about runner caching?" · "How do we rotate the deploy keys?"
+
+### contribute
+
+Brings approved changes in a shared brain to its team. It checks that you mounted the brain to contribute (for a `read` mount it offers to keep the note in your personal brain), checks that the note's type fits the target brain, runs `doctor --fix`, has the `people-policy-reviewer` check the changed files, and shows you the title, description and files of the pull request. It opens the pull request only after you agree. An unpublished brain gets a direct commit instead.
+
+Use it when you wrote notes in `brains/<id>/`, or want to share a personal note with a team. `ingest` calls it for you when a note's target is a shared brain.
+
+> "Share my runner cache note with brain-team-platform." · "Open a PR for these changes."
+
+### define-type
+
+Helps you decide whether a new note type is worth it. It first looks at the notes already in the brain for a group that repeats the same fields, then weighs three simpler options (a map, an existing type, or extra fields on `note`, `decision`, `howto` or `person`) and says why each fits or not. Only if none fits does it draft `types/<name>.yaml` and its body template, and it writes them after you approve. In your personal brain it commits them; in a shared brain the type goes to the team through `contribute`. A brain on schema 1 is offered an upgrade first.
+
+Use it when you keep writing the same kind of note (recipes, meeting notes, books), or when `contribute` reports that the target brain lacks your note's type.
+
+> "I want to keep recipes as notes, with cuisine and cooking time."
+
+### Reviewer agents
+
+The agents report and never edit: the skill that called them, or you, decides what to change.
+
+| Agent | What it does | Use it when |
+| --- | --- | --- |
+| `people-policy-reviewer` | Lists every passage about a person that isn't a responsibility, decision or outcome, as `FLAG <path>:<line> — "<words>" — <reason>`, or `NO FLAGS` | Before a change reaches a shared brain whose `policies.people` is `accountability`. `contribute` runs it for you; ask for it directly to check existing notes |
+| `consistency-reviewer` | Finds notes in one brain that contradict each other (and names the newer one) or say the same thing twice, as `CONTRADICTION …` or `DUPLICATE …` lines, or `NOTHING FOUND` | Before adding a note to a brain, or to tidy up a brain or one topic in it |
+
+"Maria decided to drop the S3 cache; build times fell 30%" passes the people policy; "Maria is slow with reviews" is flagged. You fix a flagged passage together with your agent, or override it with a reason that goes into the pull request description.
+
+> "Check brain-team-platform for contradictions about CI runners." · "Does areas/onboarding/ in brain-team-platform describe people in a way the policy allows?"
+
+### Your own skills and agents
+
+Put your own skills in `.local/skills/<name>/SKILL.md` and agents in `.local/agents/<name>.md`; they are installed for both clients next to the core ones. One with the same name as a core skill or agent replaces it, and `brain-mesh upgrade` shows you the diff when the core one changes.
+
 ## Commands
 
 Every command takes `--json` and then prints exactly one JSON envelope on stdout.
