@@ -22,9 +22,15 @@ export interface DoctorData {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** `fixed <path> (<code>)`, with the old and new value of every change in a note. */
+function fixedLine(f: FixedFile): string {
+  const changes = (f.changes ?? []).map((c) => `${c.field} ${c.from} → ${c.to}`).join(', ');
+  return `fixed ${f.path} (${f.code})${changes === '' ? '' : `: ${changes}`}`;
+}
+
 function render(data: DoctorData): string {
   const n = data.brains.length;
-  const lines = data.fixed.map((f) => `fixed ${f.path} (${f.code})`);
+  const lines = data.fixed.map(fixedLine);
   if (data.findings.length === 0) {
     lines.push(`doctor: no problems in ${plural(n, 'brain')}`);
     return lines.join('\n');

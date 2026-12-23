@@ -256,11 +256,39 @@ describe('doctor --fix: moved relation targets', () => {
     const first = await run(['doctor', '--fix', '--json'], root);
     expect(first.code, first.out).toBe(0);
     // The repair comes before the generated files.
-    expect(first.json().data.fixed[0]).toEqual({ code: 'link-broken', path: SRC });
+    expect(first.json().data.fixed[0]).toEqual({ code: 'link-broken', path: SRC, changes: [{ field: 'supersedes', from: 'old.md', to: '../../notes/old.md' }] });
     expect(await read(root, SRC)).toBe(decision('supersedes: [../../notes/old.md]\n'));
     const second = await run(['doctor', '--fix', '--json'], root);
     expect(second.code, second.out).toBe(0);
     expect(second.json().data.fixed).toEqual([]);
+  });
+
+  it('human output names the old and new value of every change', async () => {
+    const root = await workspace({ [MOVED]: decision(), [SRC]: decision('supersedes: [old.md]\npart_of: old.md#why\n') });
+    const r = await run(['doctor', '--fix'], root);
+    expect(r.out.split('\n')[0]).toBe(
+      `fixed ${SRC} (link-broken): supersedes old.md → ../../notes/old.md, part_of old.md#why → ../../notes/old.md#why`,
+    );
+  });
+
+  it.each([
+    ['with the target still in the other brain stays an error', true],
+    ['is repaired when no other brain has the target', false],
+  ])('a relation of a copied note %s', async (_name, inPersonal) => {
+    const copy = `${P}/notes/x.md`;
+    const text = decision('depends_on: [setup.md]\n');
+    const root = await workspace({
+      [`${H}/notes/x.md`]: NOTE(),
+      ...(inPersonal ? { [`${H}/notes/setup.md`]: decision() } : {}),
+      [copy]: text,
+      [`${P}/areas/ci/setup.md`]: decision(),
+    });
+    const r = await run(['doctor', 'brain-team-platform', '--fix', '--json'], root);
+    expect(r.code, r.out).toBe(inPersonal ? 1 : 0);
+    expect(broken(r.json().data.findings)).toEqual(
+      inPersonal ? [expect.objectContaining({ path: copy, fixable: false, message: 'link target setup.md does not exist' })] : [],
+    );
+    expect(await read(root, copy)).toBe(inPersonal ? text : decision('depends_on: [../areas/ci/setup.md]\n'));
   });
 
   it('an ambiguous target stays an error', async () => {
@@ -311,7 +339,7 @@ describe('doctor --fix: moved relation targets', () => {
     const edited = decision('supersedes: [old.md]\n', 'Written meanwhile.\n');
     await write(root, SRC, edited);
     expect(await fixLinks(ws, undefined)).toEqual({
-      fixed: [{ code: 'link-broken', path: other }],
+      fixed: [{ code: 'link-broken', path: other, changes: [{ field: 'supersedes', from: 'old.md', to: '../../notes/old.md' }] }],
       warnings: [{ code: 'W_WRITE_FAILED', message: `could not write ${SRC}: it changed since it was read` }],
     });
     expect(await read(root, SRC)).toBe(edited);

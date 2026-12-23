@@ -1,5 +1,6 @@
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import type { FieldChange } from '../brain/frontmatter-edit.js';
 import { planGenerated } from '../generate/plan.js';
 import type { Warning } from '../output.js';
 import { planLinkRepairs } from '../relations/repair.js';
@@ -10,6 +11,8 @@ export interface FixedFile {
   code: CheckCode;
   /** Workspace-relative POSIX path. */
   path: string;
+  /** What a link repair changed in the note; absent for a generated file. */
+  changes?: FieldChange[];
 }
 
 /**
@@ -61,7 +64,7 @@ export async function fixLinks(ws: WorkspaceModel, brain: string | undefined): P
   const warnings: Warning[] = [];
   for (const note of planLinkRepairs(ws, brain)) {
     const failed = await guardedWrite(ws.root, note.path, note.next, { expected: note.current });
-    if (failed === null) fixed.push({ code: 'link-broken', path: note.path });
+    if (failed === null) fixed.push({ code: 'link-broken', path: note.path, changes: note.changes });
     else warnings.push(failed);
   }
   return { fixed, warnings };
