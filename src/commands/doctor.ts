@@ -97,7 +97,8 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
       if (opts.fix === true) {
         // Links first: a repaired target can change what is generated.
         const links = await fixLinks(ws, only);
-        if (links.fixed.length > 0) ws = await loadWorkspace(root);
+        // A refused write can mean a note changed since it was read: don't generate from the old text.
+        if (links.fixed.length > 0 || links.warnings.length > 0) ws = await loadWorkspace(root);
         const generated = await fixGenerated(ws, only);
         if (generated.fixed.length > 0) ws = await loadWorkspace(root);
         fixed = [...links.fixed, ...generated.fixed];

@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { read, run, write } from '../../helpers/cli.js';
 import type { CheckCode } from '../../../src/doctor/codes.js';
@@ -8,6 +8,19 @@ import { fixGenerated, fixLinks } from '../../../src/doctor/fix.js';
 import { GENERATED_CODES } from '../../../src/generate/plan.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { fullWorkspace, removePath, writeFiles } from '../../helpers/workspace.js';
+
+/** Runs between the command's load and the link repair, to change a note meanwhile. */
+const beforeLinkFix = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
+vi.mock('../../../src/doctor/fix.js', async (original) => {
+  const real = await original<typeof import('../../../src/doctor/fix.js')>();
+  return {
+    ...real,
+    fixLinks: async (...args: Parameters<typeof real.fixLinks>) => {
+      await beforeLinkFix.run?.();
+      return real.fixLinks(...args);
+    },
+  };
+});
 
 const P = 'brains/brain-team-platform';
 const H = 'brains/personal';
@@ -302,6 +315,20 @@ describe('doctor --fix: moved relation targets', () => {
       warnings: [{ code: 'W_WRITE_FAILED', message: `could not write ${SRC}: it changed since it was read` }],
     });
     expect(await read(root, SRC)).toBe(edited);
+  });
+
+  it('after a refused repair, the lists come from the note as it now is', async () => {
+    const root = await workspace({ [MOVED]: decision(), [SRC]: decision('supersedes: [old.md]\n'), 'brains/brain-ideas/notes/old.md': decision() });
+    const edited = decision('supersedes: [old.md]\n', '\n[x](../../../brain-ideas/notes/old.md)\n');
+    beforeLinkFix.run = () => write(root, SRC, edited);
+    try {
+      const r = await run(['doctor', '--fix', '--json'], root);
+      expect(r.json().warnings.map((w: { code: string }) => w.code)).toContain('W_WRITE_FAILED');
+      expect(await read(root, SRC)).toBe(edited);
+      expect(parse(await read(root, `${P}/brain.yaml`)).links_to).toContain('brain-ideas');
+    } finally {
+      beforeLinkFix.run = null;
+    }
   });
 
   it('a note that became a symbolic link is not written through', async (ctx) => {
