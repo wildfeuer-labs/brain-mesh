@@ -398,7 +398,7 @@ applies_to: [../../../brain-team-platform/areas/ci/runner-pools.md]
 - Agents propose relations in ingest and contribute (7.3) as part of the proposal the user approves, each with a one-line reason. `doctor` checks relations but never infers them.
 - Obsidian rewrites body links when a note moves, but not paths in frontmatter. `doctor --fix` repairs a broken relation or `link` field when exactly one note in the target brain has the target's file stem (stems are unique, 5.3); with none or several it stays an error. A path that was probably written for another brain is left alone: its first folder is neither a content folder (`areas`, `notes`, `maps`, `projects`, `sources`) nor an area of that brain, or one of its folders is another brain's id or, after the first, a content folder. So is a path through a symbolic link, and a target whose file name an unreadable note or a symbolic link also has. A target is also left alone when another brain in the workspace has a file at the same path, because the note was probably copied from there. `--fix` reports the old and new path of every repair.
 
-**Reading.** `brain-mesh related` (8) returns a note's outgoing relations, its backlinks and its plain body links, up to three hops. `search` reports `superseded_by` for each hit and ranks superseded notes after current ones in the same match tier; MOC lists mark them (5.4).
+**Reading.** `brain-mesh related` (8) returns a note's outgoing relations, its backlinks and its plain body links, up to three hops. Links in generated lists don't count: they would make every README a backlink of all its notes. `search` reports `superseded_by` for each hit and ranks superseded notes after current ones in the same match tier; MOC lists mark them (5.4).
 
 **No extraction cache.** `search`, `related` and `doctor` parse the markdown on every run; there is no index of frontmatter or relations to keep in sync (ADR [0006](adr/0006-no-frontmatter-extraction-cache.md)). `scripts/bench-search.mjs` measures it; the decision is revisited when `search` on its default 5,000-note brain exceeds 2 s.
 
@@ -527,7 +527,7 @@ The CLI holds all deterministic logic so Claude and Copilot call the same comman
 | `registry use <url>` | Record the registry in `mesh.yaml`, commit and push. `init --registry <url>` does it for a new workspace. | v1 |
 | `registry list [words…]` | Show registered brains, filtered by words. | v1 |
 | `registry check [--base <ref>]` | Validate a registry repo and say whether a change is a plain addition; run by the registry's CI. | v1 |
-| `related <note-path> [--rel <name>] [--depth <n>] [--brain <ids>]` | A note's outgoing relations, backlinks and body links (`rel: "link"`), up to `--depth` hops (default 1, at most 3), optionally one relation only; targets in brains that aren't mounted are reported as `unmounted` (5.10). | v2 |
+| `related <note-path> [--rel <name>] [--depth <n>] [--brain <ids>]` | A note's outgoing relations, backlinks and body links (`rel: "link"`), up to `--depth` hops (default 1, at most 3), optionally one relation only; targets in brains that aren't mounted are reported as `unmounted` (5.10). `--brain` limits the brains the walk goes through; the start note may be in any. | v2 |
 
 Supplying a remote URL to `brain new` is the documented default; the local-only form is for trying an idea before a repo exists.
 

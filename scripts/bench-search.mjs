@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Times `search` and `doctor` on a generated personal brain (ADR 0006).
+// Times `search`, `doctor` and `related` on a generated personal brain (ADR 0006).
 // Usage: npm run build && node scripts/bench-search.mjs [notes=5000] [runs=3]
 // Not run in CI. Revisit ADR 0006 when `search` on the default brain exceeds 2 s.
 import { execFileSync } from 'node:child_process';
@@ -55,6 +55,9 @@ try {
   console.log(`node startup (--version): ${time(['--version'])} ms`);
   console.log(`search "cache runner":    ${time(['search', 'cache runner', '--json'])} ms`);
   console.log(`doctor:                   ${time(['doctor', '--json'])} ms`);
+  const note = 'brains/personal/areas/work/note-0.md';
+  console.log(`related:                  ${time(['related', note, '--json'])} ms`);
+  console.log(`related --rel supersedes: ${time(['related', note, '--rel', 'supersedes', '--json'])} ms`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
