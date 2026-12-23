@@ -28,7 +28,7 @@ Chunk 21 status: implemented on branch `chunk-21-relation-graph`, not merged, no
 
 It adds the relation graph of a workspace, the doctor findings `relation-self`, `relation-cycle` and `superseded-twice`, and `doctor --fix` for a relation or `link` field whose target moved. Bench on 5000 notes (median of 3, commit e9e0171): node startup 204 ms, `search` 794 ms, `doctor` 2098 ms (chunk 20: 325, 883, 2202).
 
-One residual of the repair is accepted. From a misplaced nested note, a cross-brain path to a file at the root of a brain the workspace doesn't know (`areas/brain-y/a.md`, also `areas/brain-y/daily/a.md`) can still be repaired to a local note of that name. Refusing it would block repairs after an area is renamed or removed.
+One residual of the repair is accepted. A cross-brain path that lost its depth, to a file at the root of a brain the workspace doesn't know (not mounted and not on disk), can still be repaired to a local note of that name. From a misplaced nested note it resolves to `areas/brain-y/a.md` (also `areas/brain-y/daily/a.md`). When an area has the unknown brain's name, the note need not be nested or misplaced: `brain-y/a.md` is enough. Refusing it would block repairs after an area is renamed or removed.
 
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
@@ -58,4 +58,7 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] No test that `supersedes` and `part_of` are walked separately.
 - [ ] The symlink test of `fixLinks` runs only in CI on Linux.
 - [ ] No test isolates that the repair comes before the generated files.
-- [ ] `--fix` writes a note in place, not through a temp file and a rename.
+- [ ] **Do this one first.** Note writes are not atomic: a note is written in place, not through a temp file and a rename. Fix it for both writers, `doctor --fix` (`src/doctor/fix.ts`) and `brain upgrade` (`src/brain/upgrade.ts`).
+- [ ] Repair planning is quadratic for a note with hundreds of broken targets (1,000 targets: 10 s per plan), and it scans all files for each broken link.
+- [ ] `doctor --ci` knows no other brains, so it can call a target fixable that `doctor --fix` in the workspace refuses.
+- [ ] A contributed copy at another folder depth isn't recognised by the check for copied notes (another brain has a file at the same path); only the step in the contribute skill covers it.
