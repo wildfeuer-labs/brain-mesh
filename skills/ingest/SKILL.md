@@ -66,7 +66,7 @@ Then, when every note is personal, in this order:
 
    `{{cli}} doctor personal --fix --json`
 
-   It can also change a relation or `link` field in a note whose target moved. Show the user every `link-broken` entry in `data.fixed` before anything is committed or put in a pull request.
+   It can also change a relation or `link` field whose target is missing, when exactly one note has the same file name. That note may be a different one, so show the user every `link-broken` entry in `data.fixed`, with its old and new value (`changes`), before anything is committed or put in a pull request.
 
 3. Commit everything in one call, with a message that says *why* the notes changed (e.g. "Ingest platform sync: runner cache decision, flaky-test question"):
 
@@ -78,7 +78,7 @@ When a shared brain is a target, in this order instead:
 
 1. Write the shared notes in `brains/<id>/` (and any personal ones in `brains/personal/`).
 2. Run the `contribute` skill's steps for `<id>`. It shows the pull request and opens it only when the user agrees; note the PR URL it reports. If the user stops there, leave the inbox item where it is.
-3. Delete or move the inbox item as in step 1 above, then run `{{cli}} doctor personal --fix --json`. Show the user any `link-broken` entry in `data.fixed`, as above.
+3. Delete or move the inbox item as in step 1 above, then run `{{cli}} doctor personal --fix --json`. Show the user any `link-broken` entry in `data.fixed` with its old and new value, as above.
 4. Commit the personal brain, naming the PR in the message, so the removal can be traced:
 
    `{{cli}} commit -m "Ingest <item>: contributed in <PR URL>" --json`
