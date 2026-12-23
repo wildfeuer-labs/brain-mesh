@@ -14,6 +14,9 @@ export function parseBrainIds(value: unknown): string[] | undefined {
   return ids;
 }
 
+/** For a mount whose brain isn't in the workspace. */
+export const notCloned = (id: string): Warning => ({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; skipped` });
+
 /** The loaded brains, all or those in `ids`: personal first, then in mount order, then by id. */
 export function selectBrains(ws: WorkspaceModel, ids?: readonly string[]): { brains: BrainModel[]; warnings: Warning[] } {
   const warnings: Warning[] = [];
@@ -24,9 +27,7 @@ export function selectBrains(ws: WorkspaceModel, ids?: readonly string[]): { bra
     const known = new Set([...ws.brains.map((b) => b.id), ...ws.missing, ...mountOrder]);
     for (const id of ids) {
       if (!known.has(id)) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id}`, ExitCode.Usage);
-      if (!ws.brains.some((b) => b.id === id)) {
-        warnings.push({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; skipped` });
-      }
+      if (!ws.brains.some((b) => b.id === id)) warnings.push(notCloned(id));
     }
     brains = brains.filter((b) => ids.includes(b.id));
   }
