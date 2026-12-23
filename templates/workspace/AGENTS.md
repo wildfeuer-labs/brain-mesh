@@ -21,6 +21,7 @@ When the user asks for one of these, run the command; don't rebuild it from git 
 - Get the latest of the workspace and every mounted brain: `{{cli}} sync --json`. It pulls and pushes the workspace, clones missing mounts and fast-forwards the rest. Report every mount it skipped, with its reason. Never pull or switch mounts one by one.
 - List the mounted brains: `{{cli}} mounts --json`.
 - Find notes: `{{cli}} search <words> --json`; to answer a question from the brains, use the `ask` skill.
+- Follow a note: `{{cli}} related <note-path> --json` lists what it relates to, what points at it and its links; add `--rel supersedes --depth 3` to see what replaced what.
 - Commit and push the personal brain: `{{cli}} commit personal -m "<why the notes changed>" --json`. A shared brain changes through the `contribute` skill instead.
 - Find a brain to mount: `{{cli}} registry list --json`.
 - Mount a brain: `{{cli}} mount <id-or-url> --mode read --json`, or `--mode contribute` to propose changes to it (needs push rights).

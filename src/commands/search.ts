@@ -5,7 +5,7 @@ import { findWorkspaceRoot } from '../workspace/find.js';
 import { loadWorkspace } from '../workspace/load.js';
 import { parseBrainIds } from '../workspace/select.js';
 
-const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 function render(d: SearchData): string {
   const lines = d.hits.map((h) => `${h.path}  ${h.summary ?? h.title}`);
