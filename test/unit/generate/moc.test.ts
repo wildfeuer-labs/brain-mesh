@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { humanize, mocEntry } from '../../../src/generate/moc.js';
 import { planGenerated, type PlannedFile } from '../../../src/generate/plan.js';
+import { supersededBy } from '../../../src/relations/superseded.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
-import { fullWorkspace, removePath } from '../../helpers/workspace.js';
+import { decision, fullWorkspace, note, removePath, schemaWorkspace, writeFiles } from '../../helpers/workspace.js';
 import { read, run, write } from '../../helpers/cli.js';
 
 const P = 'brains/brain-team-platform';
@@ -44,6 +45,15 @@ describe('mocEntry', () => {
     expect(broken, after.out).toEqual([]);
   });
   it('angle-brackets paths with spaces', () => expect(mocEntry('notes', 'notes/a b.md', 'A b', undefined)).toBe('- [A b](<a b.md>)\n'));
+  it('marks a superseded note after the summary', () =>
+    expect(mocEntry('maps', 'areas/ci/runner-cache-local-disk.md', 'Runner cache on local disk', 'Old caching approach', true)).toBe(
+      '- [Runner cache on local disk](../areas/ci/runner-cache-local-disk.md) — Old caching approach — superseded\n',
+    ));
+  it('marks a superseded note without a summary after the link', () => expect(mocEntry('', 'x.md', 'T', undefined, true)).toBe('- [T](x.md) — superseded\n'));
+  it('no marker for a current note', () => {
+    expect(mocEntry('', 'x.md', 'T', 'S', false)).toBe('- [T](x.md) — S\n');
+    expect(mocEntry('', 'x.md', 'T', 'S')).toBe('- [T](x.md) — S\n');
+  });
 });
 
 describe('mocGenerator', () => {
@@ -106,5 +116,90 @@ describe('mocGenerator', () => {
     expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'generated-block-invalid', path: rel }));
     await run(['doctor', '--fix'], root);
     expect(await read(root, rel)).toBe(broken);
+  });
+});
+
+describe('mocGenerator: superseded notes', () => {
+  const CI = `${P}/areas/ci`;
+  const README = `${CI}/README.md`;
+  const pair = {
+    [`${CI}/old.md`]: decision('maps: [ci-performance]\nproject: runner-migration\n'),
+    [`${CI}/new.md`]: decision('supersedes: old.md\n'),
+  };
+  /** The list lines of the generated block, without hand-written links above it. */
+  const lines = (text: string) => text.slice(text.indexOf('<!-- brain-mesh:index -->')).split(/\r?\n/).filter((l) => l.startsWith('- ['));
+  const planned = async (root: string, path: string) => file(await mocs(root, 'brain-team-platform'), path).next;
+  const marked = async (root: string) => (await mocs(root, 'brain-team-platform')).flatMap((f) => lines(f.next)).filter((l) => l.endsWith(' — superseded'));
+
+  it('a superseded note is marked in every list it is in', async () => {
+    const root = await schemaWorkspace({
+      ...pair,
+      [`${P}/notes/a-old.md`]: decision(),
+      [`${P}/notes/z-new.md`]: decision('supersedes: a-old.md\n'),
+    });
+    expect(lines(await planned(root, README))).toEqual([
+      '- [New](new.md) — A test note',
+      '- [Old](old.md) — A test note — superseded',
+      '- [Runner cache strategy](runner-cache-strategy.md) — How we cache node_modules on CI runners',
+      '- [Runner pools](runner-pools.md) — How to size and add runner pools',
+    ]);
+    for (const list of ['maps/ci-performance.md', 'projects/runner-migration.md']) {
+      expect(await planned(root, `${P}/${list}`)).toContain('- [Old](../areas/ci/old.md) — A test note — superseded\n');
+    }
+    expect(lines(await planned(root, `${P}/notes/README.md`))).toEqual([
+      '- [A old](a-old.md) — A test note — superseded',
+      '- [Build glossary](build-glossary.md) — We use one glossary for build terms',
+      '- [Z new](z-new.md) — A test note',
+    ]);
+  });
+
+  it('schema 1 and 2 are unchanged', async () => {
+    const files = {
+      [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  supersedes: { kind: link }\n',
+      [`${CI}/old.md`]: note('runbook'),
+      [`${CI}/new.md`]: note('runbook', 'supersedes: old.md\n'),
+    };
+    for (const schema of [1, 2]) expect(await marked(await schemaWorkspace(files, schema))).toEqual([]);
+  });
+
+  it('a successor in another brain sets no marker', async () => {
+    const root = await schemaWorkspace(
+      {
+        [`${CI}/old.md`]: decision(),
+        'brains/brain-ideas/notes/new.md': decision('supersedes: ../../brain-team-platform/areas/ci/old.md\n'),
+      },
+      3,
+      ['brain-team-platform', 'brain-ideas'],
+    );
+    expect([...supersededBy(await loadWorkspace(root)).keys()]).toEqual([`${CI}/old.md`]);
+    expect(await marked(root)).toEqual([]);
+  });
+
+  it('a cycle marks both', async () => {
+    const root = await schemaWorkspace({ [`${CI}/a.md`]: decision('supersedes: b.md\n'), [`${CI}/b.md`]: decision('supersedes: a.md\n') });
+    expect(lines(await planned(root, README)).slice(0, 2)).toEqual(['- [A](a.md) — A test note — superseded', '- [B](b.md) — A test note — superseded']);
+  });
+
+  it('removing the relation removes the marker', async () => {
+    const root = await schemaWorkspace(pair);
+    await run(['doctor', '--fix'], root);
+    expect(await read(root, README)).toContain('- [Old](old.md) — A test note — superseded\n');
+    await write(root, `${CI}/new.md`, decision());
+    await run(['doctor', '--fix'], root);
+    expect(await read(root, README)).toContain('- [Old](old.md) — A test note\n');
+  });
+
+  it('a conflict in links_to and a CRLF README keep the markers', async () => {
+    const root = await schemaWorkspace(pair);
+    await write(root, README, (await read(root, README)).replace(/\n/g, '\r\n'));
+    const manifest = await read(root, `${P}/brain.yaml`);
+    const conflicted = manifest.replace(/^links_to:.*$/m, '<<<<<<< HEAD\nlinks_to: [brain-handbook]\n=======\nlinks_to: [brain-other]\n>>>>>>> pr');
+    expect(conflicted).not.toBe(manifest);
+    await writeFiles(root, { [`${P}/brain.yaml`]: conflicted });
+    const first = await run(['doctor', '--fix', '--json'], root);
+    expect(first.code, first.out).toBe(0);
+    expect(await read(root, README)).toContain('- [Old](old.md) — A test note — superseded\r\n');
+    const second = await run(['doctor', '--fix', '--json'], root);
+    expect(second.json().data.fixed).toEqual([]);
   });
 });

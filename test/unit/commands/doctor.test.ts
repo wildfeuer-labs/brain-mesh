@@ -9,7 +9,7 @@ import { run as runCli, testCommands } from '../../helpers/cli.js';
 import { tempDir, writeTree } from '../../helpers/fixtures.js';
 import { fakeHost } from '../../helpers/host.js';
 import { captureIo } from '../../helpers/io.js';
-import { fullWorkspace, removePath } from '../../helpers/workspace.js';
+import { decision, fullWorkspace, removePath, schemaWorkspace } from '../../helpers/workspace.js';
 
 const P = 'brains/brain-team-platform';
 const H = 'brains/personal';
@@ -268,6 +268,25 @@ describe('doctor --ci', () => {
       expect(r.code).toBe(2);
       expect(r.json()).toMatchObject({ ok: false, error: { code: 'E_USAGE', message: '--ci checks the brain in this folder; it takes no brain and no --fix' } });
     }
+  });
+
+  it('agrees with a workspace fix about superseded notes', async () => {
+    const root = await schemaWorkspace(
+      {
+        [`${P}/areas/ci/old.md`]: decision(),
+        [`${P}/areas/ci/new.md`]: decision('supersedes: old.md\n'),
+        [`${P}/areas/ci/elsewhere.md`]: decision(),
+        'brains/brain-ideas/notes/successor.md': decision('supersedes: ../../brain-team-platform/areas/ci/elsewhere.md\n'),
+      },
+      3,
+      ['brain-team-platform', 'brain-ideas'],
+    );
+    expect((await run(['doctor', '--fix'], root)).code).toBe(0);
+    const readme = await readFile(join(root, ...P.split('/'), 'areas', 'ci', 'README.md'), 'utf8');
+    expect(readme).toContain('(old.md) — A test note — superseded\n');
+    expect(readme).toContain('(elsewhere.md) — A test note\n');
+    const r = await ci(join(root, ...P.split('/')));
+    expect(r.json().data.findings.map((f: F) => f.code)).not.toContain('moc-outdated');
   });
 
   it('never calls the host', async () => {
