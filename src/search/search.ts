@@ -1,7 +1,9 @@
-import { posix } from 'node:path';
 import { splitFrontmatter } from '../brain/frontmatter.js';
+import { withoutGenerated } from '../brain/generated.js';
+import { noteHead } from '../brain/head.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
+import { selectBrains } from '../workspace/select.js';
 
 export interface SearchHit {
   brain: string;
@@ -32,12 +34,6 @@ const SNIPPET_MAX = 200;
 /** NFC, lower case, and `ß` as `ss`, so `Straße` and `STRASSE` find each other (chunk 13). */
 const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/ß/g, 'ss');
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-/** A generated block, kept as blank lines so line numbers stay right. */
-const BLOCK = /<!-- brain-mesh:([a-z-]+) -->[\s\S]*?<!-- \/brain-mesh:\1 -->/g;
-/** A fenced code block (``` or ~~~), up to its closing fence or the end of the text. */
-const FENCE = /^(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\1[ \t]*$|(?![\s\S]))/gm;
-const blank = (m: string) => m.replace(/[^\n]/g, '');
-
 /** Lower-cased NFC words of `query`; punctuation and spaces separate them (plan Ruling 2). */
 export function queryTerms(query: string): string[] {
   return norm(query)
@@ -61,14 +57,8 @@ function searchable(path: string): boolean {
 
 function score(brain: BrainModel, n: NoteModel, terms: RegExp[]): SearchHit | null {
   const split = splitFrontmatter(n.text);
-  const body = split.body.replace(BLOCK, (m) => '\n'.repeat(m.split('\n').length - 1));
-  // A closing run of # needs a space before it (CommonMark), so `# Use C#` keeps its #; fenced lines are no heading.
-  const heading = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/m.exec(body.replace(FENCE, blank));
-  const title = heading ? heading[1]!.trim() : posix.basename(n.path, '.md');
-  const rawSummary = n.frontmatter?.summary;
-  const summary = typeof rawSummary === 'string' ? rawSummary : null;
-  const rawType = n.frontmatter?.type;
-  const type = typeof rawType === 'string' ? rawType : null;
+  const body = withoutGenerated(split.body);
+  const { title, type, summary } = noteHead(n.path, body, n.frontmatter);
 
   const head = norm(`${title}\n${summary ?? ''}`);
   const lowBody = norm(body);
@@ -101,21 +91,7 @@ export function searchWorkspace(
 ): { data: SearchData; warnings: Warning[] } {
   const terms = queryTerms(query);
   if (terms.length === 0) throw new CliError(ErrorCode.Usage, 'the query has no words', ExitCode.Usage);
-  const warnings: Warning[] = [];
-
-  const mountOrder = (ws.mesh?.mounts ?? []).map((m) => m.id);
-  const rank = (id: string) => (id === 'personal' ? -1 : mountOrder.includes(id) ? mountOrder.indexOf(id) : mountOrder.length);
-  let brains = [...ws.brains].sort((a, b) => rank(a.id) - rank(b.id) || byString(a.id, b.id));
-  if (o.brains !== undefined) {
-    const known = new Set([...ws.brains.map((b) => b.id), ...ws.missing, ...mountOrder]);
-    for (const id of o.brains) {
-      if (!known.has(id)) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id}`, ExitCode.Usage);
-      if (!ws.brains.some((b) => b.id === id)) {
-        warnings.push({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; skipped` });
-      }
-    }
-    brains = brains.filter((b) => o.brains!.includes(b.id));
-  }
+  const { brains, warnings } = selectBrains(ws, o.brains);
 
   const order = new Map(brains.map((b, i) => [b.id, i]));
   const patterns = terms.map(wordStart);

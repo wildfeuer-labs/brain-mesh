@@ -3,6 +3,7 @@ import { CliError, ErrorCode, ExitCode } from '../output.js';
 import { searchWorkspace, type SearchData } from '../search/search.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
 import { loadWorkspace } from '../workspace/load.js';
+import { parseBrainIds } from '../workspace/select.js';
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
@@ -27,14 +28,7 @@ export const searchCommand: CommandDef = {
     }
     const limit = Number(opts.limit);
     if (!Number.isInteger(limit) || limit < 1) throw new CliError(ErrorCode.Usage, '--limit must be a positive whole number', ExitCode.Usage);
-    const brains =
-      typeof opts.brain === 'string'
-        ? opts.brain
-            .split(',')
-            .map((s) => s.trim())
-            .filter((s) => s !== '')
-        : undefined;
-    if (brains !== undefined && brains.length === 0) throw new CliError(ErrorCode.Usage, '--brain needs at least one brain id', ExitCode.Usage);
+    const brains = parseBrainIds(opts.brain);
     const ws = await loadWorkspace(root, { parseLinks: false });
     const { data, warnings } = searchWorkspace(ws, args.join(' '), brains === undefined ? { limit } : { brains, limit });
     return { data, text: render(data), warnings: [...warnings, ...ws.warnings] };

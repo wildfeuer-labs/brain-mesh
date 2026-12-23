@@ -113,4 +113,47 @@ describe('relationGraph', () => {
     expect(graph.edges).toStrictEqual([edge('new.md', 'supersedes', 'old-a.md')]);
     expect(graph.edges).toStrictEqual(relationGraph(await loadWorkspace(root)).edges);
   });
+
+  it('body links are edges only on request', async () => {
+    const ws = await loadWorkspace(await workspace({ ...OLD, [`${CI}/new.md`]: `${decision()}\nSee [x](old-a.md).\n` }));
+    expect(relationGraph(ws).edges).toStrictEqual([]);
+    expect(relationGraph(ws, { bodyLinks: true }).outgoing(`${CI}/new.md`)).toStrictEqual([edge('new.md', 'link', 'old-a.md')]);
+  });
+
+  it('links in a generated block are no edges', async () => {
+    const readme = '# CI\n\n<!-- brain-mesh:index -->\n- [a](old-a.md)\n<!-- /brain-mesh:index -->\n\nStart with [b](old-b.md).\n';
+    // With CRLF an emptied line of the block still holds a `\r`.
+    for (const text of [readme, readme.replaceAll('\n', '\r\n')]) {
+      const ws = await loadWorkspace(await workspace({ ...OLD, [`${CI}/README.md`]: text }));
+      expect(relationGraph(ws, { bodyLinks: true }).outgoing(`${CI}/README.md`)).toStrictEqual([edge('README.md', 'link', 'old-b.md')]);
+    }
+  });
+
+  it('a body link and a relation to the same note are two edges', async () => {
+    const text = `${decision('supersedes: old-a.md\n')}\nReplaces [the old one](old-a.md), see [again][r].\n\n[r]: ./old-a.md#why\n`;
+    const ws = await loadWorkspace(await workspace({ ...OLD, [`${CI}/new.md`]: text }));
+    expect(relationGraph(ws, { bodyLinks: true }).outgoing(`${CI}/new.md`)).toStrictEqual([edge('new.md', 'link', 'old-a.md'), edge('new.md', 'supersedes', 'old-a.md')]);
+  });
+
+  it('images, folders and external links are no edges', async () => {
+    const links = [
+      '![embedded](old-a.md)',
+      '![diagram](images/cache-diagram.png)',
+      '[png](images/cache-diagram.png)',
+      '[folder](images)',
+      '[unmounted folder](../../../brain-sre/notes/)',
+      '[site](https://example.com/a.md)',
+      '[anchor](#why)',
+      '[gone](gone.md)',
+    ];
+    const ws = await loadWorkspace(await workspace({ ...OLD, [`${CI}/new.md`]: `${decision()}\n${links.join('\n')}\n` }));
+    expect(relationGraph(ws, { bodyLinks: true }).outgoing(`${CI}/new.md`)).toStrictEqual([]);
+  });
+
+  it('a body link to a note of an unmounted brain is an edge', async () => {
+    const ws = await loadWorkspace(await workspace({ [`${CI}/new.md`]: `${decision()}\n[a](../../../brain-sre/notes/a.md)\n` }));
+    expect(relationGraph(ws, { bodyLinks: true }).outgoing(`${CI}/new.md`)).toStrictEqual([
+      { from: `${CI}/new.md`, to: 'brains/brain-sre/notes/a.md', rel: 'link', fromBrain: 'brain-team-platform', toBrain: 'brain-sre', mounted: false },
+    ]);
+  });
 });

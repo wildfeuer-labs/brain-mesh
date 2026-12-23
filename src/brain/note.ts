@@ -22,6 +22,6 @@ export function parseNote(text: string, o: { links?: boolean } = {}): ParsedNote
   }
   const offset = split.bodyStartLine - 1;
   if (o.links === false) return { frontmatter, frontmatterError, links: [] };
-  const links = extractLinks(split.body).map((l) => ({ url: l.url, line: l.line + offset }));
+  const links = extractLinks(split.body).map((l) => ({ ...l, line: l.line + offset }));
   return { frontmatter, frontmatterError, links };
 }
