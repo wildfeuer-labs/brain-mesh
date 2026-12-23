@@ -29,7 +29,7 @@ export interface RelationGraph {
   incoming(path: string): readonly RelationEdge[];
 }
 
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 function group(edges: readonly RelationEdge[], end: 'from' | 'to'): Map<string, RelationEdge[]> {
   const map = new Map<string, RelationEdge[]>();
