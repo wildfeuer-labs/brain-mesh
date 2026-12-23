@@ -6,7 +6,7 @@ import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
 import { noteType, typesOf } from '../types/brain-types.js';
 import { linkFields } from '../types/validate.js';
 import { isWritableBrain, type BrainModel, type WorkspaceModel } from '../workspace/load.js';
-import { resolveTarget } from '../workspace/targets.js';
+import { brainFoldersOf, resolveTarget } from '../workspace/targets.js';
 
 /** The edit of one note whose `link` or `links` fields point to notes that were moved. */
 export interface LinkRepair {
@@ -27,14 +27,15 @@ const NOTE_FOLDERS: ReadonlySet<string> = new Set(['areas', 'notes', 'maps', 'pr
  * note that moved to another depth can resolve inside its own brain, e.g. to `brain-x/notes/a.md` or
  * `areas/brain-x/notes/a.md`; the note of that name here is an unrelated one. So no folder may be
  * another brain's id, not even when an area has that name too, and none after the first may be a
- * content folder: that is a path into a brain this workspace doesn't know.
+ * content folder: that is a path into a brain this workspace doesn't know. The folders on disk count
+ * too, because an invalid `mesh.yaml` leaves their brains unloaded.
  */
 function couldBeIn(ws: WorkspaceModel, b: BrainModel, path: string): boolean {
   const folders = path.split('/').slice(0, -1);
   const top = folders[0];
   if (top === undefined) return true;
   const lower = folders.map((f) => f.toLowerCase());
-  const otherIds = [...ws.brains.map((x) => x.id), ...ws.missing].filter((id) => id !== b.id);
+  const otherIds = [...ws.brains.map((x) => x.id), ...ws.missing, ...brainFoldersOf(ws).values()].filter((id) => id !== b.id);
   if (otherIds.some((id) => lower.includes(id.toLowerCase())) || lower.slice(1).some((f) => NOTE_FOLDERS.has(f))) return false;
   return NOTE_FOLDERS.has(top) || (!top.startsWith('.') && b.dirs.includes(`areas/${top}`));
 }
@@ -43,6 +44,16 @@ function couldBeIn(ws: WorkspaceModel, b: BrainModel, path: string): boolean {
 function isLinked(b: BrainModel, path: string): boolean {
   const lower = `${path.toLowerCase()}/`;
   return b.symlinks.some((l) => lower.startsWith(`${l.toLowerCase()}/`));
+}
+
+/**
+ * Whether another brain than `b` has a file at the brain-relative `path` (compared without case). The
+ * note was then probably copied from there, and its target didn't move: the note of that name here is
+ * an unrelated one.
+ */
+function isInOtherBrain(ws: WorkspaceModel, b: BrainModel, path: string): boolean {
+  const lower = path.toLowerCase();
+  return ws.brains.some((x) => x !== b && x.files.some((f) => f.toLowerCase() === lower));
 }
 
 const stemOf = (path: string) => posix.basename(path, '.md').toLowerCase();
@@ -63,7 +74,7 @@ function repairedUrl(ws: WorkspaceModel, b: BrainModel, from: string, url: strin
   const targetBrain = ws.brains.find((x) => x.id === target.brain);
   if (targetBrain === undefined) return null;
   const missing = target.path.slice(targetBrain.dir.length + 1);
-  if (!couldBeIn(ws, targetBrain, missing) || isLinked(targetBrain, missing)) return null;
+  if (!couldBeIn(ws, targetBrain, missing) || isLinked(targetBrain, missing) || isInOtherBrain(ws, targetBrain, missing)) return null;
   const only = onlyNoteWithStem(targetBrain, missing, stemsOf(targetBrain));
   if (only === null) return null;
   const candidate = wsPath(targetBrain.dir, only);

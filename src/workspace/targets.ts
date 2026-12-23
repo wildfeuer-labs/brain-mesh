@@ -15,7 +15,7 @@ export type ResolvedTarget =
 const cache = new WeakMap<WorkspaceModel, Map<string, string>>();
 
 /** Lowercase name to actual name of every entry directly under `brains/`. Memoized per model. */
-function brainFoldersOf(ws: WorkspaceModel): Map<string, string> {
+export function brainFoldersOf(ws: WorkspaceModel): Map<string, string> {
   let folders = cache.get(ws);
   if (folders !== undefined) return folders;
   folders = new Map();

@@ -279,6 +279,33 @@ describe('planLinkRepairs', () => {
     expect(planLinkRepairs(ws)).toHaveLength(plans);
   });
 
+  it.each([
+    ['at the path of the missing target', 'personal', 'notes/setup.md', 0],
+    ['at that path in another case', 'personal', 'notes/Setup.md', 0],
+    ['at that path, in a shared brain', 'brain-ideas', 'notes/setup.md', 0],
+    ['at another path', 'personal', 'projects/setup.md', 1],
+  ])('a copied note: another brain has a file %s', async (_name, brain, path, plans) => {
+    const files = { [`${CI}/setup.md`]: decision(), [`${P}/notes/x.md`]: decision('depends_on: [setup.md]\n') };
+    expect(await plan(files)).toHaveLength(1);
+    expect(await plan({ ...files, [`brains/${brain}/${path}`]: decision() })).toHaveLength(plans);
+  });
+
+  it('a brain folder that an invalid mesh.yaml leaves unloaded still counts as another brain', async () => {
+    const H = 'brains/personal';
+    const root = await workspace({
+      [`${H}/areas/brain-x/README.md`]: note('area'),
+      [`${H}/notes/a.md`]: decision(),
+      [`${H}/areas/ci/x.md`]: decision('depends_on: ../../brain-x/a.md\n'),
+    });
+    await setSchema(root, 'personal', 3);
+    await writeFile(join(root, 'mesh.yaml'), 'mounts: 1\n', 'utf8');
+    const without = await loadWorkspace(root);
+    expect(without.meshError).not.toBeNull();
+    expect(planLinkRepairs(without)).toHaveLength(1);
+    await writeFiles(root, { 'brains/brain-x/a.md': decision() });
+    expect(planLinkRepairs(await loadWorkspace(root))).toEqual([]);
+  });
+
   it('is sorted by path, and `brain` limits it to one brain', async () => {
     const root = await workspace({
       ...MOVED,
