@@ -4,7 +4,6 @@ import type { Warning } from '../output.js';
 import { noteType, typesOf } from '../types/brain-types.js';
 import { hasRelations, RELATION_FIELDS, tableFor } from '../types/builtin.js';
 import type { NoteType } from '../types/model.js';
-import { linkFields } from '../types/validate.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
 import { resolveTarget } from '../workspace/targets.js';
 
@@ -17,6 +16,14 @@ const isEmpty = (value: unknown): boolean =>
 /** Whether notes of `type` have the relation `field` once the brain is on schema 3. */
 const gainsRelation = (type: NoteType, field: string): boolean =>
   type.origin === 'custom' || tableFor(3).find((b) => b.name === type.name)?.fields[field] !== undefined;
+
+/** Whether a value in the relation `field` of `type` gave no edge; `linkFields` leaves out what isn't text. */
+function hasLostValue(ws: WorkspaceModel, b: BrainModel, note: NoteModel, type: NoteType, field: string): boolean {
+  const value = note.frontmatter?.[field];
+  const items: unknown[] = type.fields.get(field)?.kind === 'links' && Array.isArray(value) ? value : [value];
+  const isRead = (item: unknown) => typeof item === 'string' && ['ok', 'unmounted'].includes(resolveTarget(ws, b, wsPath(b.dir, note.path), item).kind);
+  return items.some((item) => !isEmpty(item) && !isRead(item));
+}
 
 /** Null when every relation in `note` was read; `counts` tells which relations matter. */
 function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts: (rel: string) => boolean): Cause | null {
@@ -33,9 +40,7 @@ function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts:
   const declared = (field: string) => ['link', 'links'].includes(type?.fields.get(field)?.kind ?? '');
   const undeclared = core.filter((field) => !isEmpty(fm[field]) && !declared(field));
   if (type === undefined) return undeclared.length > 0 ? 'broken' : null;
-  const from = wsPath(b.dir, note.path);
-  const lost = linkFields(fm, type).some(({ field, value }) => counts(field) && ['missing', 'case'].includes(resolveTarget(ws, b, from, value).kind));
-  if (lost) return 'broken';
+  if ([...type.fields.keys()].some((field) => counts(field) && declared(field) && hasLostValue(ws, b, note, type, field))) return 'broken';
   if (undeclared.length === 0) return null;
   return !hasRelations(b.manifest?.schema) && undeclared.every((field) => gainsRelation(type, field)) ? 'schema' : 'broken';
 }

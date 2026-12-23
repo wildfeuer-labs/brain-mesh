@@ -69,6 +69,13 @@ describe('W_RELATIONS_UNREAD', () => {
     ['a missing target', decision('supersedes: gone.md\n')],
     ['a target in the wrong case', decision('supersedes: Runner-Pools.md\n')],
     ['a brain folder in the wrong case', decision('supersedes: ../../../Brain-Handbook/index.md\n')],
+    ['an unquoted wikilink', decision('supersedes: [[runner-pools]]\n')],
+    ['an unquoted wikilink in a list', decision('supersedes:\n  - runner-pools.md\n  - [[old]]\n')],
+    ['a number', decision('supersedes: 42\n')],
+    ['an external URL', decision('supersedes: https://example.com/old.md\n')],
+    ['a path outside brains/', decision('supersedes: ../../../../docs/old.md\n')],
+    ['a path outside the workspace', decision('supersedes: /old.md\n')],
+    ['a link to the personal brain', decision('supersedes: ../../../personal/notes/reading-list.md\n')],
   ])('%s', async (_name, text) => {
     const root = await schemaWorkspace({ [X]: text });
     expect(await warningsOf(root)).toStrictEqual(unread(X));
@@ -97,6 +104,14 @@ describe('W_RELATIONS_UNREAD', () => {
     expect(await warningsOf(root)).toStrictEqual(unread(X));
     expect(await warningsOf(root, { rel: 'service' })).toStrictEqual(unread(X));
     expect(await warningsOf(root, { rel: 'supersedes' })).toStrictEqual([]);
+  });
+
+  it('a list in a custom link field, which takes one path', async () => {
+    const root = await schemaWorkspace({
+      [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: link }\n',
+      [X]: note('runbook', 'service: [runner-pools.md]\n'),
+    });
+    expect(await warningsOf(root)).toStrictEqual(unread(X));
   });
 
   it('counts each note once and names the first path', async () => {
@@ -137,6 +152,8 @@ describe('W_RELATIONS_UNREAD', () => {
     ['broken frontmatter without a relation', { [X]: '---\ntype: decision\nsummary: a: b\n---\nsupersedes: in the text\n' }],
     ['a relation in the inbox', { 'brains/personal/inbox/x.md': '---\ntype: nope\nsupersedes: gone.md\n---\n' }],
     ['empty relations', { [X]: note('map', 'supersedes:\ndepends_on: []\napplies_to: ""\n') }],
+    ['empty relations of a type that has them', { [X]: decision('supersedes:\ndepends_on: []\napplies_to: ""\npart_of: [""]\n') }],
+    ['a relation to the note itself', { [X]: decision('supersedes: x.md\n') }],
     ['a target in a brain that is not mounted', { [X]: decision('supersedes: ../../../brain-sre/notes/old.md\n') }],
   ])('none for %s', async (_name, files: Record<string, string>) => {
     expect(await warningsOf(await schemaWorkspace(files))).toStrictEqual([]);
