@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Times `search` and `doctor` on a generated personal brain (ADR 0006).
+// Times `search`, `doctor` and `related` on a generated personal brain (ADR 0006).
 // Usage: npm run build && node scripts/bench-search.mjs [notes=5000] [runs=3]
 // Not run in CI. Revisit ADR 0006 when `search` on the default brain exceeds 2 s.
 import { execFileSync } from 'node:child_process';
@@ -43,8 +43,9 @@ try {
       const start = process.hrtime.bigint();
       try {
         execFileSync(process.execPath, [cli, ...args], { cwd: root, stdio: 'ignore' });
-      } catch {
-        // doctor exits non-zero on findings; only the time matters here.
+      } catch (err) {
+        // doctor exits non-zero on findings; only the time matters here. Any other failure would time the wrong thing.
+        if (args[0] !== 'doctor') throw err;
       }
       ms.push(Number(process.hrtime.bigint() - start) / 1e6);
     }
@@ -55,6 +56,9 @@ try {
   console.log(`node startup (--version): ${time(['--version'])} ms`);
   console.log(`search "cache runner":    ${time(['search', 'cache runner', '--json'])} ms`);
   console.log(`doctor:                   ${time(['doctor', '--json'])} ms`);
+  const note = 'brains/personal/areas/work/note-0.md';
+  console.log(`related:                  ${time(['related', note, '--json'])} ms`);
+  console.log(`related --rel supersedes: ${time(['related', note, '--rel', 'supersedes', '--json'])} ms`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

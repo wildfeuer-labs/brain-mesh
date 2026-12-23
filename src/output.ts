@@ -8,6 +8,7 @@ export const ErrorCode = {
   Internal: 'E_INTERNAL',
   NoWorkspace: 'E_NO_WORKSPACE',
   UnknownBrain: 'E_UNKNOWN_BRAIN',
+  NoteNotFound: 'E_NOTE_NOT_FOUND',
   GhMissing: 'E_GH_MISSING',
   GhAuth: 'E_GH_AUTH',
   RepoCreate: 'E_REPO_CREATE',

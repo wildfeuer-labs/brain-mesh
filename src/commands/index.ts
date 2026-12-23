@@ -8,6 +8,7 @@ import { initCommand } from './init.js';
 import { mountCommand, mountsCommand, unmountCommand } from './mount.js';
 import { registryCheckCommand, registryListCommand, registryNewCommand, registryUseCommand } from './registry.js';
 import { registerCommand } from './register.js';
+import { relatedCommand } from './related.js';
 import { searchCommand } from './search.js';
 import { syncCommand } from './sync.js';
 import { upgradeCommandFor } from './upgrade.js';
@@ -22,6 +23,7 @@ export function commandsFor(host: Host, warm?: Warm): readonly CommandDef[] {
     initCommand({ host, ...(warm === undefined ? {} : { warm }) }),
     commitCommandFor({ host }),
     searchCommand,
+    relatedCommand,
     mountCommand({ host }),
     mountsCommand,
     unmountCommand,

@@ -30,6 +30,10 @@ It adds the relation graph of a workspace, the doctor findings `relation-self`, 
 
 One residual of the repair is accepted. A cross-brain path that lost its depth, to a file at the root of a brain the workspace doesn't know (not mounted and not on disk), can still be repaired to a local note of that name. From a misplaced nested note it resolves to `areas/brain-y/a.md` (also `areas/brain-y/daily/a.md`). When an area has the unknown brain's name, the note need not be nested or misplaced: `brain-y/a.md` is enough. Refusing it would block repairs after an area is renamed or removed.
 
+Chunk 22 status: implemented on branch `chunk-22-related`, not merged, not released.
+
+It adds `brain-mesh related`: a note's relations, backlinks and body links, up to three hops, with `--rel`, `--depth` and `--brain`. `more` names the notes where the walk stopped at `--depth`, and the warnings `W_RELATIONS_UNREAD`, `W_MESH_INVALID` and `W_BRAIN_MISSING` say when the answer may be incomplete. Body links become edges of the relation graph, without those in generated lists. `templates/workspace/AGENTS.md` names the command, so existing workspaces get that line with `upgrade`. Bench on 5000 notes (median of 3, commit 3f8b229): node startup 207 ms, `search` 810 ms, `doctor` 2155 ms, `related` 2145 ms, `related --rel supersedes` 779 ms. The bench notes have no links or relations, so the numbers measure reading the notes, not the walk.
+
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
 ## Dependencies
@@ -53,7 +57,7 @@ v2 is done when an ask about current state answers from the newest decision of a
 ## Deferred minors from chunk 21
 
 - [ ] `src/brain/stems.ts` imports `placeOf` from `doctor/layout`; move it to a neutral module if it gets more users.
-- [ ] `graph.test.ts` doesn't pin self edges. An edge end may be a folder or a file that isn't markdown, so a reader of the graph must not assume a note.
+- [x] `graph.test.ts` doesn't pin self edges. An edge end may be a folder or a file that isn't markdown, so a reader of the graph must not assume a note. (Fixed in chunk 22: `graph.test.ts` pins self edges, and `related.test.ts` that folders and other files are left out.)
 - [ ] The compare one-liner is repeated in `cycles.ts` and `graph.ts`.
 - [ ] No test that `supersedes` and `part_of` are walked separately.
 - [ ] The symlink test of `fixLinks` runs only in CI on Linux.
@@ -62,3 +66,15 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] Repair planning is quadratic for a note with hundreds of broken targets (1,000 targets: 10 s per plan), and it scans all files for each broken link.
 - [ ] `doctor --ci` knows no other brains, so it can call a target fixable that `doctor --fix` in the workspace refuses.
 - [ ] A contributed copy at another folder depth isn't recognised by the check for copied notes (another brain has a file at the same path); only the step in the contribute skill covers it.
+
+## Deferred minors from chunk 22
+
+- [ ] A quoted opening marker (`<!-- brain-mesh:… -->` in prose or a code example) before a real generated block hides the links between them from `related`, as it already hides that text from `search`. `src/generate/blocks.ts` treats fenced markers as examples; the two could share one rule.
+- [ ] An image written as a reference (`![x][r]`) counts as a link through its definition.
+- [ ] `search` and `related` both put together a note's head from `splitFrontmatter`, `withoutGenerated` and `noteHead`; one helper would keep their titles the same.
+- [ ] With an unknown `--brain` id and a missing note, `related` reports the note, not the id.
+- [ ] A path that reaches the workspace through a linked folder is accepted in the wrong case instead of giving `did you mean`.
+- [ ] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does.
+- [ ] A custom `link` field lost through a broken `types/*.yaml` is silent in `related` without `--rel`.
+- [ ] For a relation on a type that has none (`map`, `person`, an area README) or in a `daily/` note, `W_RELATIONS_UNREAD` points to `doctor`, which has no finding for it.
+- [ ] Frontmatter that `doctor` rejects as a whole loses its relations without a warning in `related` when it starts with a blank line, or when the relation's key is quoted in YAML that can't be parsed.
