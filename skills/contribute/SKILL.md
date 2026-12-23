@@ -34,6 +34,8 @@ Never map a note to another type unless the user chose to. Sharing a note copies
 
 `{{cli}} doctor <id> --fix --json`
 
+It can also change a relation or `link` field in a note whose target moved. Show the user every `link-broken` entry in `data.fixed` before anything is committed or put in a pull request.
+
 Fix what it still reports (a broken link, a missing `summary`) with the user, and run it again until it reports no errors.
 
 ## 4. List the files
