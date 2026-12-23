@@ -34,8 +34,16 @@ function hasLostValue(ws: WorkspaceModel, b: BrainModel, note: NoteModel, type: 
   return items.some((item) => !isEmpty(item) && !isRead(item));
 }
 
-/** Null when every relation in `note` was read; `counts` tells which relations matter. */
-function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts: (rel: string) => boolean): Cause | null {
+/** Whether the value of a `link` field leads to another note of this workspace. */
+function leadsToOtherNote(ws: WorkspaceModel, b: BrainModel, note: NoteModel, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const from = wsPath(b.dir, note.path);
+  const target = resolveTarget(ws, b, from, value);
+  return target.kind === 'ok' && target.path !== from && target.path.endsWith('.md');
+}
+
+/** Null when every relation in `note` was read; `counts` tells which relations matter, `coreOnly` as in `unreadRelations`. */
+function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts: (rel: string) => boolean, coreOnly: boolean): Cause | null {
   const core = RELATION_FIELDS.filter(counts);
   if (note.frontmatterError !== null) {
     const { yaml, body } = splitFrontmatter(note.text);
@@ -51,8 +59,12 @@ function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts:
   if (type === undefined) return undeclared.length > 0 ? 'broken' : null;
   const relations = [...type.fields].filter(([field, spec]) => counts(field) && (spec.kind === 'link' || spec.kind === 'links'));
   if (relations.some(([field]) => hasLostValue(ws, b, note, type, field))) return 'broken';
-  if (undeclared.length === 0) return null;
-  return !hasRelations(b.manifest?.schema) && undeclared.every((field) => gainsRelation(type, field)) ? 'schema' : 'broken';
+  const old = !hasRelations(b.manifest?.schema);
+  if (undeclared.length === 0) {
+    const ownLink = relations.some(([field]) => core.includes(field) && leadsToOtherNote(ws, b, note, fm[field]));
+    return coreOnly && old && ownLink ? 'schema' : null;
+  }
+  return old && undeclared.every((field) => gainsRelation(type, field)) ? 'schema' : 'broken';
 }
 
 function upgradeAdvice(b: BrainModel): string {
@@ -64,9 +76,10 @@ function upgradeAdvice(b: BrainModel): string {
 
 /**
  * One warning for each of `brains` with relations that are written down but not in the relation graph, so an
- * incomplete answer doesn't look complete. `rel` limits it to that relation.
+ * incomplete answer doesn't look complete. `rel` limits it to that relation. With `coreOnly`, a `link` field a type
+ * declares under the name of a core relation is unread below schema 3: it is in the graph, but not as the core relation.
  */
-export function unreadRelations(ws: WorkspaceModel, brains: readonly BrainModel[], rel?: string): Warning[] {
+export function unreadRelations(ws: WorkspaceModel, brains: readonly BrainModel[], rel?: string, { coreOnly = false }: { coreOnly?: boolean } = {}): Warning[] {
   const warnings: Warning[] = [];
   const add = (b: BrainModel, message: string) => warnings.push({ code: 'W_RELATIONS_UNREAD', message: `brain ${b.id}: ${message}` });
   for (const b of brains) {
@@ -78,7 +91,7 @@ export function unreadRelations(ws: WorkspaceModel, brains: readonly BrainModel[
     }
     const unread = b.notes.flatMap((note) => {
       if (placeOf(note.path).kind === 'ignored') return [];
-      const cause = unreadCause(ws, b, note, (field) => rel === undefined || field === rel);
+      const cause = unreadCause(ws, b, note, (field) => rel === undefined || field === rel, coreOnly);
       return cause === null ? [] : [{ path: wsPath(b.dir, note.path), cause }];
     });
     // The notes of a brain are sorted by path.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { relatedNotes } from '../../../src/relations/related.js';
 import { queryTerms, searchWorkspace } from '../../../src/search/search.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
 import { fullWorkspace, removePath, schemaWorkspace, writeFiles } from '../../helpers/workspace.js';
@@ -322,6 +323,47 @@ describe('searchWorkspace: superseded notes and gaps', () => {
     expect(searchWorkspace(await loadWorkspace(root), 'zebracache').warnings).toStrictEqual([]);
   });
 
+  const runbook = (kind: string) => ({ 'brains/brain-team-platform/types/runbook.yaml': `description: How to run a service.\nfields:\n  supersedes: { kind: ${kind} }\n` });
+
+  it("schema 2: a type's own supersedes link isn't counted, and the warning names the upgrade", async () => {
+    const root = await schemaWorkspace(
+      { ...runbook('link'), [`${CI}/old.md`]: note('Zebracache', '# Z\n', 'runbook'), [`${CI}/new.md`]: note('Registry\nsupersedes: old.md', '# Z\n', 'runbook') },
+      2,
+    );
+    const w = await loadWorkspace(root);
+    const warning = {
+      code: 'W_RELATIONS_UNREAD',
+      message:
+        `brain brain-team-platform: relations of 1 note were not read (first: ${CI}/new.md), because the brain is on schema 2 ` +
+        'and relations need schema 3; the answer may be incomplete, run brain-mesh brain upgrade brain-team-platform',
+    };
+    const r = searchWorkspace(w, 'zebracache');
+    expect(successors(r)).toStrictEqual([[`${CI}/old.md`, []]]);
+    expect(r.warnings).toStrictEqual([warning]);
+    expect(searchWorkspace(w, 'nothingmatches').warnings).toStrictEqual([]);
+    // `related` reads this edge.
+    const related = relatedNotes(w, `${CI}/old.md`, { rel: 'supersedes' });
+    expect(related.data.related.map((e) => e.path)).toStrictEqual([`${CI}/new.md`]);
+    expect(related.warnings).toStrictEqual([]);
+
+    // A note without the declared field is counted in the same warning.
+    await writeFiles(root, { [`${CI}/other.md`]: adr('Other', 'supersedes: old.md\n') });
+    expect(searchWorkspace(await loadWorkspace(root), 'zebracache').warnings).toStrictEqual([{ ...warning, message: warning.message.replace('1 note were', '2 notes were') }]);
+  });
+
+  it.each([
+    ['a string field', 'string', 'old.md'],
+    ['a URL', 'link', 'https://example.com/old'],
+    ['a folder', 'link', '../people'],
+    ['a file that is no note', 'link', '../../brain.yaml'],
+    ['the note itself', 'link', 'new.md'],
+    ['a brain that is not mounted', 'link', '../../../brain-sre/notes/old.md'],
+    ['no value', 'link', ''],
+  ])("schema 2: no warning for a type's own supersedes with %s", async (_name, kind, value) => {
+    const files = { ...runbook(kind), [`${CI}/old.md`]: adr('Zebracache'), [`${CI}/new.md`]: note(`Registry\nsupersedes: ${value}`, '# Z\n', 'runbook') };
+    expect(searchWorkspace(await loadWorkspace(await schemaWorkspace(files, 2)), 'zebracache').warnings).toStrictEqual([]);
+  });
+
   it('a broken depends_on gives no warning', async () => {
     const w = await load({ [`${CI}/a.md`]: adr('Zebracache', 'depends_on: gone.md\n') });
     expect(searchWorkspace(w, 'zebracache').warnings).toStrictEqual([]);
@@ -339,6 +381,24 @@ describe('searchWorkspace: superseded notes and gaps', () => {
 
     await writeFiles(root, { 'mesh.yaml': 'version: [\n' });
     expect(codes(searchWorkspace(await loadWorkspace(root), 'zebracache'))).toStrictEqual(['W_MESH_INVALID']);
+  });
+
+  it("--brain warns about other mounts that aren't cloned, but only with a hit", async () => {
+    const root = await fullWorkspace();
+    await writeFiles(root, { [`${CI}/old.md`]: adr('Zebracache') });
+    await removePath(root, 'brains/brain-ideas');
+    await removePath(root, 'brains/brain-handbook');
+    const w = await loadWorkspace(root);
+    const skipped = (id: string) => ({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; skipped` });
+    const hidden = (id: string) => ({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; a note it supersedes may look current` });
+    const warnings = (query: string, brains?: string[]) => searchWorkspace(w, query, brains === undefined ? {} : { brains }).warnings;
+
+    expect(warnings('zebracache', ['brain-team-platform'])).toStrictEqual([hidden('brain-handbook'), hidden('brain-ideas')]);
+    expect(warnings('nothingmatches', ['brain-team-platform'])).toStrictEqual([]);
+    // A brain that was asked for keeps its own warning, and gets no second one.
+    expect(warnings('zebracache', ['brain-team-platform', 'brain-ideas'])).toStrictEqual([skipped('brain-ideas'), hidden('brain-handbook')]);
+    expect(warnings('zebracache')).toStrictEqual([skipped('brain-handbook'), skipped('brain-ideas')]);
+    expect(relatedNotes(w, `${CI}/old.md`, { brains: ['brain-team-platform'] }).warnings).toStrictEqual([]);
   });
 
   it('a healthy workspace has no warnings', async () => {

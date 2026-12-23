@@ -3,7 +3,7 @@ import { withoutGenerated } from '../brain/generated.js';
 import { noteHead } from '../brain/head.js';
 import { searchable } from '../brain/searchable.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
-import { workspaceGaps } from '../relations/gaps.js';
+import { successorGaps, workspaceGaps } from '../relations/gaps.js';
 import { supersededBy } from '../relations/superseded.js';
 import { unreadRelations } from '../relations/unread.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
@@ -40,7 +40,7 @@ const SNIPPET_MAX = 200;
 /** NFC, lower case, and `ß` as `ss`, so `Straße` and `STRASSE` find each other (chunk 13). */
 const norm = (s: string) => s.normalize('NFC').toLowerCase().replace(/ß/g, 'ss');
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-/** Lower-cased NFC words of `query`; punctuation and spaces separate them (plan Ruling 2). */
+/** Lower-cased NFC words of `query`; punctuation and spaces separate them. */
 export function queryTerms(query: string): string[] {
   return norm(query)
     .split(/[^\p{L}\p{N}]+/u)
@@ -115,11 +115,12 @@ export function searchWorkspace(
       order.get(x.brain)! - order.get(y.brain)! ||
       byString(x.path, y.path),
   );
-  // Without a hit there is nothing to call current, so unread `supersedes` don't matter.
-  const unread = all.length === 0 ? [] : unreadRelations(ws, ws.brains, 'supersedes');
+  // Without a hit there is nothing to call current, so a successor that wasn't seen doesn't matter.
+  const unseen =
+    all.length === 0 ? [] : [...(o.brains === undefined ? [] : successorGaps(ws, o.brains)), ...unreadRelations(ws, ws.brains, 'supersedes', { coreOnly: true })];
   const limit = o.limit ?? 20;
   return {
     data: { query, terms, brains: brains.map((b) => b.id), hits: all.slice(0, limit), total: all.length },
-    warnings: [...warnings, ...workspaceGaps(ws, o.brains), ...unread],
+    warnings: [...warnings, ...workspaceGaps(ws, o.brains), ...unseen],
   };
 }

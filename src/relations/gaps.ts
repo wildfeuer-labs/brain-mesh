@@ -11,6 +11,13 @@ export function workspaceGaps(ws: WorkspaceModel, ids?: readonly string[]): Warn
   return out;
 }
 
+/** The brains outside `ids` that aren't cloned. `search` finds nothing in them either way, but their notes may supersede a hit. */
+export function successorGaps(ws: WorkspaceModel, ids: readonly string[]): Warning[] {
+  return ws.missing
+    .filter((id) => !ids.includes(id))
+    .map((id) => ({ code: 'W_BRAIN_MISSING', message: `brain ${id} is not cloned in this workspace; a note it supersedes may look current` }));
+}
+
 /** Runs `fn`; a note or brain that isn't found may be in one that an invalid `mesh.yaml` keeps out. */
 export function withMeshHint<T>(ws: WorkspaceModel, fn: () => T): T {
   try {
