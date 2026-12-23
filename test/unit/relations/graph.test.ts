@@ -156,4 +156,26 @@ describe('relationGraph', () => {
       { from: `${CI}/new.md`, to: 'brains/brain-sre/notes/a.md', rel: 'link', fromBrain: 'brain-team-platform', toBrain: 'brain-sre', mounted: false },
     ]);
   });
+
+  it('body links count only from the files search reads', async () => {
+    const link = (up: string) => `# Test
+
+[a](${up}areas/ci/old-a.md)
+`;
+    const ws = await loadWorkspace(
+      await workspace({
+        ...OLD,
+        [`${P}/AGENTS.md`]: link(''),
+        [`${P}/CLAUDE.md`]: link(''),
+        [`${P}/types/decision.md`]: link('../'),
+        [`${P}/.drafts/a.md`]: link('../'),
+        [`${P}/inbox/capture.md`]: link('../'),
+        [`${P}/daily/2026-11-21.md`]: link('../'),
+      }),
+    );
+    expect(relationGraph(ws, { bodyLinks: true }).incoming(`${CI}/old-a.md`).map((e) => e.from)).toStrictEqual([
+      `${P}/daily/2026-11-21.md`,
+      `${P}/inbox/capture.md`,
+    ]);
+  });
 });

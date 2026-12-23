@@ -1,6 +1,7 @@
 import { splitFrontmatter } from '../brain/frontmatter.js';
 import { withoutGenerated } from '../brain/generated.js';
 import { noteHead } from '../brain/head.js';
+import { searchable } from '../brain/searchable.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
 import { selectBrains } from '../workspace/select.js';
@@ -48,12 +49,6 @@ const has = (haystack: string, re: RegExp) => {
   return re.test(haystack);
 };
 const count = (haystack: string, re: RegExp) => haystack.match(re)?.length ?? 0;
-
-/** Notes `search` reads: not the brain's AGENTS.md/CLAUDE.md, not `types/` (definitions and templates), nothing under a dot folder. */
-function searchable(path: string): boolean {
-  if (path === 'AGENTS.md' || path === 'CLAUDE.md' || path.startsWith('types/')) return false;
-  return !path.split('/').some((seg) => seg.startsWith('.'));
-}
 
 function score(brain: BrainModel, n: NoteModel, terms: RegExp[]): SearchHit | null {
   const split = splitFrontmatter(n.text);

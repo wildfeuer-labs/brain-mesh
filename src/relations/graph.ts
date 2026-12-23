@@ -1,4 +1,5 @@
 import { withoutGenerated } from '../brain/generated.js';
+import { searchable } from '../brain/searchable.js';
 import { placeOf, wsPath } from '../doctor/layout.js';
 import { noteType, typesOf } from '../types/brain-types.js';
 import { linkFields } from '../types/validate.js';
@@ -51,8 +52,8 @@ function bodyTargets(ws: WorkspaceModel, b: BrainModel, note: NoteModel, from: s
 }
 
 /**
- * The `link` and `links` fields of every note as a graph, and with `bodyLinks` the links in the notes' text
- * (the workspace must be loaded with `parseLinks`). Broken and shared → personal targets are no edges.
+ * The `link` and `links` fields of every note as a graph, and with `bodyLinks` the links in the text of the
+ * notes `search` reads (the workspace must be loaded with `parseLinks`). Broken and shared → personal targets are no edges.
  */
 export function relationGraph(ws: WorkspaceModel, o: { bodyLinks?: boolean } = {}): RelationGraph {
   // Keyed by the JSON of the triple, which no characters in a path or field name can make collide.
@@ -66,7 +67,7 @@ export function relationGraph(ws: WorkspaceModel, o: { bodyLinks?: boolean } = {
     const types = typesOf(b).types;
     for (const note of b.notes) {
       const from = wsPath(b.dir, note.path);
-      if (o.bodyLinks) for (const target of bodyTargets(ws, b, note, from)) add(b, from, BODY_LINK, target);
+      if (o.bodyLinks && searchable(note.path)) for (const target of bodyTargets(ws, b, note, from)) add(b, from, BODY_LINK, target);
       if (placeOf(note.path).kind === 'ignored') continue;
       const type = noteType(types, note);
       if (type === undefined || note.frontmatter === null) continue;
