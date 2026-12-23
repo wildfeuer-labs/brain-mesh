@@ -43,8 +43,9 @@ try {
       const start = process.hrtime.bigint();
       try {
         execFileSync(process.execPath, [cli, ...args], { cwd: root, stdio: 'ignore' });
-      } catch {
-        // doctor exits non-zero on findings; only the time matters here.
+      } catch (err) {
+        // doctor exits non-zero on findings; only the time matters here. Any other failure would time the wrong thing.
+        if (args[0] !== 'doctor') throw err;
       }
       ms.push(Number(process.hrtime.bigint() - start) / 1e6);
     }

@@ -32,7 +32,7 @@ One residual of the repair is accepted. A cross-brain path that lost its depth, 
 
 Chunk 22 status: implemented on branch `chunk-22-related`, not merged, not released.
 
-It adds `brain-mesh related`: a note's relations, backlinks and body links, up to three hops, with `--rel`, `--depth` and `--brain`. Body links become edges of the relation graph, without those in generated lists. `templates/workspace/AGENTS.md` names the command, so existing workspaces get that line with `upgrade`. Bench on 5000 notes (median of 3, commit 4e83f1e): node startup 260 ms, `search` 1003 ms, `doctor` 2610 ms, `related` 2566 ms, `related --rel supersedes` 938 ms. The machine was slower than for chunk 21: `main` (13e2abc), run the same day, gave `search` 1024 ms and `doctor` 2634 ms.
+It adds `brain-mesh related`: a note's relations, backlinks and body links, up to three hops, with `--rel`, `--depth` and `--brain`. `more` names the notes where the walk stopped at `--depth`, and the warnings `W_RELATIONS_UNREAD`, `W_MESH_INVALID` and `W_BRAIN_MISSING` say when the answer may be incomplete. Body links become edges of the relation graph, without those in generated lists. `templates/workspace/AGENTS.md` names the command, so existing workspaces get that line with `upgrade`. Bench on 5000 notes (median of 3, commit 3f8b229): node startup 207 ms, `search` 810 ms, `doctor` 2155 ms, `related` 2145 ms, `related --rel supersedes` 779 ms. The bench notes have no links or relations, so the numbers measure reading the notes, not the walk.
 
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
@@ -74,3 +74,5 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] `search` and `related` both put together a note's head from `splitFrontmatter`, `withoutGenerated` and `noteHead`; one helper would keep their titles the same.
 - [ ] With an unknown `--brain` id and a missing note, `related` reports the note, not the id.
 - [ ] A path that reaches the workspace through a linked folder is accepted in the wrong case instead of giving `did you mean`.
+- [ ] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does.
+- [ ] A custom `link` field lost through a broken `types/*.yaml` is silent in `related` without `--rel`.
