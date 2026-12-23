@@ -1,0 +1,116 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { relationGraph, type RelationEdge } from '../../../src/relations/graph.js';
+import { loadWorkspace } from '../../../src/workspace/load.js';
+import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
+
+const P = 'brains/brain-team-platform';
+const CI = `${P}/areas/ci`;
+
+/** A note of `type` with the given frontmatter lines. */
+const note = (type: string, extra = '') => `---\ntype: ${type}\nsummary: A test note\n${extra}updated: 2026-11-21\n---\n# Test\n`;
+const decision = (extra = '') => note('decision', extra);
+
+/** The full workspace with `brain-team-platform` on `schema` and `files` added. */
+async function workspace(files: Record<string, string>, schema = 3): Promise<string> {
+  const root = await fullWorkspace();
+  const manifest = join(root, ...P.split('/'), 'brain.yaml');
+  await writeFile(manifest, (await readFile(manifest, 'utf8')).replace('schema: 1', `schema: ${schema}`), 'utf8');
+  await writeFiles(root, files);
+  return root;
+}
+
+const graphOf = async (files: Record<string, string>, schema?: number) => relationGraph(await loadWorkspace(await workspace(files, schema)));
+
+/** An edge within `brain-team-platform`, between files of `areas/ci`. */
+const edge = (from: string, rel: string, to: string): RelationEdge => ({
+  from: `${CI}/${from}`,
+  to: `${CI}/${to}`,
+  rel,
+  fromBrain: 'brain-team-platform',
+  toBrain: 'brain-team-platform',
+  mounted: true,
+});
+
+const OLD = { [`${CI}/old-a.md`]: decision(), [`${CI}/old-b.md`]: decision() };
+
+describe('relationGraph', () => {
+  it('outgoing edges are sorted by rel, then target', async () => {
+    const graph = await graphOf({
+      ...OLD,
+      [`${CI}/new.md`]: decision('supersedes: [old-b.md, old-a.md]\napplies_to: runner-pools.md\n'),
+    });
+    const expected = [edge('new.md', 'applies_to', 'runner-pools.md'), edge('new.md', 'supersedes', 'old-a.md'), edge('new.md', 'supersedes', 'old-b.md')];
+    expect(graph.outgoing(`${CI}/new.md`)).toStrictEqual(expected);
+    expect(graph.edges).toStrictEqual(expected);
+  });
+
+  it('incoming lists the backlinks', async () => {
+    const graph = await graphOf({ ...OLD, [`${CI}/new.md`]: decision('supersedes: old-a.md\n') });
+    expect(graph.incoming(`${CI}/old-a.md`)).toStrictEqual([edge('new.md', 'supersedes', 'old-a.md')]);
+    expect(graph.incoming(`${CI}/nope.md`)).toStrictEqual([]);
+    expect(graph.outgoing(`${CI}/nope.md`)).toStrictEqual([]);
+  });
+
+  it('edges are sorted by from, then rel, and so are the backlinks', async () => {
+    const graph = await graphOf({
+      ...OLD,
+      [`${CI}/z.md`]: decision('depends_on: old-a.md\n'),
+      [`${CI}/b.md`]: decision('supersedes: old-a.md\npart_of: old-a.md\n'),
+    });
+    const expected = [edge('b.md', 'part_of', 'old-a.md'), edge('b.md', 'supersedes', 'old-a.md'), edge('z.md', 'depends_on', 'old-a.md')];
+    expect(graph.edges).toStrictEqual(expected);
+    expect(graph.incoming(`${CI}/old-a.md`)).toStrictEqual(expected);
+  });
+
+  it('a target written twice is one edge', async () => {
+    const graph = await graphOf({ ...OLD, [`${CI}/new.md`]: decision('supersedes: [old-a.md, "old-a.md#why", ./old-a.md]\n') });
+    expect(graph.edges).toStrictEqual([edge('new.md', 'supersedes', 'old-a.md')]);
+    expect(graph.incoming(`${CI}/old-a.md`)).toHaveLength(1);
+  });
+
+  it('a cross-brain target', async () => {
+    const graph = await graphOf({
+      [`${CI}/new.md`]: decision('applies_to: ../../../brain-handbook/index.md\ndepends_on: ../../../brain-sre/notes/a.md\n'),
+    });
+    expect(graph.edges).toStrictEqual([
+      { from: `${CI}/new.md`, to: 'brains/brain-handbook/index.md', rel: 'applies_to', fromBrain: 'brain-team-platform', toBrain: 'brain-handbook', mounted: true },
+      { from: `${CI}/new.md`, to: 'brains/brain-sre/notes/a.md', rel: 'depends_on', fromBrain: 'brain-team-platform', toBrain: 'brain-sre', mounted: false },
+    ]);
+  });
+
+  it('broken and shared → personal targets are no edges', async () => {
+    const graph = await graphOf({
+      [`${CI}/new.md`]: decision(
+        'supersedes: [gone.md, ../../../Brain-Handbook/index.md, /etc/x.md, ../../../../mesh.yaml, "https://example.com/a.md", "#why"]\n' +
+          'applies_to: ../../../personal/notes/reading-list.md\n',
+      ),
+    });
+    expect(graph.edges).toStrictEqual([]);
+  });
+
+  it("a brain's own link field is an edge on schema 2", async () => {
+    const graph = await graphOf(
+      {
+        [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: link }\n',
+        [`${CI}/restart.md`]: note('runbook', 'service: runner-pools.md\n'),
+      },
+      2,
+    );
+    expect(graph.edges).toStrictEqual([edge('restart.md', 'service', 'runner-pools.md')]);
+  });
+
+  it('notes in inbox/ and types/ have no edges', async () => {
+    const text = decision('applies_to: ../areas/ci/runner-pools.md\n');
+    const graph = await graphOf({ [`${P}/inbox/capture.md`]: text, [`${P}/types/decision.md`]: text });
+    expect(graph.edges).toStrictEqual([]);
+  });
+
+  it('works without parsed links', async () => {
+    const root = await workspace({ ...OLD, [`${CI}/new.md`]: decision('supersedes: old-a.md\n') });
+    const graph = relationGraph(await loadWorkspace(root, { parseLinks: false }));
+    expect(graph.edges).toStrictEqual([edge('new.md', 'supersedes', 'old-a.md')]);
+    expect(graph.edges).toStrictEqual(relationGraph(await loadWorkspace(root)).edges);
+  });
+});

@@ -30,9 +30,13 @@ Applies to a note written for this brain that came from elsewhere (the personal 
 
 Never map a note to another type unless the user chose to. Sharing a note copies it: the source stays where it is. Delete the source only when the user asks for a move, and say that you will before you do it.
 
+For a note that came from another brain, check each relation and `link` value before any `doctor --fix` runs on the copy, also the one in `define-type`: `--fix` can point the value at an unrelated note with the same file name. Follow the value from the note's old folder to see which note it meant. Then, with the user, remove the value or point it at the right note in the shared brain. Never link into `personal`.
+
 ## 3. Bring the generated lists up to date
 
 `{{cli}} doctor <id> --fix --json`
+
+It can also change a relation or `link` field whose target is missing, when exactly one note has the same file name. That note may be a different one, so show the user every `link-broken` entry in `data.fixed`, with its old and new value (`changes`), before anything is committed or put in a pull request.
 
 Fix what it still reports (a broken link, a missing `summary`) with the user, and run it again until it reports no errors.
 

@@ -24,6 +24,12 @@ Chunk 20 status: merged (PRs #37 and #38), not released.
 
 Schema 3 landed: the `links` kind, the four core relations, relation text in generated `AGENTS.md`, relation targets in `links_to`, the schema 2 → 3 brain upgrade, and new brains on schema 3. Bench on 5000 notes (median of 3): node startup 325 ms, `search` 883 ms, `doctor` 2202 ms. The live check by Ramon on a copy of a real schema 2 brain is still open. A first live run opened the PR correctly, and its CI failed with `schema-unsupported`, because the brain's workflow installs `latest` (0.5.1, schema 2 at most). So `brain upgrade` now warns with `W_CORE_NOT_LATEST`, and [releasing.md](../releasing.md#promoting-an-alpha-to-latest) requires the schema 3 release on `latest` before shared brains are upgraded.
 
+Chunk 21 status: implemented on branch `chunk-21-relation-graph`, not merged, not released.
+
+It adds the relation graph of a workspace, the doctor findings `relation-self`, `relation-cycle` and `superseded-twice`, and `doctor --fix` for a relation or `link` field whose target moved. Bench on 5000 notes (median of 3, commit e9e0171): node startup 204 ms, `search` 794 ms, `doctor` 2098 ms (chunk 20: 325, 883, 2202).
+
+One residual of the repair is accepted. A cross-brain path that lost its depth, to a file at the root of a brain the workspace doesn't know (not mounted and not on disk), can still be repaired to a local note of that name. From a misplaced nested note it resolves to `areas/brain-y/a.md` (also `areas/brain-y/daily/a.md`). When an area has the unknown brain's name, the note need not be nested or misplaced: `brain-y/a.md` is enough. Refusing it would block repairs after an area is renamed or removed.
+
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
 ## Dependencies
@@ -38,8 +44,21 @@ v2 is done when an ask about current state answers from the newest decision of a
 ## Deferred minors from chunk 20
 
 - [x] `SCHEMA_3` sets note/decision/howto `fields` to the relations only; spread the schema-1 fields too, so a later built-in field isn't lost. (Fixed in the chunk 20 final review.)
-- [ ] `schema >= 3` is repeated in `resolve.ts`, `agents-md.ts` and `links-to.ts`; a named helper would make the gate easy to find.
+- [x] `schema >= 3` is repeated in `resolve.ts`, `agents-md.ts` and `links-to.ts`; a named helper would make the gate easy to find. (Fixed in chunk 21: `hasRelations`.)
 - [ ] The "schema 1 and 2 built-ins are unchanged" test checks identity, not deep equality with a frozen copy.
 - [ ] No test pins that a person extension's own `supersedes` is listed in the types-block skeleton on schema 3.
 - [x] The Review Focus 4 test filters findings by the note's path; asserting no error findings for the brain would be stronger. (Fixed in the chunk 20 final review.)
 - [ ] The 2 → 3 upgrade drops a brain's `required: true` on a `link` relation instead of keeping it as `supersedes: { required: true }`.
+
+## Deferred minors from chunk 21
+
+- [ ] `src/brain/stems.ts` imports `placeOf` from `doctor/layout`; move it to a neutral module if it gets more users.
+- [ ] `graph.test.ts` doesn't pin self edges. An edge end may be a folder or a file that isn't markdown, so a reader of the graph must not assume a note.
+- [ ] The compare one-liner is repeated in `cycles.ts` and `graph.ts`.
+- [ ] No test that `supersedes` and `part_of` are walked separately.
+- [ ] The symlink test of `fixLinks` runs only in CI on Linux.
+- [ ] No test isolates that the repair comes before the generated files.
+- [ ] **Do this one first.** Note writes are not atomic: a note is written in place, not through a temp file and a rename. Fix it for both writers, `doctor --fix` (`src/doctor/fix.ts`) and `brain upgrade` (`src/brain/upgrade.ts`).
+- [ ] Repair planning is quadratic for a note with hundreds of broken targets (1,000 targets: 10 s per plan), and it scans all files for each broken link.
+- [ ] `doctor --ci` knows no other brains, so it can call a target fixable that `doctor --fix` in the workspace refuses.
+- [ ] A contributed copy at another folder depth isn't recognised by the check for copied notes (another brain has a file at the same path); only the step in the contribute skill covers it.

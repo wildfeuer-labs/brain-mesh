@@ -64,6 +64,8 @@ Only when the user approves the draft:
 
    `{{cli}} doctor <id> --fix --json`
 
+   It can also change a relation or `link` field whose target is missing, when exactly one note has the same file name. That note may be a different one, so show the user every `link-broken` entry in `data.fixed`, with its old and new value (`changes`), before anything is committed or put in a pull request.
+
 4. Started from the `contribute` skill: stop after the check above and do not commit. Hand back to `contribute`, which writes the note and opens one pull request with the type files and the note together.
 
    Otherwise, personal brain: commit and push, with a message that says why the type exists, the need it meets rather than its fields ("Recipe type: keep recipes as notes, findable by cuisine"):

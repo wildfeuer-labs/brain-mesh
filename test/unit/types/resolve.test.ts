@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_SCHEMA } from '../../../src/schemas/brain.js';
-import { BUILTIN_TYPES } from '../../../src/types/builtin.js';
+import { BUILTIN_TYPES, hasRelations } from '../../../src/types/builtin.js';
 import { resolveTypes } from '../../../src/types/resolve.js';
 
 const RECIPE = [
@@ -223,4 +223,13 @@ describe('resolveTypes', () => {
       expect(r.types.get('person')!.fields.get('supersedes')!.kind).toBe('link');
     });
   });
+});
+
+describe('hasRelations', () => {
+  it.each([
+    [undefined, false],
+    [2, false],
+    [3, true],
+    [4, true],
+  ])('schema %s', (schema, expected) => expect(hasRelations(schema)).toBe(expected));
 });

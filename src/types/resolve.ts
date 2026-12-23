@@ -1,4 +1,4 @@
-import { BASE_FIELDS, BUILTIN_TYPES, RELATION_FIELDS, REQUIRED_BASE_FIELDS, tableFor, type BuiltinType } from './builtin.js';
+import { BASE_FIELDS, BUILTIN_TYPES, hasRelations, RELATION_FIELDS, REQUIRED_BASE_FIELDS, tableFor, type BuiltinType } from './builtin.js';
 import { parseDefinition } from './definition.js';
 import type { FieldSpec, NoteType, Template, TypeProblem, TypeSet } from './model.js';
 
@@ -42,11 +42,11 @@ function customFields(declared: [string, Declared][], schema: number): Map<strin
   const fields = new Map<string, FieldSpec>();
   for (const [name, d] of declared) {
     if (BASE_FIELDS.includes(name)) return `field ${name} is a base field of every note and cannot be declared by a custom type`;
-    if (schema >= 3 && RELATION_FIELDS.includes(name)) return `field ${name} is a core relation of every knowledge type and cannot be declared by a custom type`;
+    if (hasRelations(schema) && RELATION_FIELDS.includes(name)) return `field ${name} is a core relation of every knowledge type and cannot be declared by a custom type`;
     if (d.kind === undefined) return `field ${name} needs a kind`;
     fields.set(name, fieldSpec({ ...d, kind: d.kind }));
   }
-  if (schema >= 3) for (const name of RELATION_FIELDS) fields.set(name, { kind: 'links', required: false });
+  if (hasRelations(schema)) for (const name of RELATION_FIELDS) fields.set(name, { kind: 'links', required: false });
   return fields;
 }
 
@@ -62,7 +62,7 @@ function extendFields(base: ReadonlyMap<string, FieldSpec>, declared: [string, D
       continue;
     }
     const have = fields.get(name);
-    if (schema >= 3 && have !== undefined && RELATION_FIELDS.includes(name) && have.kind === 'links') {
+    if (hasRelations(schema) && have !== undefined && RELATION_FIELDS.includes(name) && have.kind === 'links') {
       if (d.kind !== undefined) return `field ${name} is a core relation; an extension can only set required: true on it, without a kind`;
       if (d.required === true) have.required = true;
       continue;

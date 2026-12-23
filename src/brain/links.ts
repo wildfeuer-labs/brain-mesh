@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import type { Root } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { visit } from 'unist-util-visit';
@@ -38,4 +39,15 @@ export function classifyTarget(url: string): Target {
     // malformed percent-encoding: keep the text as written
   }
   return { kind: 'path', path };
+}
+
+/**
+ * Resolves a decoded link target against the workspace-relative POSIX path of the note.
+ * Returns null for absolute targets and for results outside the workspace root.
+ */
+export function resolveLink(fromPath: string, target: string): string | null {
+  if (target.startsWith('/') || target.startsWith('\\') || /^[a-z]:/i.test(target)) return null;
+  const resolved = posix.normalize(posix.join(posix.dirname(fromPath), target)).replace(/\/+$/, '');
+  if (resolved === '..' || resolved.startsWith('../') || resolved === '.' || resolved === '') return null;
+  return resolved;
 }

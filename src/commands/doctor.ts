@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sortFindings, type Finding } from '../doctor/finding.js';
-import { fixGenerated, type FixedFile } from '../doctor/fix.js';
+import { fixGenerated, fixLinks, type FixedFile } from '../doctor/fix.js';
 import { hostChecks } from '../doctor/host-checks.js';
 import { runChecks } from '../doctor/run.js';
 import type { Host } from '../host/host.js';
@@ -22,9 +22,15 @@ export interface DoctorData {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** `fixed <path> (<code>)`, with the old and new value of every change in a note. */
+function fixedLine(f: FixedFile): string {
+  const changes = (f.changes ?? []).map((c) => `${c.field} ${c.from} → ${c.to}`).join(', ');
+  return `fixed ${f.path} (${f.code})${changes === '' ? '' : `: ${changes}`}`;
+}
+
 function render(data: DoctorData): string {
   const n = data.brains.length;
-  const lines = data.fixed.map((f) => `fixed ${f.path} (${f.code})`);
+  const lines = data.fixed.map(fixedLine);
   if (data.findings.length === 0) {
     lines.push(`doctor: no problems in ${plural(n, 'brain')}`);
     return lines.join('\n');
@@ -76,7 +82,7 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
     description: 'check brains for broken links, structure and policy problems',
     configure: (cmd) => {
       cmd.argument('[brain]', 'check only this brain');
-      cmd.option('--fix', 'regenerate out-of-date generated content');
+      cmd.option('--fix', 'regenerate out-of-date generated content and repair moved relation targets');
       cmd.option('--offline', 'skip checks that need the network');
       cmd.option('--ci', 'check the brain repo in this folder, without a workspace; for CI');
     },
@@ -95,8 +101,14 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
       let fixed: FixedFile[] = [];
       let fixWarnings: Warning[] = [];
       if (opts.fix === true) {
-        ({ fixed, warnings: fixWarnings } = await fixGenerated(ws, only));
-        if (fixed.length > 0) ws = await loadWorkspace(root);
+        // Links first: a repaired target can change what is generated.
+        const links = await fixLinks(ws, only);
+        // A refused write can mean a note changed since it was read: don't generate from the old text.
+        if (links.fixed.length > 0 || links.warnings.length > 0) ws = await loadWorkspace(root);
+        const generated = await fixGenerated(ws, only);
+        if (generated.fixed.length > 0) ws = await loadWorkspace(root);
+        fixed = [...links.fixed, ...generated.fixed];
+        fixWarnings = [...links.warnings, ...generated.warnings];
       }
       const net = await hostChecks(ws, deps.host, { ...(only === undefined ? {} : { brain: only }), offline: opts.offline === true });
       const findings = sortFindings([...runChecks(ws, only), ...net.findings]);

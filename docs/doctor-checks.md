@@ -25,9 +25,12 @@ Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --
 | `moc-missing` | error |  | A note's `maps` or `project` value names a map or project note that does not exist. |
 | `owner-invalid` | error |  | An `owner` is not a valid `@user` or `@org/team` (syntax only). |
 | `person-key-not-allowed` | error |  | A person note in a shared brain uses a frontmatter key outside the allowed set. |
-| `link-broken` | error |  | A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. |
+| `link-broken` | error |  | A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. `doctor --fix` repairs a relation or `link` field when exactly one note in the target brain has the file name. |
 | `link-unmounted` | warning |  | A link points into a brain that is not mounted in this workspace. |
 | `link-shared-to-personal` | error |  | A shared brain links into the personal brain. |
+| `relation-self` | error |  | A relation points to the note it is stored on. |
+| `relation-cycle` | error |  | Notes form a cycle through `supersedes` or `part_of`. |
+| `superseded-twice` | warning |  | Two or more notes supersede the same note, so it is unclear which one is current. |
 | `type-definition-invalid` | error |  | A file in a brain's `types/` does not parse or breaks the rules of a type definition (spec 5.9), or is not a definition, template or `README.md`. |
 | `type-template-orphan` | warning |  | A template in `types/` belongs to neither a type definition nor a built-in knowledge type. |
 | `types-schema-too-old` | error |  | A brain on schema 1 has a `types/` folder; type definitions need schema 2. |

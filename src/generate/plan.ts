@@ -3,7 +3,7 @@ import type { CheckCode } from '../doctor/codes.js';
 import { finding, type Finding } from '../doctor/finding.js';
 import type { CheckFn } from '../doctor/run.js';
 import { BrainManifestSchema, SUPPORTED_SCHEMA, type BrainManifest } from '../schemas/brain.js';
-import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
+import { isWritableBrain, type BrainModel, type WorkspaceModel } from '../workspace/load.js';
 import { agentsGenerator } from './agents-md.js';
 import { stripLinksToConflicts } from './blocks.js';
 import { ciWorkflowGenerator } from './ci-workflow.js';
@@ -63,8 +63,7 @@ export function planGenerated(ws: WorkspaceModel, brain?: string): GeneratorResu
   const problems: Finding[] = [];
   for (const b of ws.brains) {
     if (brain !== undefined && b.id !== brain) continue;
-    // Read mounts and unlisted folders belong to someone else's clone (Ruling 7, final review I1).
-    if (b.mount?.mode === 'read' || (b.mount === null && b.id !== 'personal')) continue;
+    if (!isWritableBrain(b)) continue;
     const manifest = recoverManifest(b);
     if (manifest === null || manifest.schema > SUPPORTED_SCHEMA) continue;
     for (const generate of GENERATORS) {

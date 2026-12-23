@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util';
 import { parse, parseAllDocuments } from 'yaml';
-import { classifyTarget } from '../brain/links.js';
-import { resolveLink } from '../doctor/checks/links.js';
+import { classifyTarget, resolveLink } from '../brain/links.js';
 import { placeOf } from '../doctor/layout.js';
 import { BrainId } from '../schemas/common.js';
 import { noteType, typesOf } from '../types/brain-types.js';
+import { hasRelations } from '../types/builtin.js';
 import { linkFields } from '../types/validate.js';
 import type { BrainModel, WorkspaceModel } from '../workspace/load.js';
 
@@ -18,7 +18,7 @@ export function linksToFor(_ws: WorkspaceModel, b: BrainModel): string[] {
     if (placeOf(note.path).kind === 'ignored') continue;
     const from = `${b.dir}/${note.path}`;
     // From schema 3, relation targets count like body links; before that they must not (ADR 0001).
-    const type = (b.manifest?.schema ?? 0) >= 3 ? noteType(types, note) : undefined;
+    const type = hasRelations(b.manifest?.schema) ? noteType(types, note) : undefined;
     const fieldLinks = type !== undefined && note.frontmatter !== null ? linkFields(note.frontmatter, type).map((f) => ({ url: f.value })) : [];
     for (const link of [...note.links, ...fieldLinks]) {
       const target = classifyTarget(link.url);
