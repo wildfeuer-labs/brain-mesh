@@ -28,6 +28,9 @@ Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --
 | `link-broken` | error |  | A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. |
 | `link-unmounted` | warning |  | A link points into a brain that is not mounted in this workspace. |
 | `link-shared-to-personal` | error |  | A shared brain links into the personal brain. |
+| `relation-self` | error |  | A relation points to the note it is stored on. |
+| `relation-cycle` | error |  | Notes form a cycle through `supersedes` or `part_of`. |
+| `superseded-twice` | warning |  | Two or more notes supersede the same note, so it is unclear which one is current. |
 | `type-definition-invalid` | error |  | A file in a brain's `types/` does not parse or breaks the rules of a type definition (spec 5.9), or is not a definition, template or `README.md`. |
 | `type-template-orphan` | warning |  | A template in `types/` belongs to neither a type definition nor a built-in knowledge type. |
 | `types-schema-too-old` | error |  | A brain on schema 1 has a `types/` folder; type definitions need schema 2. |

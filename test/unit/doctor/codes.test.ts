@@ -9,7 +9,7 @@ describe('CHECKS', () => {
     for (const code of Object.keys(CHECKS)) expect(code).toMatch(/^[a-z]+(-[a-z]+)*$/);
   });
 
-  it('49 checks', () => expect(Object.keys(CHECKS)).toHaveLength(49));
+  it('52 checks', () => expect(Object.keys(CHECKS)).toHaveLength(52));
 
   it('fixable codes', () =>
     expect(Object.entries(CHECKS).filter(([, c]) => 'fixable' in c).map(([k]) => k)).toEqual(['links-to-outdated', 'moc-outdated', 'codeowners-outdated', 'ci-workflow-outdated', 'agents-md-outdated', 'claude-md-missing']));

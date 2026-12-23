@@ -124,6 +124,128 @@ function relationCases(): Case[] {
   ];
 }
 
+/** The full workspace with `dirs` (the platform brain if none) on schema 3 and `files` added. */
+const onSchema3 = async (r: string, files: Record<string, string>, ...dirs: string[]) => {
+  for (const dir of dirs.length === 0 ? [P] : dirs) await edit(r, `${dir}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 3'));
+  await writeFiles(r, files);
+};
+
+/** A decision in `dir`'s `notes/` with the given frontmatter lines. */
+const decisions = (dir: string, notes: Record<string, string>) =>
+  Object.fromEntries(Object.entries(notes).map(([name, extra]) => [`${dir}/notes/${name}.md`, note('decision', extra)]));
+
+const RELATION_CODES: readonly CheckCode[] = ['relation-self', 'relation-cycle', 'superseded-twice'];
+const HB = 'brains/brain-handbook';
+
+function graphCases(): Case[] {
+  return [
+    {
+      name: 'relation-self', code: 'relation-self', at: `${P}/notes/self.md`,
+      patch: (r) => onSchema3(r, decisions(P, { self: 'depends_on: [self.md]\n' })),
+    },
+    {
+      name: 'relation-cycle (supersedes)', code: 'relation-cycle', at: `${P}/notes/a.md`,
+      patch: (r) => onSchema3(r, decisions(P, { a: 'supersedes: b.md\n', b: 'supersedes: a.md\n' })),
+    },
+    {
+      name: 'relation-cycle (part_of)', code: 'relation-cycle', at: `${P}/notes/a.md`,
+      patch: (r) => onSchema3(r, decisions(P, { a: 'part_of: b.md\n', b: 'part_of: a.md\n' })),
+    },
+    {
+      name: 'a depends_on cycle is allowed', code: null,
+      patch: (r) => onSchema3(r, decisions(P, { a: 'depends_on: b.md\n', b: 'depends_on: a.md\n' })),
+    },
+    {
+      name: 'superseded-twice', code: 'superseded-twice', at: `${P}/notes/old.md`,
+      patch: (r) => onSchema3(r, decisions(P, { old: '', a: 'supersedes: old.md\n', b: 'supersedes: old.md\n' })),
+    },
+    {
+      name: 'one note superseding a target twice is no superseded-twice', code: null,
+      patch: (r) => onSchema3(r, decisions(P, { old: '', a: 'supersedes: [old.md, "old.md#why"]\n' })),
+    },
+    {
+      name: "a schema 2 brain's own supersedes field gives no relation finding", code: null,
+      patch: async (r) => {
+        await toSchema2(r);
+        const runbook = (extra: string) => note('runbook', extra);
+        await writeFiles(r, {
+          [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  supersedes: { kind: link }\n',
+          [`${P}/notes/a.md`]: runbook('supersedes: b.md\n'),
+          [`${P}/notes/b.md`]: runbook('supersedes: a.md\n'),
+          [`${P}/notes/c.md`]: runbook('supersedes: a.md\n'),
+          [`${P}/notes/self.md`]: runbook('supersedes: self.md\n'),
+        });
+      },
+    },
+  ];
+}
+
+describe('relation findings', () => {
+  /** The relation findings of the full workspace after `patch`, of one brain if given. */
+  const relationFindings = async (patch: (root: string) => Promise<void>) => {
+    const root = await fullWorkspace();
+    await patch(root);
+    const ws = await loadWorkspace(root);
+    return (brain?: string) => runChecks(ws, brain).filter((f) => RELATION_CODES.includes(f.code)).map((f) => [f.code, f.brain, f.path, f.message]);
+  };
+
+  it('relation-self names the relation, a brain\'s own too', async () => {
+    const of = await relationFindings((r) => onSchema3(r, {
+      [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: link }\n',
+      [`${P}/notes/restart.md`]: note('runbook', 'service: restart.md\n'),
+    }));
+    expect(of()).toEqual([['relation-self', 'brain-team-platform', `${P}/notes/restart.md`, 'service points to the note itself']]);
+  });
+
+  it('a self relation is not also a cycle', async () => {
+    const of = await relationFindings((r) => onSchema3(r, decisions(P, { a: 'supersedes: a.md\n' })));
+    expect(of().map(([code]) => code)).toEqual(['relation-self']);
+  });
+
+  it('relation-cycle lists the cycle', async () => {
+    const of = await relationFindings((r) => onSchema3(r, decisions(P, { a: 'supersedes: b.md\n', b: 'supersedes: a.md\n' })));
+    expect(of()).toEqual([['relation-cycle', 'brain-team-platform', `${P}/notes/a.md`, `supersedes cycle: ${P}/notes/a.md → ${P}/notes/b.md → ${P}/notes/a.md`]]);
+  });
+
+  it('a cycle across two brains is reported once in each, on its first note', async () => {
+    const back = (name: string) => `part_of: ../../brain-team-platform/notes/${name}.md\n`;
+    const of = await relationFindings((r) => onSchema3(r, {
+      ...decisions(P, { a: 'part_of: ../../brain-handbook/notes/c.md\n', b: 'part_of: a.md\n' }),
+      ...decisions(HB, { c: 'part_of: d.md\n', d: back('b') }),
+    }, P, HB));
+    const [a, b, c, d] = [`${P}/notes/a.md`, `${P}/notes/b.md`, `${HB}/notes/c.md`, `${HB}/notes/d.md`];
+    const inHandbook = ['relation-cycle', 'brain-handbook', c, `part_of cycle: ${c} → ${d} → ${b} → ${a} → ${c}`];
+    const inPlatform = ['relation-cycle', 'brain-team-platform', a, `part_of cycle: ${a} → ${c} → ${d} → ${b} → ${a}`];
+    expect(of()).toEqual([inHandbook, inPlatform]);
+    expect(of('brain-handbook')).toEqual([inHandbook]);
+    expect(of('brain-team-platform')).toEqual([inPlatform]);
+  });
+
+  it('superseded-twice lists the superseding notes by path, on the superseded note', async () => {
+    const of = await relationFindings((r) => onSchema3(r, {
+      ...decisions(P, { b: 'supersedes: ../../brain-handbook/notes/old.md\n', a: 'supersedes: ../../brain-handbook/notes/old.md\n' }),
+      ...decisions(HB, { old: '' }),
+    }, P, HB));
+    expect(of()).toEqual([['superseded-twice', 'brain-handbook', `${HB}/notes/old.md`, `superseded by 2 notes: ${P}/notes/a.md, ${P}/notes/b.md`]]);
+  });
+
+  it('a superseded note of a schema 2 brain gets no superseded-twice', async () => {
+    const of = await relationFindings(async (r) => {
+      await edit(r, `${HB}/brain.yaml`, (t) => t.replace('schema: 1', 'schema: 2'));
+      await onSchema3(r, {
+        ...decisions(P, { a: 'supersedes: ../../brain-handbook/notes/old.md\n', b: 'supersedes: ../../brain-handbook/notes/old.md\n' }),
+        ...decisions(HB, { old: '' }),
+      });
+    });
+    expect(of()).toEqual([]);
+  });
+
+  it('a superseded file that is not a note gets no superseded-twice', async () => {
+    const of = await relationFindings((r) => onSchema3(r, decisions(P, { a: 'supersedes: ../areas\n', b: 'supersedes: ../areas\n' })));
+    expect(of()).toEqual([]);
+  });
+});
+
 interface Case {
   name: string;
   code: CheckCode | null;
@@ -373,6 +495,7 @@ const CASES: Case[] = [
   },
   ...typeCases(),
   ...relationCases(),
+  ...graphCases(),
 ];
 
 describe('runChecks', () => {
