@@ -17,11 +17,20 @@ const isEmpty = (value: unknown): boolean =>
 const gainsRelation = (type: NoteType, field: string): boolean =>
   type.origin === 'custom' || tableFor(3).find((b) => b.name === type.name)?.fields[field] !== undefined;
 
-/** Whether a value in the relation `field` of `type` gave no edge; `linkFields` leaves out what isn't text. */
+/**
+ * Whether a value in the relation `field` of `type` was lost. Every value of a `links` field must lead to a note;
+ * a `link` field may also hold a URL, or a path to a folder or another file.
+ */
 function hasLostValue(ws: WorkspaceModel, b: BrainModel, note: NoteModel, type: NoteType, field: string): boolean {
   const value = note.frontmatter?.[field];
-  const items: unknown[] = type.fields.get(field)?.kind === 'links' && Array.isArray(value) ? value : [value];
-  const isRead = (item: unknown) => typeof item === 'string' && ['ok', 'unmounted'].includes(resolveTarget(ws, b, wsPath(b.dir, note.path), item).kind);
+  const notesOnly = type.fields.get(field)?.kind === 'links';
+  const items: unknown[] = notesOnly && Array.isArray(value) ? value : [value];
+  const isRead = (item: unknown) => {
+    if (typeof item !== 'string') return false;
+    const target = resolveTarget(ws, b, wsPath(b.dir, note.path), item);
+    if (target.kind === 'none') return !notesOnly;
+    return (target.kind === 'ok' || target.kind === 'unmounted') && (!notesOnly || target.path.endsWith('.md'));
+  };
   return items.some((item) => !isEmpty(item) && !isRead(item));
 }
 
@@ -37,17 +46,20 @@ function unreadCause(ws: WorkspaceModel, b: BrainModel, note: NoteModel, counts:
   const fm = note.frontmatter;
   if (fm === null) return null;
   const type = noteType(typesOf(b).types, note);
-  const declared = (field: string) => ['link', 'links'].includes(type?.fields.get(field)?.kind ?? '');
-  const undeclared = core.filter((field) => !isEmpty(fm[field]) && !declared(field));
+  // A field of another kind is no relation, even with the name of one (schema 2 allows that).
+  const undeclared = core.filter((field) => !isEmpty(fm[field]) && !type?.fields.has(field));
   if (type === undefined) return undeclared.length > 0 ? 'broken' : null;
-  if ([...type.fields.keys()].some((field) => counts(field) && declared(field) && hasLostValue(ws, b, note, type, field))) return 'broken';
+  const relations = [...type.fields].filter(([field, spec]) => counts(field) && (spec.kind === 'link' || spec.kind === 'links'));
+  if (relations.some(([field]) => hasLostValue(ws, b, note, type, field))) return 'broken';
   if (undeclared.length === 0) return null;
   return !hasRelations(b.manifest?.schema) && undeclared.every((field) => gainsRelation(type, field)) ? 'schema' : 'broken';
 }
 
 function upgradeAdvice(b: BrainModel): string {
   if (b.id === 'personal') return 'run brain-mesh upgrade';
-  return `${b.mount?.mode === 'read' ? 'ask its owner to run' : 'run'} brain-mesh brain upgrade ${b.id}`;
+  // `brain upgrade` only knows the mounts in mesh.yaml.
+  if (b.mount === null) return `run brain-mesh doctor ${b.id}`;
+  return `${b.mount.mode === 'read' ? 'ask its owner to run' : 'run'} brain-mesh brain upgrade ${b.id}`;
 }
 
 /**

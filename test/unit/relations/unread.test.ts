@@ -75,6 +75,9 @@ describe('W_RELATIONS_UNREAD', () => {
     ['an external URL', decision('supersedes: https://example.com/old.md\n')],
     ['a path outside brains/', decision('supersedes: ../../../../docs/old.md\n')],
     ['a path outside the workspace', decision('supersedes: /old.md\n')],
+    ['an anchor', decision('supersedes: "#why"\n')],
+    ['a target without .md in a brain that is not mounted', decision('supersedes: ../../../brain-sre/notes/old\n')],
+    ['a folder and a file that is no note', decision('supersedes: [images, ../../brain.yaml]\n')],
     ['a link to the personal brain', decision('supersedes: ../../../personal/notes/reading-list.md\n')],
   ])('%s', async (_name, text) => {
     const root = await schemaWorkspace({ [X]: text });
@@ -114,6 +117,34 @@ describe('W_RELATIONS_UNREAD', () => {
     expect(await warningsOf(root)).toStrictEqual(unread(X));
   });
 
+  it.each([
+    ['a note', 'service: runner-pools.md\n'],
+    ['a folder', 'service: images\n'],
+    ['a file that is no note', 'service: ../../brain.yaml\n'],
+    ['an external URL', 'service: https://example.com/service\n'],
+    ['an anchor', 'service: "#why"\n'],
+  ])('none for a custom link field with %s, on schema 2 and 3', async (_name, field) => {
+    for (const schema of [2, 3]) {
+      const root = await schemaWorkspace(
+        { [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: link }\n', [X]: note('runbook', field) },
+        schema,
+      );
+      expect(await warningsOf(root), `schema ${schema}`).toStrictEqual([]);
+    }
+  });
+
+  it('none for a schema 2 type that uses the name of a core relation for another kind of field', async () => {
+    const root = await schemaWorkspace(
+      {
+        [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  supersedes: { kind: string }\n  applies_to: { kind: enum, values: [linux, windows] }\n',
+        [X]: note('runbook', 'supersedes: the old wiki page\n'),
+        [`${CI}/y.md`]: note('runbook', 'applies_to: linux\n'),
+      },
+      2,
+    );
+    expect(await warningsOf(root)).toStrictEqual([]);
+  });
+
   it('counts each note once and names the first path', async () => {
     const root = await schemaWorkspace({
       [`${CI}/b.md`]: decision('supersedes: [gone.md, gone-too.md]\ndepends_on: gone.md\n'),
@@ -140,6 +171,19 @@ describe('W_RELATIONS_UNREAD', () => {
     expect(await warningsOf(root)).toStrictEqual([
       ...upgrade(1, mine, 'run brain-mesh upgrade', 'personal'),
       ...upgrade(1, theirs, 'ask its owner to run brain-mesh brain upgrade brain-handbook', 'brain-handbook'),
+    ]);
+  });
+
+  it('an old schema in a brain that is not in mesh.yaml: doctor', async () => {
+    const x = 'brains/brain-loose/notes/x.md';
+    const root = await fullWorkspace();
+    const manifest = (await readFile(join(root, `${P}/brain.yaml`), 'utf8')).replace(`id: ${T}`, 'id: brain-loose');
+    await writeFiles(root, { 'brains/brain-loose/brain.yaml': manifest, [x]: decision('supersedes: old.md\n') });
+    expect(await warningsOf(root)).toStrictEqual([
+      {
+        code: 'W_RELATIONS_UNREAD',
+        message: `brain brain-loose: relations of 1 note were not read (first: ${x}), because the brain is on schema 1 and relations need schema 3; the answer may be incomplete, run brain-mesh doctor brain-loose`,
+      },
     ]);
   });
 
