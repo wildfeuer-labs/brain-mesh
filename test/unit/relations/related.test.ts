@@ -135,6 +135,24 @@ describe('relatedNotes', () => {
     expect(relatedNotes(ws, `${CI}/y.md`).data.related).toStrictEqual([]);
   });
 
+  it('an unmounted target is not walked from', async () => {
+    const x = `${CI}/x.md`;
+    const old = '../../../brain-sre/notes/old.md';
+    const ws = await load({ [x]: linking(old), [`${CI}/y.md`]: linking(old) });
+    expect(relatedNotes(ws, x, { depth: 3 }).data.related).toStrictEqual([entry(1, 'link', 'out', x, OLD, UNMOUNTED)]);
+  });
+
+  it('an edge between two notes of the same hop goes via the first path', async () => {
+    const [x, b, c] = [`${CI}/x.md`, `${CI}/b.md`, `${CI}/c.md`];
+    // `c` is met first, over the outgoing edge.
+    const ws = await load({ [x]: decision('depends_on: c.md\n'), [b]: decision('depends_on: x.md\n'), [c]: decision('depends_on: b.md\n') });
+    expect(relatedNotes(ws, x, { depth: 2 }).data.related).toStrictEqual([
+      entry(1, 'depends_on', 'out', x, c),
+      entry(1, 'depends_on', 'in', x, b),
+      entry(2, 'depends_on', 'in', b, c),
+    ]);
+  });
+
   it('a generated list is no backlink', async () => {
     const root = await schemaWorkspace({});
     const pools = `${CI}/runner-pools.md`;
