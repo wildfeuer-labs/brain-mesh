@@ -34,6 +34,10 @@ Chunk 22 status: merged (PR #44), not released.
 
 It adds `brain-mesh related`: a note's relations, backlinks and body links, up to three hops, with `--rel`, `--depth` and `--brain`. `more` names the notes where the walk stopped at `--depth`, and the warnings `W_RELATIONS_UNREAD`, `W_MESH_INVALID` and `W_BRAIN_MISSING` say when the answer may be incomplete. Body links become edges of the relation graph, without those in generated lists. `templates/workspace/AGENTS.md` names the command, so existing workspaces get that line with `upgrade`. Bench on 5000 notes (median of 3, commit 3f8b229): node startup 207 ms, `search` 810 ms, `doctor` 2155 ms, `related` 2145 ms, `related --rel supersedes` 779 ms. The bench notes have no links or relations, so the numbers measure reading the notes, not the walk.
 
+Chunk 23 status: implemented on branch `chunk-23-superseded-notes`, not merged, not released.
+
+It adds `superseded_by` to every `search` hit, ranks superseded notes after current ones in the same match tier, and marks them with `— superseded` in the generated MOC lists of schema 3 brains. Only a successor in the same brain sets the marker; `search` counts all loaded brains, also with `--brain`. `search` now gives `W_RELATIONS_UNREAD` (for `supersedes`, when there is a hit), `W_MESH_INVALID` and `W_BRAIN_MISSING`. Bench on 5000 notes (median of 3, commit c823847): node startup 191 ms, `search` 789 ms, `doctor` 2055 ms, `related` 2007 ms, `related --rel supersedes` 726 ms. Compared with `main` (630b0c8), with both builds run from the same temporary folder, because the folder changes the node startup time by about 150 ms: `search` 902 ms on `main` and 957 ms here, `doctor` 2226 ms and 2232 ms. With `schema: 3` and a `supersedes` on every tenth note (500 superseded hits): `search` 936 ms and 956 ms, `doctor` 2274 ms and 2256 ms.
+
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
 ## Dependencies
@@ -74,7 +78,11 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] `search` and `related` both put together a note's head from `splitFrontmatter`, `withoutGenerated` and `noteHead`; one helper would keep their titles the same.
 - [ ] With an unknown `--brain` id and a missing note, `related` reports the note, not the id.
 - [ ] A path that reaches the workspace through a linked folder is accepted in the wrong case instead of giving `did you mean`.
-- [ ] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does.
+- [x] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does. (Fixed in chunk 23: both use `workspaceGaps`.)
 - [ ] A custom `link` field lost through a broken `types/*.yaml` is silent in `related` without `--rel`.
 - [ ] For a relation on a type that has none (`map`, `person`, an area README) or in a `daily/` note, `W_RELATIONS_UNREAD` points to `doctor`, which has no finding for it.
 - [ ] Frontmatter that `doctor` rejects as a whole loses its relations without a warning in `related` when it starts with a blank line, or when the relation's key is quoted in YAML that can't be parsed.
+
+## Deferred minors from chunk 23
+
+- [ ] A leftover "plan Ruling 2" comment is still in `src/search/search.ts`.
