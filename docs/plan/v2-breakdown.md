@@ -58,7 +58,7 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] No test that `supersedes` and `part_of` are walked separately.
 - [ ] The symlink test of `fixLinks` runs only in CI on Linux.
 - [ ] No test isolates that the repair comes before the generated files.
-- [ ] **Do this one first.** Note writes are not atomic: a note is written in place, not through a temp file and a rename. Fix it for both writers, `doctor --fix` (`src/doctor/fix.ts`) and `brain upgrade` (`src/brain/upgrade.ts`).
+- [x] **Do this one first.** Note writes are not atomic: a note is written in place, not through a temp file and a rename. Fix it for both writers, `doctor --fix` (`src/doctor/fix.ts`) and `brain upgrade` (`src/brain/upgrade.ts`).
 - [ ] Repair planning is quadratic for a note with hundreds of broken targets (1,000 targets: 10 s per plan), and it scans all files for each broken link.
 - [ ] `doctor --ci` knows no other brains, so it can call a target fixable that `doctor --fix` in the workspace refuses.
 - [ ] A contributed copy at another folder depth isn't recognised by the check for copied notes (another brain has a file at the same path); only the step in the contribute skill covers it.
