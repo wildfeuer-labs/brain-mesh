@@ -1,16 +1,14 @@
 import { posix } from 'node:path';
 import type { CommandDef } from '../main.js';
 import { CliError, ErrorCode, ExitCode } from '../output.js';
+import { withMeshHint } from '../relations/gaps.js';
 import { BODY_LINK } from '../relations/graph.js';
 import { knownRelations, relatedNotes, type RelatedData, type RelatedEntry } from '../relations/related.js';
 import { findNote } from '../workspace/find-note.js';
 import { findWorkspaceRoot } from '../workspace/find.js';
-import { loadWorkspace, type WorkspaceModel } from '../workspace/load.js';
+import { loadWorkspace } from '../workspace/load.js';
 import { parseBrainIds } from '../workspace/select.js';
-import { plural } from './search.js';
-
-/** On one line, for the text output. */
-const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
+import { flat, plural } from './search.js';
 
 function line(e: RelatedEntry): string {
   const name = e.unmounted ? '(not mounted)' : flat(e.summary ?? e.title ?? posix.basename(e.path));
@@ -21,17 +19,6 @@ function line(e: RelatedEntry): string {
 function render(d: RelatedData): string {
   const more = d.more.length === 0 ? [] : [`more after hop ${d.depth} from: ${d.more.join(', ')}`];
   return [`${d.path}  ${flat(d.summary ?? d.title)}`, ...d.related.map(line), ...more, `related: ${plural(d.related.length, 'link')}`].join('\n');
-}
-
-/** Runs `fn`; a note or brain that isn't found may be in one that an invalid `mesh.yaml` keeps out. */
-function withMeshHint<T>(ws: WorkspaceModel, fn: () => T): T {
-  try {
-    return fn();
-  } catch (err) {
-    const notFound = err instanceof CliError && (err.code === ErrorCode.NoteNotFound || err.code === ErrorCode.UnknownBrain);
-    if (!notFound || ws.meshError === null) throw err;
-    throw new CliError(err.code, `${err.message}; mesh.yaml is invalid, so only the personal brain is loaded`, err.exitCode);
-  }
 }
 
 export const relatedCommand: CommandDef = {

@@ -8,7 +8,8 @@ import type { Warning } from '../output.js';
 import { RELATION_FIELDS } from '../types/builtin.js';
 import { typesOf } from '../types/brain-types.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
-import { notCloned, selectBrains } from '../workspace/select.js';
+import { selectBrains } from '../workspace/select.js';
+import { workspaceGaps } from './gaps.js';
 import { BODY_LINK, compare, relationGraph, type RelationEdge } from './graph.js';
 import { unreadRelations } from './unread.js';
 
@@ -61,10 +62,7 @@ function isFile(ws: WorkspaceModel, notes: ReadonlyMap<string, LoadedNote>, path
 
 /** What the answer may lack: brains that weren't loaded and relations that weren't read. */
 function gaps(ws: WorkspaceModel, start: string, brains: readonly BrainModel[], o: { rel?: string; brains?: readonly string[] }): Warning[] {
-  const out = o.brains === undefined ? ws.missing.map(notCloned) : [];
-  if (ws.meshError !== null) {
-    out.push({ code: 'W_MESH_INVALID', message: `mesh.yaml is invalid (${ws.meshError}), so only the personal brain was read; the answer may be incomplete` });
-  }
+  const out = workspaceGaps(ws, o.brains);
   if (o.rel === BODY_LINK) return out;
   const own = ws.brains.filter((b) => start.startsWith(`${b.dir}/`) && !brains.includes(b));
   return [...out, ...unreadRelations(ws, [...brains, ...own], o.rel)];

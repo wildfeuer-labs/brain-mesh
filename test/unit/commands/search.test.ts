@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { run } from '../../helpers/cli.js';
-import { fullWorkspace, writeFiles } from '../../helpers/workspace.js';
+import { decision, fullWorkspace, schemaWorkspace, writeFiles } from '../../helpers/workspace.js';
 
 const note = (summary: string) => `---\ntype: note\nsummary: ${summary}\nupdated: 2026-11-25\n---\n# Title\n`;
 
@@ -52,5 +52,39 @@ describe('search command', () => {
     await writeFiles(root, { 'brains/personal/notes/zeta-a.md': note('Zebracache strategy') });
     const r = await run(['search', 'zebracache'], root);
     expect(r.out).toBe('brains/personal/notes/zeta-a.md  Zebracache strategy\nsearch: 1 of 1 match in 4 brains\n');
+  });
+
+  const CI = 'brains/brain-team-platform/areas/ci';
+
+  it('names the successor of a superseded hit, in text and JSON', async () => {
+    const root = await schemaWorkspace({
+      [`${CI}/old.md`]: note('Zebracache on disk'),
+      [`${CI}/new.md`]: decision('supersedes: old.md\n'),
+    });
+    const text = await run(['search', 'zebracache'], root);
+    expect(text.out).toBe(`${CI}/old.md  Zebracache on disk  (superseded by ${CI}/new.md)\nsearch: 1 of 1 match in 4 brains\n`);
+    const json = await run(['search', 'zebracache', '--json'], root);
+    expect(json.json().data.hits[0].superseded_by).toStrictEqual([`${CI}/new.md`]);
+  });
+
+  it('several successors, on one line also with a folded summary', async () => {
+    const root = await schemaWorkspace({
+      [`${CI}/old.md`]: note('>\n  Zebracache on disk'),
+      [`${CI}/b.md`]: decision('supersedes: old.md\n'),
+      [`${CI}/a.md`]: decision('supersedes: old.md\n'),
+    });
+    const r = await run(['search', 'zebracache'], root);
+    expect(r.out).toBe(`${CI}/old.md  Zebracache on disk  (superseded by ${CI}/a.md, ${CI}/b.md)\nsearch: 1 of 1 match in 4 brains\n`);
+  });
+
+  it('an unknown brain with mesh.yaml invalid says so', async () => {
+    const root = await fullWorkspace();
+    await writeFiles(root, { 'mesh.yaml': 'version: [\n' });
+    const r = await run(['search', 'x', '--brain', 'brain-handbook', '--json'], root);
+    expect(r.code).toBe(2);
+    expect(r.json().error).toStrictEqual({
+      code: 'E_UNKNOWN_BRAIN',
+      message: 'unknown brain: brain-handbook; mesh.yaml is invalid, so only the personal brain is loaded',
+    });
   });
 });

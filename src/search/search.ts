@@ -3,6 +3,9 @@ import { withoutGenerated } from '../brain/generated.js';
 import { noteHead } from '../brain/head.js';
 import { searchable } from '../brain/searchable.js';
 import { CliError, ErrorCode, ExitCode, type Warning } from '../output.js';
+import { workspaceGaps } from '../relations/gaps.js';
+import { supersededBy } from '../relations/superseded.js';
+import { unreadRelations } from '../relations/unread.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
 import { selectBrains } from '../workspace/select.js';
 
@@ -13,6 +16,8 @@ export interface SearchHit {
   title: string;
   type: string | null;
   summary: string | null;
+  /** The notes that supersede this one directly, workspace-relative and sorted; empty when it is current. */
+  superseded_by: string[];
   match: 'summary' | 'text';
   /** Total occurrences of all terms in title, summary and body. */
   hits: number;
@@ -50,7 +55,7 @@ const has = (haystack: string, re: RegExp) => {
 };
 const count = (haystack: string, re: RegExp) => haystack.match(re)?.length ?? 0;
 
-function score(brain: BrainModel, n: NoteModel, terms: RegExp[]): SearchHit | null {
+function score(brain: BrainModel, n: NoteModel, terms: RegExp[], superseded: ReturnType<typeof supersededBy>): SearchHit | null {
   const split = splitFrontmatter(n.text);
   const body = withoutGenerated(split.body);
   const { title, type, summary } = noteHead(n.path, body, n.frontmatter);
@@ -72,12 +77,15 @@ function score(brain: BrainModel, n: NoteModel, terms: RegExp[]): SearchHit | nu
       break;
     }
   }
-  return { brain: brain.id, path: `${brain.dir}/${n.path}`, title, type, summary, match, hits, line, snippet };
+  const path = `${brain.dir}/${n.path}`;
+  const superseded_by = [...(superseded.get(path) ?? [])];
+  return { brain: brain.id, path, title, type, summary, superseded_by, match, hits, line, snippet };
 }
 
 /**
  * Deterministic search across the loaded brains: every term must occur; matches in title and
- * summary rank before full-text matches, then by hit count, brain order and path (plan Ruling 2).
+ * summary rank before full-text matches, then current notes before superseded ones, then by hit count,
+ * brain order and path (plan Ruling 2). A successor counts in every loaded brain, also outside `o.brains`.
  */
 export function searchWorkspace(
   ws: WorkspaceModel,
@@ -90,24 +98,28 @@ export function searchWorkspace(
 
   const order = new Map(brains.map((b, i) => [b.id, i]));
   const patterns = terms.map(wordStart);
+  const superseded = supersededBy(ws);
   const all: SearchHit[] = [];
   for (const b of brains) {
     for (const n of b.notes) {
       if (!searchable(n.path)) continue;
-      const hit = score(b, n, patterns);
+      const hit = score(b, n, patterns, superseded);
       if (hit !== null) all.push(hit);
     }
   }
   all.sort(
     (x, y) =>
       (x.match === y.match ? 0 : x.match === 'summary' ? -1 : 1) ||
+      Number(x.superseded_by.length > 0) - Number(y.superseded_by.length > 0) ||
       y.hits - x.hits ||
       order.get(x.brain)! - order.get(y.brain)! ||
       byString(x.path, y.path),
   );
+  // Without a hit there is nothing to call current, so unread `supersedes` don't matter.
+  const unread = all.length === 0 ? [] : unreadRelations(ws, ws.brains, 'supersedes');
   const limit = o.limit ?? 20;
   return {
     data: { query, terms, brains: brains.map((b) => b.id), hits: all.slice(0, limit), total: all.length },
-    warnings,
+    warnings: [...warnings, ...workspaceGaps(ws, o.brains), ...unread],
   };
 }
