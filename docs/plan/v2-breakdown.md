@@ -76,4 +76,5 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [ ] A path that reaches the workspace through a linked folder is accepted in the wrong case instead of giving `did you mean`.
 - [ ] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does.
 - [ ] A custom `link` field lost through a broken `types/*.yaml` is silent in `related` without `--rel`.
-- [ ] For a relation on a type that has none (`map`, `person`), `W_RELATIONS_UNREAD` points to `doctor`, which has no finding for it.
+- [ ] For a relation on a type that has none (`map`, `person`, an area README) or in a `daily/` note, `W_RELATIONS_UNREAD` points to `doctor`, which has no finding for it.
+- [ ] Frontmatter that `doctor` rejects as a whole loses its relations without a warning in `related` when it starts with a blank line, or when the relation's key is quoted in YAML that can't be parsed.
