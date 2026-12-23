@@ -9,6 +9,11 @@ export const REQUIRED_BASE_FIELDS: readonly string[] = ['type', 'summary', 'upda
 /** The core relations of every knowledge type from schema 3 (spec 5.10), in the order AGENTS.md lists them. */
 export const RELATION_FIELDS: readonly string[] = ['supersedes', 'depends_on', 'applies_to', 'part_of'];
 
+/** Whether a brain on this schema has the core relations; false without a readable schema. */
+export function hasRelations(schema: number | undefined): boolean {
+  return schema !== undefined && schema >= 3;
+}
+
 export interface BuiltinType {
   name: string;
   structural: boolean;

@@ -1,7 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveLink } from '../../../src/doctor/checks/links.js';
 import type { CheckCode } from '../../../src/doctor/codes.js';
 import { runChecks } from '../../../src/doctor/run.js';
 import { GENERATED_CODES } from '../../../src/generate/plan.js';
@@ -375,18 +374,6 @@ const CASES: Case[] = [
   ...typeCases(),
   ...relationCases(),
 ];
-
-describe('resolveLink', () => {
-  it.each([
-    ['brains/p/areas/ci/a.md', '../ci/b.md', 'brains/p/areas/ci/b.md'],
-    ['brains/p/areas/ci/a.md', './', 'brains/p/areas/ci'],
-    ['brains/p/areas/ci/a.md', 'b.md', 'brains/p/areas/ci/b.md'],
-    ['brains/p/a.md', '/etc/x.md', null],
-    ['brains/p/a.md', 'C:/x.md', null],
-    ['brains/p/a.md', '\\x.md', null],
-    ['brains/p/a.md', '../../../x.md', null],
-  ])('%s + %s', (from, target, result) => expect(resolveLink(from, target)).toBe(result));
-});
 
 describe('runChecks', () => {
   it('workspace-full has only info findings', async () => {

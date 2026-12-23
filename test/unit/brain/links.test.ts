@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyTarget, extractLinks } from '../../../src/brain/links.js';
+import { classifyTarget, extractLinks, resolveLink } from '../../../src/brain/links.js';
 
 describe('extractLinks', () => {
   it.each([
@@ -31,4 +31,16 @@ describe('classifyTarget', () => {
     ['a%zz.md', { kind: 'path', path: 'a%zz.md' }],
     ['C:/x.md', { kind: 'path', path: 'C:/x.md' }],
   ])('%j', (url, target) => expect(classifyTarget(url)).toEqual(target));
+});
+
+describe('resolveLink', () => {
+  it.each([
+    ['brains/p/areas/ci/a.md', '../ci/b.md', 'brains/p/areas/ci/b.md'],
+    ['brains/p/areas/ci/a.md', './', 'brains/p/areas/ci'],
+    ['brains/p/areas/ci/a.md', 'b.md', 'brains/p/areas/ci/b.md'],
+    ['brains/p/a.md', '/etc/x.md', null],
+    ['brains/p/a.md', 'C:/x.md', null],
+    ['brains/p/a.md', '\\x.md', null],
+    ['brains/p/a.md', '../../../x.md', null],
+  ])('%s + %s', (from, target, result) => expect(resolveLink(from, target)).toBe(result));
 });

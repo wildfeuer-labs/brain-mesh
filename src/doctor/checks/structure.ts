@@ -1,11 +1,10 @@
-import { posix } from 'node:path';
+import { notesByStem } from '../../brain/stems.js';
 import type { WorkspaceModel } from '../../workspace/load.js';
 import { finding, type Finding } from '../finding.js';
 import { CONTENT_FOLDERS, hasDotSegment, placeOf, wsPath } from '../layout.js';
 
 const STEM = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EXT = /^[a-z0-9]+$/;
-const NOT_NOTES = new Set(['readme', 'index', 'agents', 'claude']);
 
 function kebabProblem(name: string, isDir: boolean): boolean {
   if (isDir) return !STEM.test(name);
@@ -60,14 +59,7 @@ export function structureChecks(ws: WorkspaceModel): Finding[] {
       }
     }
 
-    const byStem = new Map<string, string[]>();
-    for (const note of b.notes) {
-      if (placeOf(note.path).kind === 'ignored') continue;
-      const stem = posix.basename(note.path, '.md').toLowerCase();
-      if (NOT_NOTES.has(stem)) continue;
-      byStem.set(stem, [...(byStem.get(stem) ?? []), note.path]);
-    }
-    for (const group of byStem.values()) {
+    for (const group of notesByStem(b).values()) {
       if (group.length < 2) continue;
       for (const p of group) {
         const others = group.filter((o) => o !== p).join(', ');
