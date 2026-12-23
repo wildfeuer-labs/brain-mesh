@@ -50,6 +50,11 @@ export interface BrainModel {
   dirty: boolean | null;
 }
 
+/** Whether `doctor --fix` may write in the brain: read mounts and unlisted folders belong to someone else's clone (Ruling 7, final review I1). */
+export function isWritableBrain(b: BrainModel): boolean {
+  return b.mount === null ? b.id === 'personal' : b.mount.mode !== 'read';
+}
+
 export interface WorkspaceModel {
   root: string;
   mesh: MeshConfig | null;

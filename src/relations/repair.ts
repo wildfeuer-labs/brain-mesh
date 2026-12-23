@@ -1,0 +1,95 @@
+import { posix } from 'node:path';
+import { replaceFieldValues, type FieldChange } from '../brain/frontmatter-edit.js';
+import { notesByStem } from '../brain/stems.js';
+import { placeOf, wsPath } from '../doctor/layout.js';
+import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
+import { noteType, typesOf } from '../types/brain-types.js';
+import { linkFields } from '../types/validate.js';
+import { isWritableBrain, type BrainModel, type WorkspaceModel } from '../workspace/load.js';
+import { resolveTarget } from '../workspace/targets.js';
+
+/** The edit of one note whose `link` or `links` fields point to notes that were moved. */
+export interface LinkRepair {
+  brain: string;
+  /** Workspace-relative POSIX path. */
+  path: string;
+  current: string;
+  next: string;
+  /** Unique by field and `from`; every occurrence in the field is edited. */
+  changes: FieldChange[];
+}
+
+/** The folders a link target's note can have been in. */
+const NOTE_FOLDERS: ReadonlySet<string> = new Set(['areas', 'notes', 'maps', 'projects', 'sources']);
+
+/**
+ * Whether the brain-relative `path` looks like it was meant for this brain. A cross-brain link of a
+ * note that moved to another depth can resolve inside its own brain, with the other brain's id as
+ * the first folder; the note of that name here is an unrelated one.
+ */
+function couldBeIn(b: BrainModel, path: string): boolean {
+  const parts = path.split('/');
+  const top = parts[0]!;
+  return parts.length === 1 || NOTE_FOLDERS.has(top) || (!top.startsWith('.') && b.dirs.includes(`areas/${top}`));
+}
+
+/** What to write instead of the broken target `url` of the note at `from`, or null when that isn't certain. */
+function repairedUrl(ws: WorkspaceModel, b: BrainModel, from: string, url: string, stemsOf: (b: BrainModel) => Map<string, string[]>): string | null {
+  const target = resolveTarget(ws, b, from, url);
+  if (target.kind !== 'missing' || !target.path.endsWith('.md')) return null;
+  const targetBrain = ws.brains.find((x) => x.id === target.brain);
+  if (targetBrain === undefined || !couldBeIn(targetBrain, target.path.slice(targetBrain.dir.length + 1))) return null;
+  const candidates = stemsOf(targetBrain).get(posix.basename(target.path, '.md').toLowerCase()) ?? [];
+  if (candidates.length !== 1) return null;
+  const candidate = wsPath(targetBrain.dir, candidates[0]!);
+  if (candidate === from) return null;
+
+  const path = posix.relative(posix.dirname(from), candidate);
+  const cut = url.search(/[#?]/);
+  const suffix = cut === -1 ? '' : url.slice(cut);
+  const leadsThere = (to: string) => {
+    const t = resolveTarget(ws, b, from, to);
+    return t.kind === 'ok' && t.path === candidate;
+  };
+  return [path + suffix, encodeURI(path) + suffix].find(leadsThere) ?? null;
+}
+
+/**
+ * Plans the repair of every `link` and `links` value whose target was moved: the target is missing
+ * and exactly one note of its brain has the file stem. Only for brains `--fix` may write. In any
+ * doubt a value is left alone, which doesn't stop the others in its note.
+ */
+export function planLinkRepairs(ws: WorkspaceModel, brain?: string): LinkRepair[] {
+  const out: LinkRepair[] = [];
+  const stems = new Map<BrainModel, Map<string, string[]>>();
+  const stemsOf = (b: BrainModel) => {
+    let byStem = stems.get(b);
+    if (byStem === undefined) stems.set(b, (byStem = notesByStem(b)));
+    return byStem;
+  };
+  for (const b of ws.brains) {
+    if (brain !== undefined && b.id !== brain) continue;
+    if (!isWritableBrain(b) || b.manifest === null || b.manifest.schema > SUPPORTED_SCHEMA) continue;
+    const types = typesOf(b).types;
+    for (const note of b.notes) {
+      // U+FFFD: the file probably wasn't valid UTF-8, so writing the text back would change other bytes.
+      if (placeOf(note.path).kind === 'ignored' || note.text.includes('\uFFFD')) continue;
+      const type = noteType(types, note);
+      if (type === undefined || note.frontmatter === null) continue;
+      const path = wsPath(b.dir, note.path);
+      const changes: FieldChange[] = [];
+      let next = note.text;
+      for (const { field, value: from } of linkFields(note.frontmatter, type)) {
+        if (changes.some((c) => c.field === field && c.from === from)) continue;
+        const to = repairedUrl(ws, b, path, from, stemsOf);
+        if (to === null) continue;
+        const edited = replaceFieldValues(note.text, [...changes, { field, from, to }]);
+        if (edited === null) continue;
+        changes.push({ field, from, to });
+        next = edited;
+      }
+      if (changes.length > 0) out.push({ brain: b.id, path, current: note.text, next, changes });
+    }
+  }
+  return out.sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+}

@@ -1,0 +1,224 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { planLinkRepairs } from '../../../src/relations/repair.js';
+import { isWritableBrain, loadWorkspace, type WorkspaceModel } from '../../../src/workspace/load.js';
+import { fullWorkspace, removePath, writeFiles } from '../../helpers/workspace.js';
+
+const P = 'brains/brain-team-platform';
+const CI = `${P}/areas/ci`;
+const HANDBOOK = 'brains/brain-handbook';
+const SRC = `${CI}/new.md`;
+
+/** A note of `type` with the given frontmatter lines. */
+const note = (type: string, extra = '') => `---\ntype: ${type}\nsummary: A test note\n${extra}updated: 2026-11-21\n---\n# Test\n`;
+const decision = (extra = '') => note('decision', extra);
+
+async function setSchema(root: string, brain: string, schema: number): Promise<void> {
+  const manifest = join(root, 'brains', brain, 'brain.yaml');
+  await writeFile(manifest, (await readFile(manifest, 'utf8')).replace('schema: 1', `schema: ${schema}`), 'utf8');
+}
+
+/** The full workspace with `brain-team-platform` on `schema` and `files` added. */
+async function workspace(files: Record<string, string>, schema = 3): Promise<string> {
+  const root = await fullWorkspace();
+  await setSchema(root, 'brain-team-platform', schema);
+  await writeFiles(root, files);
+  return root;
+}
+
+const load = async (files: Record<string, string>, schema?: number) => loadWorkspace(await workspace(files, schema));
+const plan = async (files: Record<string, string>, schema?: number) => planLinkRepairs(await load(files, schema));
+
+/** The `changes` of the only plan, after checking that `next` is `current` with `after` for its frontmatter lines. */
+async function changesOf(before: string, after: string, files: Record<string, string>, src = SRC) {
+  const plans = await plan({ ...files, [src]: decision(before) });
+  expect(plans).toHaveLength(1);
+  expect(plans[0]).toMatchObject({ brain: 'brain-team-platform', path: src, current: decision(before), next: decision(after) });
+  return plans[0]!.changes;
+}
+
+const MOVED = { [`${P}/notes/old.md`]: decision() };
+
+describe('planLinkRepairs', () => {
+  it('a target moved within the brain', async () => {
+    expect(await plan({ ...MOVED, [SRC]: decision('supersedes: [old.md]\n') })).toStrictEqual([
+      {
+        brain: 'brain-team-platform',
+        path: SRC,
+        current: decision('supersedes: [old.md]\n'),
+        next: decision('supersedes: [../../notes/old.md]\n'),
+        changes: [{ field: 'supersedes', from: 'old.md', to: '../../notes/old.md' }],
+      },
+    ]);
+  });
+
+  it.each(['#why', '?plain=1', '?plain=1#why'])('keeps %s', async (suffix) => {
+    const changes = await changesOf(`supersedes: "old.md${suffix}"\n`, `supersedes: "../../notes/old.md${suffix}"\n`, MOVED);
+    expect(changes).toStrictEqual([{ field: 'supersedes', from: `old.md${suffix}`, to: `../../notes/old.md${suffix}` }]);
+  });
+
+  it('a target moved within another mounted brain, also a read mount', async () => {
+    const files = { [`${HANDBOOK}/areas/engineering/old.md`]: decision() };
+    await changesOf('applies_to: ../../../brain-handbook/notes/old.md\n', 'applies_to: ../../../brain-handbook/areas/engineering/old.md\n', files);
+  });
+
+  it('a file at the root of the target brain', async () => {
+    await changesOf('applies_to: ../../old.md\n', 'applies_to: ../../notes/old.md\n', MOVED);
+  });
+
+  it('a target whose name differs in case', async () => {
+    await changesOf('supersedes: ../../notes/Old.md\n', 'supersedes: ../../notes/old.md\n', MOVED);
+  });
+
+  it("a brain's own link field on schema 2", async () => {
+    const plans = await plan(
+      {
+        ...MOVED,
+        [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: link }\n',
+        [SRC]: note('runbook', 'service: old.md\n'),
+      },
+      2,
+    );
+    expect(plans.map((p) => p.next)).toEqual([note('runbook', 'service: ../../notes/old.md\n')]);
+  });
+
+  it('the same field and value written twice is one change, in every field one of its own', async () => {
+    const changes = await changesOf(
+      'supersedes: [old.md, "old.md", old.md#why]\npart_of: old.md\n',
+      'supersedes: [../../notes/old.md, "../../notes/old.md", ../../notes/old.md#why]\npart_of: ../../notes/old.md\n',
+      MOVED,
+    );
+    expect(changes).toStrictEqual([
+      { field: 'supersedes', from: 'old.md', to: '../../notes/old.md' },
+      { field: 'supersedes', from: 'old.md#why', to: '../../notes/old.md#why' },
+      { field: 'part_of', from: 'old.md', to: '../../notes/old.md' },
+    ]);
+  });
+
+  it('changes only the repairable one of two broken targets', async () => {
+    const changes = await changesOf('supersedes: [gone.md, old.md]\n', 'supersedes: [gone.md, ../../notes/old.md]\n', MOVED);
+    expect(changes).toStrictEqual([{ field: 'supersedes', from: 'old.md', to: '../../notes/old.md' }]);
+  });
+
+  it('a refused change does not lose the others in the note', async () => {
+    const changes = await changesOf(
+      'supersedes: >-\n  old.md\ndepends_on: old.md\npart_of: ["b.md"]\n',
+      'supersedes: >-\n  old.md\ndepends_on: ../../notes/old.md\npart_of: ["../../notes/b.md"]\n',
+      { ...MOVED, [`${P}/notes/b.md`]: decision() },
+    );
+    expect(changes.map((c) => c.field)).toEqual(['depends_on', 'part_of']);
+  });
+
+  it('a name with a space stays as it is; one that would decode to something else is encoded', async () => {
+    const files = { [`${P}/notes/my note.md`]: decision(), [`${P}/notes/a%20b.md`]: decision() };
+    await changesOf(
+      'supersedes: [my%20note.md, a%2520b.md]\n',
+      'supersedes: [../../notes/my note.md, ../../notes/a%2520b.md]\n',
+      files,
+    );
+  });
+
+  it('no plan for a name with #, which no written path reaches', async () => {
+    expect(await plan({ [`${P}/notes/a#b.md`]: decision(), [SRC]: decision('supersedes: a%23b.md\n') })).toEqual([]);
+  });
+
+  it('a path the plain scalar cannot hold is not planned, a quoted one is', async () => {
+    const files = { [`${P}/notes/a, b.md`]: decision() };
+    expect(await plan({ ...files, [SRC]: decision('supersedes: [a%2C%20b.md]\n') })).toEqual([]);
+    await changesOf("supersedes: ['a, b.md']\n", "supersedes: ['../../notes/a, b.md']\n", files);
+  });
+
+  it.each<[string, Record<string, string>]>([
+    ['no candidate', { [SRC]: decision('supersedes: gone.md\n') }],
+    ['two candidates', { ...MOVED, [`${P}/areas/people/old.md`]: decision(), [SRC]: decision('supersedes: old.md\n') }],
+    ['the source note as the only candidate', { [SRC]: decision('supersedes: ../../notes/new.md\n') }],
+    ['the source note as one of two candidates', { [`${P}/notes/new.md`]: decision(), [SRC]: decision('supersedes: ../people/new.md\n') }],
+    ['a candidate only in inbox/', { [`${P}/inbox/old.md`]: decision(), [SRC]: decision('supersedes: old.md\n') }],
+    ['a README', { [SRC]: decision('supersedes: ../gone/README.md\n') }],
+    ['a target that is not .md', { ...MOVED, [SRC]: decision('supersedes: [old, old.txt, old.md/x]\n') }],
+    ['an unmounted brain', { ...MOVED, [SRC]: decision('supersedes: ../../../brain-sre/notes/old.md\n') }],
+    ['a target that exists', { ...MOVED, [SRC]: decision('supersedes: ../../notes/old.md\n') }],
+    ['a target outside brains/', { ...MOVED, [SRC]: decision('supersedes: [../../../../old.md, /old.md, "https://example.com/old.md"]\n') }],
+    ['a body link', { ...MOVED, [SRC]: `${decision()}[old](old.md)\n` }],
+    ['a source in inbox/', { ...MOVED, [`${P}/inbox/new.md`]: decision('supersedes: ../areas/ci/old.md\n') }],
+    ['a source in a read mount', { ...MOVED, [`${HANDBOOK}/areas/engineering/new.md`]: decision('supersedes: ../../../brain-team-platform/areas/ci/old.md\n') }],
+    ['a source in an unlisted folder', {
+      ...MOVED,
+      'brains/brain-extra/brain.yaml': 'id: brain-extra\nname: Extra\ntype: shared\ndescription: Not in mesh.yaml.\nschema: 3\nowner: "@octo-user"\n',
+      'brains/brain-extra/notes/new.md': decision('supersedes: ../../brain-team-platform/areas/ci/old.md\n'),
+    }],
+    ['a note that was not valid UTF-8', { ...MOVED, [SRC]: `${decision('supersedes: old.md\n')}caf\uFFFD\n` }],
+  ])('no plan for %s', async (_name, files) => {
+    const root = await workspace(files);
+    await setSchema(root, 'brain-handbook', 3);
+    expect(planLinkRepairs(await loadWorkspace(root))).toEqual([]);
+  });
+
+  it('no plan without a readable manifest or on a newer schema', async () => {
+    const files = {
+      ...MOVED,
+      [SRC]: decision('supersedes: old.md\n'),
+    };
+    expect(await plan(files, 99)).toEqual([]);
+    const root = await workspace(files);
+    const ws = await loadWorkspace(root);
+    expect(planLinkRepairs(ws)).toHaveLength(1);
+    // The types are resolved by now, so only the manifest rule itself can stop the plan.
+    ws.brains.find((b) => b.id === 'brain-team-platform')!.manifest = null;
+    expect(planLinkRepairs(ws)).toEqual([]);
+  });
+
+  describe('a relative path that broke because the note moved to another depth', () => {
+    it('is not repaired to a local note when it named another brain', async () => {
+      const files = { [`${P}/notes/a.md`]: decision(), [SRC]: decision('applies_to: ../../brain-x/notes/a.md\n') };
+      expect(await plan(files)).toEqual([]);
+      expect(await plan({ ...files, 'brains/brain-x/notes/a.md': decision() })).toEqual([]);
+    });
+
+    it('is repaired when its first folder is an area of the brain', async () => {
+      const files = { [`${P}/areas/other-area/README.md`]: note('area'), [`${P}/areas/other-area/a.md`]: decision() };
+      await changesOf('applies_to: ../other-area/a.md\n', 'applies_to: ../areas/other-area/a.md\n', files, `${P}/notes/new.md`);
+    });
+
+    it.each(['daily', 'types', 'inbox', '.trash'])('is not repaired when its first folder is %s', async (folder) => {
+      const files = { ...MOVED, [`${P}/areas/.trash/x.md`]: decision(), [SRC]: decision(`applies_to: ../../${folder}/old.md\n`) };
+      expect(await plan(files)).toEqual([]);
+    });
+  });
+
+  it('is sorted by path, and `brain` limits it to one brain', async () => {
+    const root = await workspace({
+      ...MOVED,
+      [`${CI}/z.md`]: decision('supersedes: old.md\n'),
+      [`${CI}/b.md`]: decision('supersedes: old.md\n'),
+      'brains/brain-ideas/notes/c.md': decision('supersedes: ../../brain-team-platform/areas/ci/old.md\n'),
+    });
+    await setSchema(root, 'brain-ideas', 3);
+    const ws = await loadWorkspace(root);
+    expect(planLinkRepairs(ws).map((p) => p.path)).toEqual(['brains/brain-ideas/notes/c.md', `${CI}/b.md`, `${CI}/z.md`]);
+    expect(planLinkRepairs(ws, 'brain-ideas').map((p) => p.brain)).toEqual(['brain-ideas']);
+  });
+
+  it('a planned note has nothing left to repair', async () => {
+    const root = await workspace({ ...MOVED, [SRC]: decision('supersedes: [old.md, "old.md#why"]\n') });
+    const [repair] = planLinkRepairs(await loadWorkspace(root));
+    await writeFiles(root, { [repair!.path]: repair!.next });
+    expect(planLinkRepairs(await loadWorkspace(root))).toEqual([]);
+  });
+});
+
+describe('isWritableBrain', () => {
+  const writable = (ws: WorkspaceModel) => ws.brains.filter(isWritableBrain).map((b) => b.id);
+
+  it('leaves out read mounts and unlisted folders', async () => {
+    const root = await workspace({ 'brains/brain-extra/index.md': '# Extra\n' });
+    expect(writable(await loadWorkspace(root))).toEqual(['brain-ideas', 'brain-team-platform', 'personal']);
+  });
+
+  it('needs no readable manifest', async () => {
+    const root = await workspace({});
+    await removePath(root, `${P}/brain.yaml`);
+    expect(writable(await loadWorkspace(root))).toContain('brain-team-platform');
+  });
+});
