@@ -24,17 +24,25 @@ const NOTE_FOLDERS: ReadonlySet<string> = new Set(['areas', 'notes', 'maps', 'pr
 
 /**
  * Whether the brain-relative `path` looks like it was meant for this brain. A cross-brain link of a
- * note that moved to another depth can resolve inside its own brain, with the other brain's id as
- * the first folder; the note of that name here is an unrelated one. So a first folder with another
- * brain's id never counts, not even when an area has that name too.
+ * note that moved to another depth can resolve inside its own brain, e.g. to `brain-x/notes/a.md` or
+ * `areas/brain-x/notes/a.md`; the note of that name here is an unrelated one. So no folder may be
+ * another brain's id, not even when an area has that name too, and none after the first may be a
+ * content folder: that is a path into a brain this workspace doesn't know.
  */
 function couldBeIn(ws: WorkspaceModel, b: BrainModel, path: string): boolean {
-  const parts = path.split('/');
-  if (parts.length === 1) return true;
-  const top = parts[0]!;
+  const folders = path.split('/').slice(0, -1);
+  const top = folders[0];
+  if (top === undefined) return true;
+  const lower = folders.map((f) => f.toLowerCase());
   const otherIds = [...ws.brains.map((x) => x.id), ...ws.missing].filter((id) => id !== b.id);
-  if (otherIds.some((id) => id.toLowerCase() === top.toLowerCase())) return false;
+  if (otherIds.some((id) => lower.includes(id.toLowerCase())) || lower.slice(1).some((f) => NOTE_FOLDERS.has(f))) return false;
   return NOTE_FOLDERS.has(top) || (!top.startsWith('.') && b.dirs.includes(`areas/${top}`));
+}
+
+/** Whether the brain-relative `path` is at or below a symbolic link. Links aren't followed, so a file there may well exist. */
+function isLinked(b: BrainModel, path: string): boolean {
+  const lower = `${path.toLowerCase()}/`;
+  return b.symlinks.some((l) => lower.startsWith(`${l.toLowerCase()}/`));
 }
 
 const stemOf = (path: string) => posix.basename(path, '.md').toLowerCase();
@@ -53,8 +61,10 @@ function repairedUrl(ws: WorkspaceModel, b: BrainModel, from: string, url: strin
   const target = resolveTarget(ws, b, from, url);
   if (target.kind !== 'missing' || !target.path.endsWith('.md')) return null;
   const targetBrain = ws.brains.find((x) => x.id === target.brain);
-  if (targetBrain === undefined || !couldBeIn(ws, targetBrain, target.path.slice(targetBrain.dir.length + 1))) return null;
-  const only = onlyNoteWithStem(targetBrain, target.path, stemsOf(targetBrain));
+  if (targetBrain === undefined) return null;
+  const missing = target.path.slice(targetBrain.dir.length + 1);
+  if (!couldBeIn(ws, targetBrain, missing) || isLinked(targetBrain, missing)) return null;
+  const only = onlyNoteWithStem(targetBrain, missing, stemsOf(targetBrain));
   if (only === null) return null;
   const candidate = wsPath(targetBrain.dir, only);
   if (candidate === from) return null;

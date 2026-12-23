@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { planLinkRepairs } from '../../../src/relations/repair.js';
@@ -25,6 +25,12 @@ async function workspace(files: Record<string, string>, schema = 3): Promise<str
   await setSchema(root, 'brain-team-platform', schema);
   await writeFiles(root, files);
   return root;
+}
+
+/** Adds a mount to `mesh.yaml`. */
+async function addMount(root: string, id: string): Promise<void> {
+  const mesh = join(root, 'mesh.yaml');
+  await writeFile(mesh, `${await readFile(mesh, 'utf8')}  - id: ${id}\n    mode: contribute\n`, 'utf8');
 }
 
 const load = async (files: Record<string, string>, schema?: number) => loadWorkspace(await workspace(files, schema));
@@ -173,7 +179,34 @@ describe('planLinkRepairs', () => {
     it('is not repaired to a local note when it named another brain', async () => {
       const files = { [`${P}/notes/a.md`]: decision(), [SRC]: decision('applies_to: ../../brain-x/notes/a.md\n') };
       expect(await plan(files)).toEqual([]);
-      expect(await plan({ ...files, 'brains/brain-x/notes/a.md': decision() })).toEqual([]);
+      const root = await workspace({ ...files, 'brains/brain-x/notes/a.md': decision() });
+      await addMount(root, 'brain-x');
+      const ws = await loadWorkspace(root);
+      expect(ws.brains.map((b) => b.id)).toContain('brain-x');
+      expect(planLinkRepairs(ws)).toEqual([]);
+    });
+
+    describe.each(['areas/ci/sub/new.md', 'projects/p/q/new.md'])('from the nested %s', (src) => {
+      it.each([
+        ['a mounted brain', '../../brain-x/notes/a.md'],
+        ['a file at the root of a mounted brain', '../../brain-x/a.md'],
+        ['a mounted brain, in another case', '../../Brain-X/a.md'],
+        ['a brain the workspace does not know', '../../brain-y/notes/a.md'],
+      ])('is not repaired to a local note when it named %s', async (_name, url) => {
+        const root = await workspace({
+          [`${P}/notes/a.md`]: decision(),
+          [`${P}/${src}`]: decision(`applies_to: ${url}\n`),
+          'brains/brain-x/notes/a.md': decision(),
+        });
+        await addMount(root, 'brain-x');
+        expect(planLinkRepairs(await loadWorkspace(root))).toEqual([]);
+      });
+    });
+
+    it('an ordinary move is still repaired, also within a project folder', async () => {
+      const files = { [`${P}/notes/a.md`]: decision(), 'brains/brain-x/notes/a.md': decision() };
+      await changesOf('applies_to: ../ci/a.md\n', 'applies_to: ../../notes/a.md\n', files);
+      await changesOf('applies_to: ../r/b.md\n', 'applies_to: ../b.md\n', { ...files, [`${P}/projects/p/b.md`]: decision() }, `${P}/projects/p/q/new.md`);
     });
 
     it('is repaired when its first folder is an area of the brain', async () => {
@@ -190,10 +223,9 @@ describe('planLinkRepairs', () => {
       const root = await workspace({
         [`${P}/areas/${area}/README.md`]: note('area'),
         [`${P}/notes/a.md`]: decision(),
-        [SRC]: decision(`applies_to: ../../${area}/notes/a.md\n`),
+        [SRC]: decision(`applies_to: ../../${area}/a.md\n`),
       });
-      const mesh = join(root, 'mesh.yaml');
-      await writeFile(mesh, `${await readFile(mesh, 'utf8')}  - id: brain-gone\n    mode: contribute\n`, 'utf8');
+      await addMount(root, 'brain-gone');
       const ws = await loadWorkspace(root);
       expect(ws.missing).toEqual(['brain-gone']);
       expect(planLinkRepairs(ws)).toHaveLength(plans);
@@ -222,6 +254,27 @@ describe('planLinkRepairs', () => {
   ])('a symbolic link %s', async (_name, link, plans) => {
     const ws = await load({ ...MOVED, [SRC]: decision('supersedes: old.md\n') });
     // Set on the model: creating a symbolic link needs extra rights on Windows.
+    ws.brains.find((b) => b.id === 'brain-team-platform')!.symlinks = [link];
+    expect(planLinkRepairs(ws)).toHaveLength(plans);
+  });
+
+  it('no plan for a target below a linked folder, which brain-mesh does not follow', async () => {
+    const root = await workspace({ [`${P}/notes/a.md`]: decision(), 'elsewhere/a.md': decision(), [SRC]: decision('supersedes: ../linked/a.md\n') });
+    // A junction needs no extra rights on Windows; elsewhere the type is ignored.
+    await symlink(join(root, 'elsewhere'), join(root, ...P.split('/'), 'areas', 'linked'), 'junction');
+    const ws = await loadWorkspace(root);
+    expect(ws.brains.find((b) => b.id === 'brain-team-platform')!.symlinks).toEqual(['areas/linked']);
+    expect(planLinkRepairs(ws)).toEqual([]);
+  });
+
+  it.each([
+    ['is a symbolic link', 'notes/.archive/old.md', 0],
+    ['is a symbolic link in another case', 'notes/.Archive/Old.md', 0],
+    ['is below a symbolic link in another case', 'Notes/.Archive', 0],
+    ['only starts with the name of a symbolic link', 'notes/.arch', 1],
+  ])('a missing path that %s', async (_name, link, plans) => {
+    // In a dot folder, so that the link does not count as a second note with the stem.
+    const ws = await load({ ...MOVED, [SRC]: decision('supersedes: ../../notes/.archive/old.md\n') });
     ws.brains.find((b) => b.id === 'brain-team-platform')!.symlinks = [link];
     expect(planLinkRepairs(ws)).toHaveLength(plans);
   });
