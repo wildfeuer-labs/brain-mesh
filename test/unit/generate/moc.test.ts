@@ -153,6 +153,17 @@ describe('mocGenerator: superseded notes', () => {
     ]);
   });
 
+  it('a superseded map and area README are marked in index.md', async () => {
+    const root = await schemaWorkspace({ [`${CI}/new.md`]: decision('supersedes: [../../maps/ci-performance.md, README.md]\n') });
+    expect(lines(await planned(root, `${P}/index.md`))).toEqual([
+      '- [Ci](areas/ci/README.md) — CI runners, caches and pipelines — superseded',
+      '- [People](areas/people/README.md) — Who owns what in the platform team',
+      '- [Ci performance](maps/ci-performance.md) — Everything that makes CI faster — superseded',
+      '- [Notes](notes/README.md)',
+      '- [Runner migration](projects/runner-migration.md) — Moving runners to the new cluster',
+    ]);
+  });
+
   it('schema 1 and 2 are unchanged', async () => {
     const files = {
       [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  supersedes: { kind: link }\n',

@@ -7,7 +7,7 @@ import type { CheckCode } from '../../../src/doctor/codes.js';
 import { fixGenerated, fixLinks } from '../../../src/doctor/fix.js';
 import { GENERATED_CODES } from '../../../src/generate/plan.js';
 import { loadWorkspace } from '../../../src/workspace/load.js';
-import { fullWorkspace, removePath, writeFiles } from '../../helpers/workspace.js';
+import { decision, fullWorkspace, note, removePath, schemaWorkspace, writeFiles } from '../../helpers/workspace.js';
 
 /** Runs between the command's load and the link repair, to change a note meanwhile. */
 const beforeLinkFix = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
@@ -98,6 +98,42 @@ async function snapshot(root: string, dir: string): Promise<Map<string, string>>
   }
   return out;
 }
+
+describe('doctor --fix: a links_to conflict heals in one run', () => {
+  const RUNBOOK = { [`${P}/types/runbook.yaml`]: 'description: How to run a service.\nfields:\n  service: { kind: string }\n', [`${P}/notes/run-it.md`]: note('runbook') };
+
+  /** Fixes the workspace, puts a conflict into `links_to`, fixes that, and expects the files from before. */
+  async function healed(files: Record<string, string>, schema: number): Promise<{ manifest: string; agents: string }> {
+    const root = await schemaWorkspace({ ...RUNBOOK, ...files }, schema);
+    await run(['doctor', '--fix'], root);
+    const manifest = await read(root, `${P}/brain.yaml`);
+    const agents = await read(root, `${P}/AGENTS.md`);
+    const conflicted = manifest.replace(/^links_to:.*\n/m, HUNK('links_to: [brain-handbook]\n', 'links_to: [brain-other]\n'));
+    expect(conflicted).not.toBe(manifest);
+    await write(root, `${P}/brain.yaml`, conflicted);
+
+    const first = await run(['doctor', '--fix', '--json'], root);
+    expect(await read(root, `${P}/brain.yaml`)).toBe(manifest);
+    expect(await read(root, `${P}/AGENTS.md`)).toBe(agents);
+    expect(first.json().data.fixed).toEqual([{ code: 'links-to-outdated', path: `${P}/brain.yaml` }]);
+    expect((await run(['doctor', '--fix', '--json'], root)).json().data.fixed).toEqual([]);
+    return { manifest, agents };
+  }
+
+  it('links_to keeps a brain linked only through a relation', async () => {
+    const { manifest } = await healed({ [`${P}/notes/pasta.md`]: decision('depends_on: ../../brain-ideas/notes/first-idea.md\n') }, 3);
+    expect(parse(manifest).links_to).toEqual(['brain-handbook', 'brain-ideas']);
+  });
+
+  it.each([2, 3])('schema %i: AGENTS.md keeps the custom types', async (schema) => {
+    expect((await healed({}, schema)).agents).toContain('### runbook\n');
+  });
+
+  it.each([2, 3])('schema %i: a forbidden link to the personal brain stays out of links_to', async (schema) => {
+    const { manifest } = await healed({ [`${P}/notes/pasta.md`]: `${decision()}\n[x](../../personal/notes/reading-list.md)\n` }, schema);
+    expect(parse(manifest).links_to).toEqual(['brain-handbook']);
+  });
+});
 
 describe('doctor --fix: conflicts and write boundaries', () => {
   it('fix is idempotent', async () => {

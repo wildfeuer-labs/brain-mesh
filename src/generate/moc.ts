@@ -2,7 +2,6 @@ import { posix } from 'node:path';
 import { finding, type Finding } from '../doctor/finding.js';
 import { placeOf, wsPath } from '../doctor/layout.js';
 import { supersededBy } from '../relations/superseded.js';
-import type { BrainManifest } from '../schemas/brain.js';
 import { hasRelations } from '../types/builtin.js';
 import type { BrainModel, NoteModel, WorkspaceModel } from '../workspace/load.js';
 import { replaceBlock } from './blocks.js';
@@ -49,11 +48,9 @@ function body(fromDir: string, entries: Entry[]): string {
  * The notes of `b` that a note of `b` supersedes, as workspace-relative paths. Other brains don't count:
  * the brain's CI sees only this one and must write the same lists.
  */
-function supersededIn(ws: WorkspaceModel, b: BrainModel, manifest: BrainManifest): ReadonlySet<string> {
-  if (!hasRelations(manifest.schema)) return new Set();
-  // `b.manifest` is null during a `links_to` conflict. A new object, as types are cached per model.
-  const own = b.manifest === null ? { ...b, manifest } : b;
-  return new Set(supersededBy({ ...ws, brains: [own] }).keys());
+function supersededIn(ws: WorkspaceModel, b: BrainModel): ReadonlySet<string> {
+  if (!hasRelations(b.manifest?.schema)) return new Set();
+  return new Set(supersededBy({ ...ws, brains: [b] }).keys());
 }
 
 /** MOC lists of spec 5.4: area READMEs, notes/README.md, maps, projects and the root index.md. */
@@ -63,7 +60,7 @@ export const mocGenerator: Generator = (ws, b, manifest) => {
   const byPath = new Map(b.notes.map((n) => [n.path, n]));
   const notes = b.notes.filter((n) => placeOf(n.path).kind === 'note');
   const top = (n: NoteModel) => n.path.split('/')[0];
-  const old = supersededIn(ws, b, manifest);
+  const old = supersededIn(ws, b);
   const isOld = (path: string) => old.has(wsPath(b.dir, path));
   const asEntry = (n: NoteModel): Entry => ({ target: n.path, title: humanize(stem(n.path)), summary: n.frontmatter?.summary, superseded: isOld(n.path) });
 

@@ -66,8 +66,10 @@ export function planGenerated(ws: WorkspaceModel, brain?: string): GeneratorResu
     if (!isWritableBrain(b)) continue;
     const manifest = recoverManifest(b);
     if (manifest === null || manifest.schema > SUPPORTED_SCHEMA) continue;
+    // A generator also reads `b.manifest`, which is null during a `links_to` conflict. A new object, as types are cached per model.
+    const own = b.manifest === null ? { ...b, manifest } : b;
     for (const generate of GENERATORS) {
-      const r = generate(ws, b, manifest);
+      const r = generate(ws, own, manifest);
       for (const f of r.files) {
         const why = takenBy(b, f);
         if (why === null) files.push(f);
