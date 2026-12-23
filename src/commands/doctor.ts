@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sortFindings, type Finding } from '../doctor/finding.js';
-import { fixGenerated, type FixedFile } from '../doctor/fix.js';
+import { fixGenerated, fixLinks, type FixedFile } from '../doctor/fix.js';
 import { hostChecks } from '../doctor/host-checks.js';
 import { runChecks } from '../doctor/run.js';
 import type { Host } from '../host/host.js';
@@ -76,7 +76,7 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
     description: 'check brains for broken links, structure and policy problems',
     configure: (cmd) => {
       cmd.argument('[brain]', 'check only this brain');
-      cmd.option('--fix', 'regenerate out-of-date generated content');
+      cmd.option('--fix', 'regenerate out-of-date generated content and repair moved relation targets');
       cmd.option('--offline', 'skip checks that need the network');
       cmd.option('--ci', 'check the brain repo in this folder, without a workspace; for CI');
     },
@@ -95,8 +95,13 @@ export function doctorCommand(deps: { host: Host }): CommandDef {
       let fixed: FixedFile[] = [];
       let fixWarnings: Warning[] = [];
       if (opts.fix === true) {
-        ({ fixed, warnings: fixWarnings } = await fixGenerated(ws, only));
-        if (fixed.length > 0) ws = await loadWorkspace(root);
+        // Links first: a repaired target can change what is generated.
+        const links = await fixLinks(ws, only);
+        if (links.fixed.length > 0) ws = await loadWorkspace(root);
+        const generated = await fixGenerated(ws, only);
+        if (generated.fixed.length > 0) ws = await loadWorkspace(root);
+        fixed = [...links.fixed, ...generated.fixed];
+        fixWarnings = [...links.warnings, ...generated.warnings];
       }
       const net = await hostChecks(ws, deps.host, { ...(only === undefined ? {} : { brain: only }), offline: opts.offline === true });
       const findings = sortFindings([...runChecks(ws, only), ...net.findings]);

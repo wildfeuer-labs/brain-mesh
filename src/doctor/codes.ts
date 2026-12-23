@@ -23,7 +23,7 @@ export const CHECKS = {
   'moc-missing': { severity: 'error', description: "A note's `maps` or `project` value names a map or project note that does not exist." },
   'owner-invalid': { severity: 'error', description: 'An `owner` is not a valid `@user` or `@org/team` (syntax only).' },
   'person-key-not-allowed': { severity: 'error', description: 'A person note in a shared brain uses a frontmatter key outside the allowed set.' },
-  'link-broken': { severity: 'error', description: 'A link points to a file that does not exist, uses an absolute path, or leaves `brains/`.' },
+  'link-broken': { severity: 'error', description: 'A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. `doctor --fix` repairs a relation or `link` field when exactly one note in the target brain has the file name.' },
   'link-unmounted': { severity: 'warning', description: 'A link points into a brain that is not mounted in this workspace.' },
   'link-shared-to-personal': { severity: 'error', description: 'A shared brain links into the personal brain.' },
   'relation-self': { severity: 'error', description: 'A relation points to the note it is stored on.' },

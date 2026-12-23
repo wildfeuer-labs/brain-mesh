@@ -564,6 +564,22 @@ describe('conflict-markers fixability', () => {
   });
 });
 
+describe('link-broken fixability', () => {
+  it('needs a planned change for the same field, not just the same value', async () => {
+    const root = await fullWorkspace();
+    // A block scalar can't be edited, so only `supersedes` of the two is repaired.
+    await onSchema3(root, {
+      [`${P}/notes/old.md`]: note('decision'),
+      [`${P}/areas/ci/new.md`]: note('decision', 'supersedes: old.md\napplies_to: >-\n  old.md\n'),
+    });
+    const findings = runChecks(await loadWorkspace(root)).filter((f) => f.code === 'link-broken');
+    expect(findings.map((f) => [f.fixable, f.message]).sort()).toEqual([
+      [false, 'link target old.md does not exist'],
+      [true, 'link target old.md does not exist; brain-mesh doctor --fix changes it to ../../notes/old.md'],
+    ]);
+  });
+});
+
 describe('type-unknown message', () => {
   it('lists every type the brain knows, sorted', async () => {
     const root = await fullWorkspace();

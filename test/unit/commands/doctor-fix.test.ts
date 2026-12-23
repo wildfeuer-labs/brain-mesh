@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { read, run, write } from '../../helpers/cli.js';
 import type { CheckCode } from '../../../src/doctor/codes.js';
+import { fixGenerated, fixLinks } from '../../../src/doctor/fix.js';
 import { GENERATED_CODES } from '../../../src/generate/plan.js';
+import { loadWorkspace } from '../../../src/workspace/load.js';
 import { fullWorkspace, removePath, writeFiles } from '../../helpers/workspace.js';
 
 const P = 'brains/brain-team-platform';
@@ -209,5 +211,111 @@ describe('doctor --fix: final-review fixes', () => {
     expect(json.ok, r.out).toBe(true);
     expect(json.warnings).toContainEqual(expect.objectContaining({ code: 'W_WRITE_FAILED' }));
     expect(json.data.fixed).toContainEqual({ code: 'moc-outdated', path: `${H}/index.md` });
+  });
+});
+
+describe('doctor --fix: moved relation targets', () => {
+  const SRC = `${P}/areas/ci/new.md`;
+  const MOVED = `${P}/notes/old.md`;
+  const decision = (extra = '', body = '') => `---\ntype: decision\nsummary: A test note\n${extra}updated: 2026-11-21\n---\n# Test\n${body}`;
+  type F = { code: string; path: string; line?: number; fixable: boolean; message: string };
+
+  /** The full workspace with the platform brain on schema 3 and `files` added. */
+  async function workspace(files: Record<string, string>): Promise<string> {
+    const root = await fullWorkspace();
+    await write(root, `${P}/brain.yaml`, (await read(root, `${P}/brain.yaml`)).replace('schema: 1', 'schema: 3'));
+    await writeFiles(root, files);
+    return root;
+  }
+  const moved = () => workspace({ [MOVED]: decision(), [SRC]: decision('supersedes: [old.md]\n') });
+  const broken = (findings: F[]) => findings.filter((f) => f.code === 'link-broken');
+
+  it('reports a moved target as fixable', async () => {
+    const r = await run(['doctor', '--json'], await moved());
+    expect(r.code).toBe(1);
+    expect(broken(r.json().data.findings)).toEqual([
+      expect.objectContaining({ path: SRC, fixable: true, message: 'link target old.md does not exist; brain-mesh doctor --fix changes it to ../../notes/old.md' }),
+    ]);
+  });
+
+  it('--fix repairs it', async () => {
+    const root = await moved();
+    const first = await run(['doctor', '--fix', '--json'], root);
+    expect(first.code, first.out).toBe(0);
+    // The repair comes before the generated files.
+    expect(first.json().data.fixed[0]).toEqual({ code: 'link-broken', path: SRC });
+    expect(await read(root, SRC)).toBe(decision('supersedes: [../../notes/old.md]\n'));
+    const second = await run(['doctor', '--fix', '--json'], root);
+    expect(second.code, second.out).toBe(0);
+    expect(second.json().data.fixed).toEqual([]);
+  });
+
+  it('an ambiguous target stays an error', async () => {
+    const root = await workspace({ [MOVED]: decision(), [`${P}/areas/people/old.md`]: decision(), [SRC]: decision('supersedes: [old.md]\n') });
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(r.code).toBe(1);
+    expect(broken(r.json().data.findings)).toEqual([expect.objectContaining({ path: SRC, fixable: false, message: 'link target old.md does not exist' })]);
+    expect(await read(root, SRC)).toBe(decision('supersedes: [old.md]\n'));
+  });
+
+  it('a body link stays broken', async () => {
+    const body = '\n[x](old.md)\n';
+    const root = await workspace({ [MOVED]: decision(), [SRC]: decision('supersedes: [old.md]\n', body) });
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(r.code).toBe(1);
+    expect(await read(root, SRC)).toBe(decision('supersedes: [../../notes/old.md]\n', body));
+    expect(broken(r.json().data.findings)).toEqual([expect.objectContaining({ path: SRC, line: 9, fixable: false })]);
+  });
+
+  it('repair comes before links_to', async () => {
+    const root = await workspace({
+      'brains/brain-ideas/notes/old.md': decision(),
+      [SRC]: decision('applies_to: ../../../brain-ideas/maps/old.md\n'),
+    });
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(r.code, r.out).toBe(0);
+    expect(r.json().data.findings.filter((f: { severity: string }) => f.severity !== 'info')).toEqual([]);
+    expect(parse(await read(root, `${P}/brain.yaml`)).links_to).toContain('brain-ideas');
+  });
+
+  it("doctor <brain> --fix doesn't repair a note in another brain", async () => {
+    const root = await moved();
+    const r = await run(['doctor', 'personal', '--fix', '--json'], root);
+    expect(r.json().data.fixed.map((f: { code: string }) => f.code)).not.toContain('link-broken');
+    expect(await read(root, SRC)).toBe(decision('supersedes: [old.md]\n'));
+  });
+
+  it("commit and brain upgrade don't repair: fixGenerated leaves the note alone", async () => {
+    const root = await moved();
+    await fixGenerated(await loadWorkspace(root), undefined);
+    expect(await read(root, SRC)).toBe(decision('supersedes: [old.md]\n'));
+  });
+
+  it('a note changed since it was read is not overwritten, and the rest is still repaired', async () => {
+    const other = `${P}/areas/ci/other.md`;
+    const root = await workspace({ [MOVED]: decision(), [SRC]: decision('supersedes: [old.md]\n'), [other]: decision('supersedes: [old.md]\n') });
+    const ws = await loadWorkspace(root);
+    const edited = decision('supersedes: [old.md]\n', 'Written meanwhile.\n');
+    await write(root, SRC, edited);
+    expect(await fixLinks(ws, undefined)).toEqual({
+      fixed: [{ code: 'link-broken', path: other }],
+      warnings: [{ code: 'W_WRITE_FAILED', message: `could not write ${SRC}: it changed since it was read` }],
+    });
+    expect(await read(root, SRC)).toBe(edited);
+  });
+
+  it('a note that became a symbolic link is not written through', async (ctx) => {
+    const root = await moved();
+    const ws = await loadWorkspace(root);
+    const elsewhere = `${P}/areas/ci/elsewhere.txt`;
+    await write(root, elsewhere, decision('supersedes: [old.md]\n'));
+    await removePath(root, SRC);
+    try {
+      await symlink('elsewhere.txt', join(root, ...SRC.split('/')));
+    } catch {
+      ctx.skip();
+    }
+    expect((await fixLinks(ws, undefined)).warnings).toEqual([{ code: 'W_WRITE_FAILED', message: `could not write ${SRC}: it is a symbolic link` }]);
+    expect(await read(root, elsewhere)).toBe(decision('supersedes: [old.md]\n'));
   });
 });

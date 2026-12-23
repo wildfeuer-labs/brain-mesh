@@ -200,6 +200,17 @@ describe('doctor --ci', () => {
     expect(r.json().data.findings).toContainEqual(expect.objectContaining({ code: 'person-key-not-allowed', path: 'notes/jane.md' }));
   });
 
+  it('reports a moved relation target as fixable', async () => {
+    const dir = await repo({
+      'notes/old.md': note('decision'),
+      'notes/new.md': note('decision', 'supersedes: ./gone/old.md\n'),
+    });
+    const r = await ci(dir);
+    expect(r.json().data.findings).toContainEqual(
+      expect.objectContaining({ code: 'link-broken', path: 'notes/new.md', fixable: true, message: 'link target ./gone/old.md does not exist; brain-mesh doctor --fix changes it to old.md' }),
+    );
+  });
+
   it('a broken link fails with a repo-relative path', async () => {
     const r = await ci(await repo({ 'notes/a.md': note('note') + '\n[x](./gone.md)\n' }));
     expect(r.code).toBe(1);

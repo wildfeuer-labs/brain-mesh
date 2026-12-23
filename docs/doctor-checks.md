@@ -25,7 +25,7 @@ Generated from `src/doctor/codes.ts`; do not edit by hand. `brain-mesh doctor --
 | `moc-missing` | error |  | A note's `maps` or `project` value names a map or project note that does not exist. |
 | `owner-invalid` | error |  | An `owner` is not a valid `@user` or `@org/team` (syntax only). |
 | `person-key-not-allowed` | error |  | A person note in a shared brain uses a frontmatter key outside the allowed set. |
-| `link-broken` | error |  | A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. |
+| `link-broken` | error |  | A link points to a file that does not exist, uses an absolute path, or leaves `brains/`. `doctor --fix` repairs a relation or `link` field when exactly one note in the target brain has the file name. |
 | `link-unmounted` | warning |  | A link points into a brain that is not mounted in this workspace. |
 | `link-shared-to-personal` | error |  | A shared brain links into the personal brain. |
 | `relation-self` | error |  | A relation points to the note it is stored on. |
