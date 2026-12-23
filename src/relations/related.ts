@@ -41,6 +41,8 @@ export interface RelatedData {
   /** Ids of the brains walked, in the order `search` uses. */
   brains: string[];
   related: RelatedEntry[];
+  /** Notes of the last hop with entries further on, sorted; empty when the walk is complete. */
+  more: string[];
 }
 
 interface LoadedNote {
@@ -67,36 +69,44 @@ export function relatedNotes(
   const notes = new Map<string, LoadedNote>(ws.brains.flatMap((b) => b.notes.map((note) => [wsPath(b.dir, note.path), { brain: b.id, note }])));
   const graph = relationGraph(ws, { bodyLinks: o.rel === undefined || o.rel === BODY_LINK });
 
-  const related: RelatedEntry[] = [];
   const seen = new Set<RelationEdge>();
+  /** The edges of `via` that are entries and not listed yet, with their other end. */
+  function* open(via: string): Generator<{ edge: RelationEdge; direction: 'out' | 'in'; path: string; brain: string; unmounted: boolean }> {
+    for (const direction of ['out', 'in'] as const) {
+      for (const edge of direction === 'out' ? graph.outgoing(via) : graph.incoming(via)) {
+        const [path, brain] = direction === 'out' ? [edge.to, edge.toBrain] : [edge.from, edge.fromBrain];
+        const unmounted = direction === 'out' && !edge.mounted;
+        if (seen.has(edge) || edge.from === edge.to) continue;
+        if (o.rel !== undefined && edge.rel !== o.rel) continue;
+        // The ids as asked for, so the entries of a mount that isn't cloned stay.
+        if (o.brains !== undefined && !o.brains.includes(brain)) continue;
+        if (!path.endsWith('.md') || (!unmounted && !isFile(ws, notes, path))) continue;
+        yield { edge, direction, path, brain, unmounted };
+      }
+    }
+  }
+
+  const related: RelatedEntry[] = [];
   const visited = new Set([start]);
   let frontier = [start];
   for (let hop = 1; hop <= depth; hop++) {
     const next: string[] = [];
     // In path order, so an edge between two notes of the same hop always gets the same `via`.
     for (const via of frontier.sort(compare)) {
-      for (const direction of ['out', 'in'] as const) {
-        for (const edge of direction === 'out' ? graph.outgoing(via) : graph.incoming(via)) {
-          const [path, brain] = direction === 'out' ? [edge.to, edge.toBrain] : [edge.from, edge.fromBrain];
-          const unmounted = direction === 'out' && !edge.mounted;
-          if (seen.has(edge) || edge.from === edge.to) continue;
-          if (o.rel !== undefined && edge.rel !== o.rel) continue;
-          // The ids as asked for, so the entries of a mount that isn't cloned stay.
-          if (o.brains !== undefined && !o.brains.includes(brain)) continue;
-          if (!path.endsWith('.md') || (!unmounted && !isFile(ws, notes, path))) continue;
-          seen.add(edge);
-          const loaded = notes.get(path);
-          const head = loaded === undefined ? { title: null, type: null, summary: null } : headOf(loaded.note);
-          related.push({ hop, rel: edge.rel, direction, via, path, brain, ...head, unmounted });
-          if (!unmounted && !visited.has(path)) {
-            visited.add(path);
-            next.push(path);
-          }
+      for (const { edge, direction, path, brain, unmounted } of open(via)) {
+        seen.add(edge);
+        const loaded = notes.get(path);
+        const head = loaded === undefined ? { title: null, type: null, summary: null } : headOf(loaded.note);
+        related.push({ hop, rel: edge.rel, direction, via, path, brain, ...head, unmounted });
+        if (!unmounted && !visited.has(path)) {
+          visited.add(path);
+          next.push(path);
         }
       }
     }
     frontier = next;
   }
+  const more = frontier.filter((path) => !open(path).next().done).sort(compare);
   // `out` sorts before `in`.
   related.sort(
     (a, b) => a.hop - b.hop || compare(a.via, b.via) || compare(b.direction, a.direction) || compare(a.rel, b.rel) || compare(a.path, b.path),
@@ -104,7 +114,7 @@ export function relatedNotes(
 
   const { brain, note } = notes.get(start)!;
   return {
-    data: { path: start, brain, ...headOf(note), rel: o.rel ?? null, depth, brains: brains.map((b) => b.id), related },
+    data: { path: start, brain, ...headOf(note), rel: o.rel ?? null, depth, brains: brains.map((b) => b.id), related, more },
     warnings,
   };
 }

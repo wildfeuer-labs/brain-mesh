@@ -16,7 +16,8 @@ function line(e: RelatedEntry): string {
 }
 
 function render(d: RelatedData): string {
-  return [`${d.path}  ${d.summary ?? d.title}`, ...d.related.map(line), `related: ${plural(d.related.length, 'link')}`].join('\n');
+  const more = d.more.length === 0 ? [] : [`more after hop ${d.depth} from: ${d.more.join(', ')}`];
+  return [`${d.path}  ${d.summary ?? d.title}`, ...d.related.map(line), ...more, `related: ${plural(d.related.length, 'link')}`].join('\n');
 }
 
 export const relatedCommand: CommandDef = {

@@ -46,6 +46,7 @@ describe('related command', () => {
         depth: 1,
         brains: ['personal', 'brain-team-platform', 'brain-handbook', 'brain-ideas'],
         related: [toMid],
+        more: [MID],
       },
       warnings: [],
     });
@@ -140,6 +141,11 @@ describe('related command', () => {
         `2 → supersedes  ${OLD}  (not mounted)  via ${MID}\n` +
         'related: 2 links\n',
     );
+  });
+
+  it('human output names the notes to go on from', async () => {
+    const r = await run(['related', NEW, '--rel', 'supersedes'], await chain());
+    expect(r.out).toBe(`${NEW}  New plan\n1 → supersedes  ${MID}  Middle plan\nmore after hop 1 from: ${MID}\nrelated: 1 link\n`);
   });
 
   it('human output of a backlink, with the title when there is no summary', async () => {

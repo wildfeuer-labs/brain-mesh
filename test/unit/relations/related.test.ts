@@ -57,6 +57,7 @@ describe('relatedNotes', () => {
       depth: 2,
       brains: ['personal', 'brain-team-platform', 'brain-handbook', 'brain-ideas'],
       related: [entry(1, 'supersedes', 'out', NEW, MID), entry(2, 'supersedes', 'out', MID, OLD, UNMOUNTED)],
+      more: [],
     };
     expect(relatedNotes(ws, NEW, { rel: 'supersedes', depth: 2 })).toStrictEqual({ data, warnings: [] });
     expect(relatedNotes(ws, NEW, { rel: 'supersedes', depth: 3 }).data).toStrictEqual({ ...data, depth: 3 });
@@ -76,6 +77,54 @@ describe('relatedNotes', () => {
       entry(1, 'supersedes', 'in', `${HANDBOOK}/oldest.md`, MID),
       entry(2, 'supersedes', 'in', MID, NEW),
     ]);
+  });
+
+  describe('more', () => {
+    const at = (name: string) => `${CI}/${name}.md`;
+    /** `n1` supersedes `n2`, and so on up to `n<length>`. */
+    const line = (length: number) =>
+      Object.fromEntries(Array.from({ length }, (_, i) => [at(`n${i + 1}`), decision(i + 1 < length ? `supersedes: n${i + 2}.md\n` : '')]));
+
+    it('names the note where a chain goes on after the last hop', async () => {
+      const ws = await load(line(5));
+      const down = relatedNotes(ws, at('n1'), { rel: 'supersedes', depth: 3 }).data;
+      expect(down.related.map((e) => e.path)).toStrictEqual([at('n2'), at('n3'), at('n4')]);
+      expect(down.more).toStrictEqual([at('n4')]);
+      const up = relatedNotes(ws, at('n5'), { rel: 'supersedes', depth: 3 }).data;
+      expect(up.related.map((e) => e.path)).toStrictEqual([at('n4'), at('n3'), at('n2')]);
+      expect(up.more).toStrictEqual([at('n2')]);
+    });
+
+    it('is empty when the chain ends at the last hop', async () => {
+      expect(relatedNotes(await load(line(4)), at('n1'), { rel: 'supersedes', depth: 3 }).data.more).toStrictEqual([]);
+    });
+
+    it('is empty for a cycle walked completely', async () => {
+      const ws = await load({ [at('a')]: decision('depends_on: b.md\n'), [at('b')]: decision('depends_on: c.md\n'), [at('c')]: decision('depends_on: a.md\n') });
+      expect(relatedNotes(ws, at('a'), { depth: 2 }).data.more).toStrictEqual([]);
+      // After one hop the edge between b and c is still open, from both.
+      expect(relatedNotes(ws, at('a')).data.more).toStrictEqual([at('b'), at('c')]);
+    });
+
+    it('never holds an unmounted end, but a note that leads to one', async () => {
+      const ws = await chain();
+      expect(relatedNotes(ws, MID).data.more).toStrictEqual([]);
+      expect(relatedNotes(ws, NEW).data.more).toStrictEqual([MID]);
+    });
+
+    it('follows the filters of the entries, and is sorted', async () => {
+      const ws = await load({
+        [at('x')]: decision('depends_on: [c.md, b.md, d.md]\n'),
+        [at('b')]: decision('depends_on: far.md\n'),
+        [at('c')]: decision('depends_on: ../../../brain-handbook/index.md\n'),
+        // Nothing to list: a self edge, a broken link and a folder.
+        [at('d')]: decision('depends_on: [d.md, gone.md, images]\nsupersedes: far.md\n'),
+        [at('far')]: decision(),
+      });
+      expect(relatedNotes(ws, at('x')).data.more).toStrictEqual([at('b'), at('c'), at('d')]);
+      expect(relatedNotes(ws, at('x'), { rel: 'depends_on' }).data.more).toStrictEqual([at('b'), at('c')]);
+      expect(relatedNotes(ws, at('x'), { rel: 'depends_on', brains: ['brain-team-platform'] }).data.more).toStrictEqual([at('b')]);
+    });
   });
 
   it('the default is one hop, both directions and body links', async () => {
