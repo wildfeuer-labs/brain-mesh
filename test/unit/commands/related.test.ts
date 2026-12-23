@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { run } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
@@ -95,10 +97,21 @@ describe('related command', () => {
   it('--rel supersedes with only schema 1 brains is empty', async () => {
     const root = await fullWorkspace();
     const x = `${CI}/x.md`;
-    await writeFiles(root, { [x]: note('note') });
+    // The target exists, so the empty result shows that schema 1 ignores the field.
+    await writeFiles(root, { [x]: note('note', 'supersedes: runner-pools.md\n') });
     const r = await run(['related', x, '--rel', 'supersedes', '--json'], root);
     expect(r.code).toBe(0);
     expect(r.json().data.related).toStrictEqual([]);
+  });
+
+  it('--brain with a mount that is not cloned warns and keeps its entries', async () => {
+    const root = await chain();
+    const mesh = await readFile(join(root, 'mesh.yaml'), 'utf8');
+    await writeFiles(root, { 'mesh.yaml': `${mesh.trimEnd()}\n  - id: brain-sre\n    mode: read\n` });
+    const r = await run(['related', MID, '--brain', 'brain-sre', '--json'], root);
+    expect(r.code).toBe(0);
+    expect(r.json().data.related).toStrictEqual([{ ...toOld, hop: 1 }]);
+    expect(r.json().warnings).toStrictEqual([{ code: 'W_BRAIN_MISSING', message: 'brain brain-sre is not cloned in this workspace; skipped' }]);
   });
 
   it.each(['0', '4', '1.5', 'x'])('--depth %s is a usage error', async (depth) => {
