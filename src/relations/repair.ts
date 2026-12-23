@@ -25,12 +25,27 @@ const NOTE_FOLDERS: ReadonlySet<string> = new Set(['areas', 'notes', 'maps', 'pr
 /**
  * Whether the brain-relative `path` looks like it was meant for this brain. A cross-brain link of a
  * note that moved to another depth can resolve inside its own brain, with the other brain's id as
- * the first folder; the note of that name here is an unrelated one.
+ * the first folder; the note of that name here is an unrelated one. So a first folder with another
+ * brain's id never counts, not even when an area has that name too.
  */
-function couldBeIn(b: BrainModel, path: string): boolean {
+function couldBeIn(ws: WorkspaceModel, b: BrainModel, path: string): boolean {
   const parts = path.split('/');
+  if (parts.length === 1) return true;
   const top = parts[0]!;
-  return parts.length === 1 || NOTE_FOLDERS.has(top) || (!top.startsWith('.') && b.dirs.includes(`areas/${top}`));
+  const otherIds = [...ws.brains.map((x) => x.id), ...ws.missing].filter((id) => id !== b.id);
+  if (otherIds.some((id) => id.toLowerCase() === top.toLowerCase())) return false;
+  return NOTE_FOLDERS.has(top) || (!top.startsWith('.') && b.dirs.includes(`areas/${top}`));
+}
+
+const stemOf = (path: string) => posix.basename(path, '.md').toLowerCase();
+
+/** The only note of `b` with the file stem of `path`. Files that could not be read and symbolic links count as further notes. */
+function onlyNoteWithStem(b: BrainModel, path: string, byStem: Map<string, string[]>): string | null {
+  const stem = stemOf(path);
+  const [note, ...others] = byStem.get(stem) ?? [];
+  if (note === undefined || others.length > 0) return null;
+  const entries = [...b.files.filter((f) => f.endsWith('.md')), ...b.symlinks];
+  return entries.some((p) => p !== note && stemOf(p) === stem && placeOf(p).kind !== 'ignored') ? null : note;
 }
 
 /** What to write instead of the broken target `url` of the note at `from`, or null when that isn't certain. */
@@ -38,10 +53,10 @@ function repairedUrl(ws: WorkspaceModel, b: BrainModel, from: string, url: strin
   const target = resolveTarget(ws, b, from, url);
   if (target.kind !== 'missing' || !target.path.endsWith('.md')) return null;
   const targetBrain = ws.brains.find((x) => x.id === target.brain);
-  if (targetBrain === undefined || !couldBeIn(targetBrain, target.path.slice(targetBrain.dir.length + 1))) return null;
-  const candidates = stemsOf(targetBrain).get(posix.basename(target.path, '.md').toLowerCase()) ?? [];
-  if (candidates.length !== 1) return null;
-  const candidate = wsPath(targetBrain.dir, candidates[0]!);
+  if (targetBrain === undefined || !couldBeIn(ws, targetBrain, target.path.slice(targetBrain.dir.length + 1))) return null;
+  const only = onlyNoteWithStem(targetBrain, target.path, stemsOf(targetBrain));
+  if (only === null) return null;
+  const candidate = wsPath(targetBrain.dir, only);
   if (candidate === from) return null;
 
   const path = posix.relative(posix.dirname(from), candidate);

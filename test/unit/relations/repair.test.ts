@@ -181,10 +181,49 @@ describe('planLinkRepairs', () => {
       await changesOf('applies_to: ../other-area/a.md\n', 'applies_to: ../areas/other-area/a.md\n', files, `${P}/notes/new.md`);
     });
 
+    it.each([
+      ['a mounted brain', 'brain-ideas', 0],
+      ['a mounted brain, in another case', 'Brain-Ideas', 0],
+      ['a mount that is missing', 'brain-gone', 0],
+      ['only its own brain', 'brain-team-platform', 1],
+    ])('an area with the id of %s', async (_name, area, plans) => {
+      const root = await workspace({
+        [`${P}/areas/${area}/README.md`]: note('area'),
+        [`${P}/notes/a.md`]: decision(),
+        [SRC]: decision(`applies_to: ../../${area}/notes/a.md\n`),
+      });
+      const mesh = join(root, 'mesh.yaml');
+      await writeFile(mesh, `${await readFile(mesh, 'utf8')}  - id: brain-gone\n    mode: contribute\n`, 'utf8');
+      const ws = await loadWorkspace(root);
+      expect(ws.missing).toEqual(['brain-gone']);
+      expect(planLinkRepairs(ws)).toHaveLength(plans);
+    });
+
     it.each(['daily', 'types', 'inbox', '.trash'])('is not repaired when its first folder is %s', async (folder) => {
       const files = { ...MOVED, [`${P}/areas/.trash/x.md`]: decision(), [SRC]: decision(`applies_to: ../../${folder}/old.md\n`) };
       expect(await plan(files)).toEqual([]);
     });
+  });
+
+  it('a file with the stem that could not be read makes the target ambiguous', async () => {
+    const root = await workspace({ ...MOVED, [`${P}/areas/people/Old.md`]: decision(), [SRC]: decision('supersedes: old.md\n') });
+    const ws = await loadWorkspace(root, {
+      readText: (path) => (path.endsWith('Old.md') ? Promise.reject(new Error('EACCES')) : readFile(path, 'utf8')),
+    });
+    expect(ws.warnings.map((w) => w.code)).toContain('W_FILE_UNREADABLE');
+    expect(planLinkRepairs(ws)).toEqual([]);
+  });
+
+  it.each([
+    ['makes the target ambiguous', 'areas/people/Old.md', 0],
+    ['at the old path makes the target ambiguous', 'areas/ci/old.md', 0],
+    ['with another stem does not count', 'areas/people/older.md', 1],
+    ['in inbox/ does not count', 'inbox/old.md', 1],
+  ])('a symbolic link %s', async (_name, link, plans) => {
+    const ws = await load({ ...MOVED, [SRC]: decision('supersedes: old.md\n') });
+    // Set on the model: creating a symbolic link needs extra rights on Windows.
+    ws.brains.find((b) => b.id === 'brain-team-platform')!.symlinks = [link];
+    expect(planLinkRepairs(ws)).toHaveLength(plans);
   });
 
   it('is sorted by path, and `brain` limits it to one brain', async () => {
