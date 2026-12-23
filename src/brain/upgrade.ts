@@ -5,6 +5,7 @@ import { fixGenerated } from '../doctor/fix.js';
 import { gitOk } from '../git.js';
 import { planGenerated } from '../generate/plan.js';
 import { CliError, ErrorCode, ExitCode } from '../output.js';
+import { replaceFile } from '../replace-file.js';
 import { SUPPORTED_SCHEMA } from '../schemas/brain.js';
 import { planBrainUpgrade, relationProblemsAfterUpgrade } from '../types/upgrade.js';
 import { loadWorkspace, type BrainModel, type NoteModel, type WorkspaceModel } from '../workspace/load.js';
@@ -89,9 +90,11 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
     const abs = join(dir, ...path.split('/'));
     if (text === null) {
       await rm(abs, { force: true });
+    } else if (path === 'brain.yaml' || b.files.includes(path)) {
+      await replaceFile(abs, text, path === 'brain.yaml' ? b.manifestText : b.typeFiles.get(path));
     } else {
       await mkdir(dirname(abs), { recursive: true });
-      await writeFile(abs, text, 'utf8');
+      await writeFile(abs, text, { encoding: 'utf8', flag: 'wx' });
     }
   }
   const changed = new Set(writes.keys());

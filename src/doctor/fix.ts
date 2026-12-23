@@ -1,9 +1,10 @@
-import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { FieldChange } from '../brain/frontmatter-edit.js';
 import { planGenerated } from '../generate/plan.js';
 import type { Warning } from '../output.js';
 import { planLinkRepairs } from '../relations/repair.js';
+import { replaceFile } from '../replace-file.js';
 import type { WorkspaceModel } from '../workspace/load.js';
 import type { CheckCode } from './codes.js';
 
@@ -17,8 +18,8 @@ export interface FixedFile {
 
 /**
  * Writes `next` to the workspace-relative `path`; a failure is returned as a warning. A create never
- * replaces an existing entry, and nothing is written through a symbolic link. With `expected`, a
- * file whose text is no longer that is left alone.
+ * replaces an existing entry, an existing file is replaced as a whole, and nothing is written through
+ * a symbolic link. With `expected`, a file whose text is no longer that is left alone.
  */
 async function guardedWrite(root: string, path: string, next: string, { create = false, expected }: { create?: boolean; expected?: string }): Promise<Warning | null> {
   const abs = join(root, ...path.split('/'));
@@ -27,9 +28,7 @@ async function guardedWrite(root: string, path: string, next: string, { create =
       await mkdir(dirname(abs), { recursive: true });
       await writeFile(abs, next, { encoding: 'utf8', flag: 'wx' });
     } else {
-      if ((await lstat(abs)).isSymbolicLink()) throw new Error('it is a symbolic link');
-      if (expected !== undefined && (await readFile(abs, 'utf8')) !== expected) throw new Error('it changed since it was read');
-      await writeFile(abs, next, 'utf8');
+      await replaceFile(abs, next, expected);
     }
     return null;
   } catch (err) {
