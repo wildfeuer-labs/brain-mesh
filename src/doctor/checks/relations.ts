@@ -3,7 +3,7 @@ import { relationGraph, type RelationEdge } from '../../relations/graph.js';
 import { hasRelations } from '../../types/builtin.js';
 import type { WorkspaceModel } from '../../workspace/load.js';
 import { finding, type Finding } from '../finding.js';
-import { wsPath } from '../layout.js';
+import { placeOf, wsPath } from '../layout.js';
 
 /** The relations that may not form a cycle. */
 const ACYCLIC = ['supersedes', 'part_of'] as const;
@@ -45,10 +45,10 @@ export function relationChecks(ws: WorkspaceModel): Finding[] {
   for (const rel of ACYCLIC) out.push(...cycles(rel, edges.filter((edge) => edge.rel === rel && edge.from !== edge.to)));
 
   // Only a note of a brain with relations can be reported as superseded: older brains get no new finding.
-  const notes = new Map(checked.flatMap((b) => b.notes.map((note) => [wsPath(b.dir, note.path), b.id] as const)));
+  const notes = new Map(checked.flatMap((b) => b.notes.filter((note) => placeOf(note.path).kind !== 'ignored').map((note) => [wsPath(b.dir, note.path), b.id] as const)));
   const supersededBy = new Map<string, string[]>();
   for (const { from, to, rel } of edges) {
-    if (rel !== 'supersedes') continue;
+    if (rel !== 'supersedes' || from === to) continue;
     const by = supersededBy.get(to);
     if (by === undefined) supersededBy.set(to, [from]);
     else by.push(from);

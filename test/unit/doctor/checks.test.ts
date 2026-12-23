@@ -240,6 +240,19 @@ describe('relation findings', () => {
     expect(of()).toEqual([]);
   });
 
+  it('a note superseding itself does not count for superseded-twice', async () => {
+    const of = await relationFindings((r) => onSchema3(r, decisions(P, { old: 'supersedes: old.md\n', a: 'supersedes: old.md\n' })));
+    expect(of().map(([code]) => code)).toEqual(['relation-self']);
+  });
+
+  it('a superseded file in an ignored place gets no superseded-twice', async () => {
+    const of = await relationFindings((r) => onSchema3(r, {
+      ...decisions(P, { a: 'supersedes: ../types/old.md\n', b: 'supersedes: ../types/old.md\n' }),
+      [`${P}/types/old.md`]: '# Old\n',
+    }));
+    expect(of()).toEqual([]);
+  });
+
   it('a superseded file that is not a note gets no superseded-twice', async () => {
     const of = await relationFindings((r) => onSchema3(r, decisions(P, { a: 'supersedes: ../areas\n', b: 'supersedes: ../areas\n' })));
     expect(of()).toEqual([]);
