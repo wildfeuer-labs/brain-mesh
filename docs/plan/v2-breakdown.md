@@ -36,7 +36,7 @@ It adds `brain-mesh related`: a note's relations, backlinks and body links, up t
 
 Chunk 23 status: implemented on branch `chunk-23-superseded-notes`, not merged, not released.
 
-It adds `superseded_by` to every `search` hit, ranks superseded notes after current ones in the same match tier, and marks them with `— superseded` in the generated MOC lists of schema 3 brains. Only a successor in the same brain sets the marker; `search` counts all loaded brains, also with `--brain`. `search` now gives `W_RELATIONS_UNREAD` (for `supersedes`, when there is a hit), `W_MESH_INVALID` and `W_BRAIN_MISSING`. Bench on 5000 notes (median of 3, commit c823847): node startup 191 ms, `search` 789 ms, `doctor` 2055 ms, `related` 2007 ms, `related --rel supersedes` 726 ms. Compared with `main` (630b0c8), with both builds run from the same temporary folder, because the folder changes the node startup time by about 150 ms: `search` 902 ms on `main` and 957 ms here, `doctor` 2226 ms and 2232 ms. With `schema: 3` and a `supersedes` on every tenth note (500 superseded hits): `search` 936 ms and 956 ms, `doctor` 2274 ms and 2256 ms.
+It adds `superseded_by` to every `search` hit, ranks superseded notes after current ones in the same match tier, and marks them with `— superseded` in the generated MOC lists of schema 3 brains. Only a successor in the same brain sets the marker; `search` counts all loaded brains, also with `--brain`. `search` now gives `W_RELATIONS_UNREAD` (for `supersedes`, when there is a hit), `W_MESH_INVALID` and `W_BRAIN_MISSING` (with `--brain` and a hit also for the other mounts). One `doctor --fix` now heals a merge conflict in `links_to` completely: before, `links_to` lost brains linked only through a relation, and `AGENTS.md` lost the custom types, also on schema 2. Bench on 5000 notes (median of 3, commit c823847): node startup 191 ms, `search` 789 ms, `doctor` 2055 ms, `related` 2007 ms, `related --rel supersedes` 726 ms. Compared with `main` (630b0c8), with both builds run from the same temporary folder, because the folder changes the node startup time by about 150 ms: `search` 902 ms on `main` and 957 ms here, `doctor` 2226 ms and 2232 ms. With `schema: 3` and a `supersedes` on every tenth note (500 superseded hits): `search` 936 ms and 956 ms, `doctor` 2274 ms and 2256 ms.
 
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
@@ -81,8 +81,8 @@ v2 is done when an ask about current state answers from the newest decision of a
 - [x] `search` gives no warning when `mesh.yaml` is invalid or a mount isn't cloned; `related` does. (Fixed in chunk 23: both use `workspaceGaps`.)
 - [ ] A custom `link` field lost through a broken `types/*.yaml` is silent in `related` without `--rel`.
 - [ ] For a relation on a type that has none (`map`, `person`, an area README) or in a `daily/` note, `W_RELATIONS_UNREAD` points to `doctor`, which has no finding for it.
-- [ ] Frontmatter that `doctor` rejects as a whole loses its relations without a warning in `related` when it starts with a blank line, or when the relation's key is quoted in YAML that can't be parsed.
+- [ ] Frontmatter that `doctor` rejects as a whole loses its relations without a warning in `related` when it starts with a blank line, or when the relation's key is quoted in YAML that can't be parsed. Since chunk 23 `search` depends on this too, for `supersedes`.
 
 ## Deferred minors from chunk 23
 
-- [ ] A leftover "plan Ruling 2" comment is still in `src/search/search.ts`.
+- [ ] A `links_to` conflict together with a moved relation target needs two `doctor --fix` runs, because `planLinkRepairs` in `src/relations/repair.ts` skips a brain without a manifest. The first run still reports the link.
