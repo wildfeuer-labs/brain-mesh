@@ -85,7 +85,7 @@ function score(brain: BrainModel, n: NoteModel, terms: RegExp[], superseded: Ret
 /**
  * Deterministic search across the loaded brains: every term must occur; matches in title and
  * summary rank before full-text matches, then current notes before superseded ones, then by hit count,
- * brain order and path (plan Ruling 2). A successor counts in every loaded brain, also outside `o.brains`.
+ * brain order and path. A successor counts in every loaded brain, also outside `o.brains`.
  */
 export function searchWorkspace(
   ws: WorkspaceModel,

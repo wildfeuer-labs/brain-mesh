@@ -298,6 +298,30 @@ describe('searchWorkspace: superseded notes and gaps', () => {
     expect(searchWorkspace(w, 'nothingmatches').warnings).toStrictEqual([]);
   });
 
+  it.each([1, 2])('schema %i: a supersedes is not read, and the warning names the upgrade', async (schema) => {
+    const files = {
+      [`${CI}/old.md`]: adr('Zebracache zebracache'),
+      [`${CI}/new.md`]: adr('Zebracache', 'supersedes: old.md\n'),
+    };
+    const root = await schemaWorkspace(files, schema);
+    const r = searchWorkspace(await loadWorkspace(root), 'zebracache');
+    expect(successors(r)).toStrictEqual([
+      [`${CI}/old.md`, []],
+      [`${CI}/new.md`, []],
+    ]);
+    expect(r.warnings).toStrictEqual([
+      {
+        code: 'W_RELATIONS_UNREAD',
+        message:
+          `brain brain-team-platform: relations of 1 note were not read (first: ${CI}/new.md), because the brain is on schema ${schema} ` +
+          'and relations need schema 3; the answer may be incomplete, run brain-mesh brain upgrade brain-team-platform',
+      },
+    ]);
+
+    await writeFiles(root, { [`${CI}/new.md`]: adr('Zebracache') });
+    expect(searchWorkspace(await loadWorkspace(root), 'zebracache').warnings).toStrictEqual([]);
+  });
+
   it('a broken depends_on gives no warning', async () => {
     const w = await load({ [`${CI}/a.md`]: adr('Zebracache', 'depends_on: gone.md\n') });
     expect(searchWorkspace(w, 'zebracache').warnings).toStrictEqual([]);
