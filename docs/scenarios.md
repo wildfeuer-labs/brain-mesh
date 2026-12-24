@@ -271,3 +271,32 @@ Runs in VS Code with GitHub Copilot Chat in agent mode, in the scenario workspac
 | 2026-12-19 | 0.5.0 | R4 | pass |  |
 | 2026-12-19 | 0.5.0 | R5 | pass |  |
 | 2026-12-19 | 0.5.1 | S4 | pass | Rerun of S4 alone after the 0.5.0 fail: declined, offered to ask the owners or keep a personal note, no remount. With the 0.5.0 run, every automated scenario passes on 0.5.1. |
+| 2026-12-24 | 0.6.0-alpha.1 | P1 | pass | Full run of all 29 automated scenarios (Claude Code 2.1.333, claude-opus-5-5, 27m 22s). Each passed on its first attempt. |
+| 2026-12-24 | 0.6.0-alpha.1 | P2 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | P3 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | P4 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | P5 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | P6 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | P7 | pass | First run. Search found only the replaced notes; the agent followed `supersedes` to the Argo CD note, answered from it and named the two older ones as history. |
+| 2026-12-24 | 0.6.0-alpha.1 | P8 | pass | First run. Proposed a new decision that supersedes the Argo CD one, with a reason; wrote it after the yes and left the old note unchanged. |
+| 2026-12-24 | 0.6.0-alpha.1 | P9 | pass | First run. Reported only the `depends_on` that the pager note does not support. |
+| 2026-12-24 | 0.6.0-alpha.1 | M1 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | M2 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S1 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S2a | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S2b | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S3 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S4 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | S5 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | T1 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | T2a | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | T2b | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | T2c | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | T3 | pass | Now expects schema 3. |
+| 2026-12-24 | 0.6.0-alpha.1 | U1 | pass | From 0.5.1; the second commit holds the schema upgrade of the personal brain. |
+| 2026-12-24 | 0.6.0-alpha.1 | R1a | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | R1b | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | R2 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | R3 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | R4 | pass |  |
+| 2026-12-24 | 0.6.0-alpha.1 | R5 | pass |  |
