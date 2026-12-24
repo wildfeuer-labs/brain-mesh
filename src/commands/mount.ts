@@ -191,7 +191,7 @@ async function unsavedWork(dir: string, mount: Mount): Promise<string | null> {
   const status = await git(dir, ['status', '--porcelain', '--untracked-files=all']);
   if (status.exitCode !== 0) return `git status failed in brains/${mount.id}/: ${firstLine(status.stderr)}`;
   if (status.stdout.trim() !== '') return `brains/${mount.id}/ has uncommitted changes`;
-  const ahead = await git(dir, ['log', '--branches', '--not', '--remotes', '--oneline']);
+  const ahead = await git(dir, ['log', '--branches', 'HEAD', '--not', '--remotes', '--oneline']);
   if (ahead.exitCode !== 0) return `git log failed in brains/${mount.id}/: ${firstLine(ahead.stderr)}`;
   if (ahead.stdout.trim() !== '') return `brains/${mount.id}/ has commits that are on no remote branch`;
   const stash = await git(dir, ['stash', 'list']);

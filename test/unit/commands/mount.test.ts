@@ -549,6 +549,19 @@ describe('unmount', () => {
     expect(await exists(clone)).toBe(false);
   });
 
+  it('protects detached-HEAD commits', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await git(clone, 'checkout', '--detach', 'HEAD');
+    await writeTree(clone, { 'areas/ci/detached-work.md': '---\ntype: note\nsummary: Detached work\nupdated: 2026-12-23\n---\n' });
+    await git(clone, 'add', '-A');
+    await git(clone, 'commit', '-q', '-m', 'detached work');
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('no remote branch') });
+    expect(await exists(clone)).toBe(true);
+  });
+
   it('untracked files count even when git hides them', async () => {
     const { root, url } = await setup();
     await mount(root, url);
