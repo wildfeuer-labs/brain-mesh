@@ -18,8 +18,10 @@ async function kindOf(abs: string): Promise<Kind> {
   try {
     const s = await lstat(abs);
     return s.isSymbolicLink() ? 'link' : s.isFile() ? 'file' : s.isDirectory() ? 'dir' : 'other';
-  } catch {
-    return 'missing';
+  } catch (err) {
+    // Only a genuinely absent path means 'missing'; permission or IO errors must not silently disable detection.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+    throw err;
   }
 }
 
