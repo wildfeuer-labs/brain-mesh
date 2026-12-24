@@ -190,6 +190,24 @@ describe('renderWorkspace', () => {
     expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'W_RENDER_PATH_TAKEN' }));
   });
 
+  it('never writes render.json through a symlinked .mesh', async (ctx) => {
+    const root = await fullWorkspace();
+    const outside = await tempDir();
+    await writeFiles(outside, { 'sentinel.txt': 'do not overwrite\n' });
+    // Replace .mesh with a symlink to the outside dir; the record must not be written through it.
+    await removePath(root, '.mesh');
+    try {
+      await symlink(outside, join(root, '.mesh'), 'junction');
+    } catch {
+      ctx.skip();
+    }
+    const r = await render(root);
+    expect(await exists(outside, 'render.json')).toBe(false);
+    expect(await read(outside, 'sentinel.txt')).toBe('do not overwrite\n');
+    expect(r.written).not.toContain(RECORD_PATH);
+    expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'W_RENDER_PATH_TAKEN' }));
+  });
+
   it('invalid local skill is a warning', async () => {
     const root = await fullWorkspace();
     await writeFiles(root, { '.local/skills/bad/SKILL.md': '---\nname: bad\n---\n' });

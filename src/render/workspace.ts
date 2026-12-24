@@ -508,12 +508,16 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
   };
   const recordText = JSON.stringify(record, null, 2) + '\n';
   if (doWrite && (await readText(abs(RECORD_PATH))) !== recordText) {
-    try {
-      await mkdir(dirname(abs(RECORD_PATH)), { recursive: true });
-      await writeFile(abs(RECORD_PATH), recordText, 'utf8');
-      written.push(RECORD_PATH);
-    } catch (err) {
-      warnings.push({ code: 'W_WRITE_FAILED', message: `could not write ${RECORD_PATH}: ${reason(err)}` });
+    if (await throughLink(root, RECORD_PATH)) {
+      taken(RECORD_PATH, 'a symbolic link');
+    } else {
+      try {
+        await mkdir(dirname(abs(RECORD_PATH)), { recursive: true });
+        await writeFile(abs(RECORD_PATH), recordText, 'utf8');
+        written.push(RECORD_PATH);
+      } catch (err) {
+        warnings.push({ code: 'W_WRITE_FAILED', message: `could not write ${RECORD_PATH}: ${reason(err)}` });
+      }
     }
   }
   return {
