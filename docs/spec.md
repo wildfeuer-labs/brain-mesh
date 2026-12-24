@@ -351,16 +351,17 @@ No files are written for built-in types; they are implied by the schema version.
 - The target's type requires more (e.g. a required `cuisine`): the skill asks for the missing values.
 - The target has no such type. The user picks one of: publish the type definition together with the note in one PR; map the note to a type the target has, with the skill showing what happens to each field (fields the target doesn't declare can be kept or dropped); or cancel. Nothing is mapped silently.
 - The target is on schema 1: it cannot receive a custom-type note. The skill says so and offers mapping, or suggests the owners upgrade the brain.
+- The target is below schema 3: the core relations (5.10) are taken off the copy, and a *Related* link can say the same.
 
 Sharing a note copies it by default; a move deletes the source, and the skill says so before doing it.
 
 **define-type skill.** Helps a user decide whether they need a type, and writes one:
 
 1. Asks what the notes are, with one or two examples.
-2. Challenges first: would a map, an existing type or a type extension do? It ends without a new type when that is the better answer.
+2. Challenges first: would a map, an existing type or a type extension do? It ends without a new type when that is the better answer. For a field that points at other notes, offers the core relations (5.10) before a new `links` field.
 3. Drafts `types/<name>.yaml` and the body template and shows both.
 4. Writes them into the chosen brain; for a shared brain through the contribute flow as a PR.
-5. If the brain is on schema 1, offers its brain upgrade first.
+5. If the brain is on schema 1, or below schema 3 and the user wants a `links` field or a core relation, offers its brain upgrade first.
 
 **Not in v1:** renaming or migrating a type (an agent rewrites `type:` across notes; deleting a definition still in use makes `doctor` fail on those notes), JSON Schemas for custom types, checks on the note body.
 
@@ -466,7 +467,7 @@ The local clone of a shared brain always shows merged state; content of open PRs
 1. Take an item from the personal `inbox/` (or from the current chat).
 2. Decide which brain and area it belongs to, using `brain.yaml` descriptions, topics and maps.
 3. Find related notes, maps and areas.
-4. Propose: notes to create or append to, maps to join, changes to curated MOC text if needed, links, and relations (5.10) with a one-line reason each.
+4. Propose: notes to create or append to, maps to join, changes to curated MOC text if needed, links, and relations (5.10) with a one-line reason each. When the input replaces what a `decision` note decided, propose a new decision that `supersedes` it and leave the old note unchanged; any other changed fact is an update of its note. A brain below schema 3 gets a *Related* link that says so instead of a relation.
 5. On approval, write and commit, or open a PR. Then the inbox item is removed (for a PR: when it is opened; the removing commit names the PR URL), or, if the user wants to keep it as a reference, moved to `sources/`.
 
 A proposal from an input (meeting, article, chat) groups its items so the user can accept, edit or reject each:
@@ -482,8 +483,8 @@ A proposal from an input (meeting, article, chat) groups its items so the user c
 1. **Route** (agent judgement): read `description`, `topics` and `out_of_scope` from each mounted `brain.yaml` and pick candidate brains.
 2. **Narrow:** read each candidate's `index.md` and the relevant area READMEs or maps.
 3. **Search:** `brain-mesh search <query> --brain <ids> --json` matches `summary` fields first, then full text, within the candidates.
-4. **Follow** (v2): run `brain-mesh related <note> --json` for the top hits. For a question about current state, follow `supersedes` to the newest note of the chain and answer from it, naming the older notes as history. For a question about impact, follow incoming `depends_on` and `applies_to`.
-5. **Answer** with links to the notes used, name the brains searched, and mention linked brains that aren't mounted.
+4. **Follow** (v2): run `brain-mesh related <note> --json` for the top hits. For a question about current state, follow `supersedes` to the newest note of the chain and answer from it, naming the older notes as history. When several notes supersede the same one, or the chain is a cycle, say so instead of picking one. For a question about impact, follow incoming `depends_on` and `applies_to`.
+5. **Answer** with links to the notes used, name the brains searched, and mention linked brains that aren't mounted. A superseded note is never the current answer, whatever its `updated` says; when two current notes disagree, show both and say which is newer.
 6. **No answer:** name the owner of the most relevant area as the person to ask.
 
 Embeddings later replace only the inside of `brain-mesh search`, so skills don't change when they arrive.

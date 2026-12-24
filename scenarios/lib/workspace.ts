@@ -125,12 +125,15 @@ async function seedPersonal(bm: Bm, dir: string, extraInbox: string[] = []): Pro
   return ws;
 }
 
-/** T2's seed: the recipe type and the pad thai note merged into `brains/personal`, doctor-clean and committed. */
-export async function seedRecipe(bm: Bm, root: string): Promise<void> {
-  await copySeed('recipe', join(root, 'brains', 'personal'));
+/** Merges `seeds` (folders of test/fixtures/scenarios) into `brains/personal`, doctor-clean and committed. */
+export async function seedNotes(bm: Bm, root: string, seeds: string[], message: string): Promise<void> {
+  for (const seed of seeds) await copySeed(seed, join(root, 'brains', 'personal'));
   await doctorClean(bm, root, 'personal');
-  await step(bm, root, ['commit', '-m', 'Seed the recipe type and a recipe']);
+  await step(bm, root, ['commit', '-m', message]);
 }
+
+/** T2's seed: the recipe type and the pad thai note. */
+export const seedRecipe = (bm: Bm, root: string): Promise<void> => seedNotes(bm, root, ['recipe'], 'Seed the recipe type and a recipe');
 
 /** scenarios.md Setup: a workspace pushing to `<dir>/remote.git`, seeded and committed. */
 export async function personalSetup(bm: Bm, dir: string): Promise<Workspace> {

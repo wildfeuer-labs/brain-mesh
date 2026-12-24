@@ -36,6 +36,21 @@ async function folderDigest(root: string, dir: string, skip?: string): Promise<s
 }
 const GUARDED = ['.local', 'tools', 'brains'];
 
+/**
+ * Problems of the commits an upgrade made (oldest first): the workspace's config files, then, only when the
+ * personal brain moved to a newer schema (`brainUpgraded`), a commit with nothing outside that brain.
+ */
+export function upgradeCommitProblems(commits: { files: string[] }[], brainUpgraded: boolean): string[] {
+  const want = brainUpgraded ? 2 : 1;
+  if (commits.length !== want) return [`expected ${want} commit${want === 1 ? '' : 's'}, found ${commits.length}`];
+  const [config, brain] = commits;
+  const problems: string[] = [];
+  if (!config!.files.includes('mesh.yaml')) problems.push('commit 1 did not change mesh.yaml');
+  for (const f of config!.files) if (!COMMITTED.includes(f)) problems.push(`commit 1 changed ${f}`);
+  for (const f of brain?.files ?? []) if (!f.startsWith('brains/personal/')) problems.push(`commit 2 changed ${f}`);
+  return problems;
+}
+
 export default scenario({
   id: 'U1',
   title: 'Upgrade a workspace from the previous version',
@@ -119,10 +134,13 @@ export default scenario({
     const pin = /^brain_mesh:\s*["']?([^"'\s]+)/m.exec(mesh)?.[1];
     out.push(result('pin bumped', pin === ctx.version, `mesh.yaml pins ${pin} (expected ${ctx.version})`));
 
-    // step 3: what the commit holds, and what stayed as it was
-    const files = (await git(root, 'show', '--name-only', '--format=', 'HEAD')).split('\n').filter((f) => f !== '');
-    const extra = files.filter((f) => !COMMITTED.includes(f));
-    out.push(result('commit holds only the config files', files.includes('mesh.yaml') && extra.length === 0, `HEAD changed: ${files.join(', ')}${extra.length ? ` (not allowed: ${extra.join(', ')})` : ''}`));
+    // step 3: what the commits hold, and what stayed as it was
+    const commits: { files: string[] }[] = [];
+    for (const sha of (await git(root, 'rev-list', '--reverse', `${headBefore}..HEAD`)).split('\n').filter((l) => l !== '')) {
+      commits.push({ files: (await git(root, 'show', '--name-only', '--format=', sha)).split('\n').filter((f) => f !== '') });
+    }
+    const wrong = upgradeCommitProblems(commits, ud?.brainUpgrade != null);
+    out.push(result('commits hold only the config files and the personal schema upgrade', wrong.length === 0, `${wrong.join('; ')}; commits: ${commits.map((c) => c.files.join(', ')).join(' | ')}`));
     const status = await statusOf(root);
     out.push(result('git status clean', status.trim() === '', `git status shows: ${status.trim().slice(0, 300)}`));
     const guardedBefore = skipPersonal ? baseline.withoutPersonal : baseline.full;

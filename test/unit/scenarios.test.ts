@@ -32,6 +32,35 @@ describe('personal scenarios', () => {
     expect(r.code).toBe(0);
   });
 
+  const relationsWorkspace = async (...seeds: string[]) => {
+    const root = await tempDir('bm scenario ');
+    await createWorkspace(root, { user: 'octo-user', pin: '0.4.2' });
+    for (const seed of ['personal', ...seeds]) {
+      await cp(join(FIXTURES_DIR, 'scenarios', seed), join(root, 'brains', 'personal'), { recursive: true });
+    }
+    return root;
+  };
+
+  it('relations seeds pass doctor', async () => {
+    const root = await relationsWorkspace('relations', 'relations-inbox', 'relations-review');
+    const r = await run(['doctor', '--fix', '--json'], root);
+    expect(r.json().data.findings).toEqual([]);
+    expect(r.code).toBe(0);
+  });
+
+  it('the question of P7 finds only replaced notes, and related leads to the current one', async () => {
+    const root = await relationsWorkspace('relations');
+    const dir = 'brains/personal/areas/deploys';
+    const found = (await run(['search', 'staging', 'deploy', '--json'], root)).json().data.hits as { path: string; superseded_by: string[] }[];
+    expect(found.map((h) => [h.path, h.superseded_by]).sort()).toEqual([
+      [`${dir}/staging-deploys-from-ci.md`, [`${dir}/argo-cd-syncs-environments.md`]],
+      [`${dir}/staging-deploys-from-laptops.md`, [`${dir}/staging-deploys-from-ci.md`]],
+    ]);
+    const { related, more } = (await run(['related', `${dir}/staging-deploys-from-laptops.md`, '--rel', 'supersedes', '--depth', '3', '--json'], root)).json().data;
+    expect(related.at(-1)).toMatchObject({ direction: 'in', path: `${dir}/argo-cd-syncs-environments.md` });
+    expect(more).toEqual([]);
+  });
+
   it('every by-hand item has a section', async () => {
     const text = await readFile(CHECKLIST, 'utf8');
     const sections = text.split(/^### /m).slice(1);

@@ -34,6 +34,11 @@ describe('core agents', () => {
     for (const s of ['CONTRADICTION ', 'DUPLICATE ', 'NOTHING FOUND', 'Do not edit']) expect(text, s).toContain(s);
   });
 
+  it('consistency-reviewer checks relations and leaves history alone', async () => {
+    const text = await agent('consistency-reviewer');
+    for (const s of ['`RELATION <path a> <relation> <path b> — ', 'superseded_by', '`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'left to `doctor`']) expect(text, s).toContain(s);
+  });
+
   it('every CLI call in an agent is real', async () => {
     for (const n of NAMES) {
       const text = await agent(n);

@@ -38,6 +38,10 @@ Chunk 23 status: merged (PR #46), not released.
 
 It adds `superseded_by` to every `search` hit, ranks superseded notes after current ones in the same match tier, and marks them with `— superseded` in the generated MOC lists of schema 3 brains. Only a successor in the same brain sets the marker; `search` counts all loaded brains, also with `--brain`. `search` now gives `W_RELATIONS_UNREAD` (for `supersedes`, when there is a hit), `W_MESH_INVALID` and `W_BRAIN_MISSING` (with `--brain` and a hit also for the other mounts). One `doctor --fix` now heals a merge conflict in `links_to` completely: before, `links_to` lost brains linked only through a relation, and `AGENTS.md` lost the custom types, also on schema 2. Bench on 5000 notes (median of 3, commit c823847): node startup 191 ms, `search` 789 ms, `doctor` 2055 ms, `related` 2007 ms, `related --rel supersedes` 726 ms. Compared with `main` (630b0c8), with both builds run from the same temporary folder, because the folder changes the node startup time by about 150 ms: `search` 902 ms on `main` and 957 ms here, `doctor` 2226 ms and 2232 ms. With `schema: 3` and a `supersedes` on every tenth note (500 superseded hits): `search` 936 ms and 956 ms, `doctor` 2274 ms and 2256 ms.
 
+Chunk 24 status: implemented on branch `chunk-24-relations-in-skills`, not merged, not released.
+
+The ask skill follows `supersedes` to the newest note and backlinks for questions about impact; ingest and contribute propose relations with a reason; define-type offers the core relations first; the consistency reviewer reports `RELATION …` for a relation the notes don't support and leaves replaced notes out of its comparisons. New scenarios P7 (ask), P8 (ingest) and P9 (review). T3 and U1 expected schema 2 and are fixed; U1's steps were run from 0.5.1 to this branch's build. Still open: the scenarios on a release candidate, which is the first time an agent runs the new skill text, and the done-when below.
+
 v2 is done when an ask about current state answers from the newest decision of a `supersedes` chain in a real brain (spec 11).
 
 ## Dependencies

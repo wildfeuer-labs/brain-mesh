@@ -130,7 +130,7 @@ describe('core skills', () => {
 
   it('ask offers registered brains when nothing answers', async () => {
     const text = await skill('ask');
-    const section = text.slice(text.indexOf('## 5. No answer'));
+    const section = text.slice(text.indexOf('## 6. No answer'));
     for (const s of ['{{cli}} registry list --json', 'E_NO_REGISTRY', '{{cli}} mount <id> --mode read --json', 'out_of_scope']) expect(section, s).toContain(s);
     // The whole list first: the word filter needs every word, so a key-word lookup misses brains that fit.
     expect(section).not.toMatch(/registry list --json <[^>]*words/);
@@ -138,10 +138,76 @@ describe('core skills', () => {
 
   it('ask points to the workspace rule for the links_to offer without splitting the no-answer flow', async () => {
     const text = await skill('ask');
-    const section = text.slice(text.indexOf('## 5. No answer'));
+    const section = text.slice(text.indexOf('## 6. No answer'));
     expect(section).toContain('follow the workspace rule for `data.linked`');
     // The registry paragraph flows straight into the plain no-answer reply.
     expect(section).toMatch(/go on without mentioning the registry\.\n\nOtherwise say plainly/);
+  });
+
+  it('ask follows relations between search and answer', async () => {
+    const text = await skill('ask');
+    const follow = text.slice(text.indexOf('## 4. Follow'), text.indexOf('## 5. Answer'));
+    for (const s of [
+      '`{{cli}} related <note-path> --rel supersedes --depth 3 --json`',
+      '`{{cli}} related <note-path> --json`',
+      'superseded_by', '`direction: "in"`', 'data.more', '`depends_on`', '`applies_to`', 'unmounted', 'more than one note', 'circle', 'incomplete',
+    ]) expect(follow, s).toContain(s);
+  });
+
+  it('ask ranks supersedes above updated', async () => {
+    const text = await skill('ask');
+    const answer = text.slice(text.indexOf('## 5. Answer'), text.indexOf('## 6. No answer'));
+    expect(answer).toContain('whatever its `updated` says');
+    expect(answer).toContain('When two current notes disagree');
+  });
+
+  it('ingest proposes relations with a reason, only from schema 3', async () => {
+    const text = await skill('ingest');
+    const propose = text.slice(text.indexOf('## 4. Propose'), text.indexOf('## 5. Write'));
+    for (const s of ['`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'one-line reason', '`schema: 3`', 'stays word for word', 'or a decision that replaces a recorded one', 'No relation is the normal case']) {
+      expect(propose, s).toContain(s);
+    }
+  });
+
+  it('contribute proposes relations unless ingest did', async () => {
+    const text = await skill('contribute');
+    const step2 = text.slice(text.indexOf('## 2. '), text.indexOf('## 3. '));
+    for (const s of ['`{{cli}} search "<key terms>" --brain <id> --json`', 'one-line reason', 'schema 3', 'Skip this when the `ingest` skill']) {
+      expect(step2, s).toContain(s);
+    }
+  });
+
+  it('define-type offers the core relations before a links field', async () => {
+    const text = await skill('define-type');
+    for (const s of ['`links`', '`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'without declaring them', 'needs schema 3']) expect(text, s).toContain(s);
+    expect(text).not.toMatch(/on schema 2\b(?! or higher)/);
+  });
+
+  it('ask tells a circle and an unsettled chain from a settled one', async () => {
+    const text = await skill('ask');
+    for (const s of ['`path` replaces `via`', '`via` replaces `path`', 'that no entry says is replaced', 'If none is left, the notes replace each other in a circle']) expect(text, s).toContain(s);
+  });
+
+  it('ask counts only notes that lead to X as affected, and not replaced ones', async () => {
+    const text = await skill('ask');
+    for (const s of ['`{{cli}} related <note-path> --depth 2 --json`', 'an entry with another `via` doesn\'t count', 'A replaced note keeps its relations']) expect(text, s).toContain(s);
+  });
+
+  it('ingest and contribute build on the newest note of a chain', async () => {
+    for (const n of ['ingest', 'contribute']) {
+      const text = await skill(n);
+      for (const s of ['A hit with a non-empty `superseded_by` is history', '`{{cli}} related <note-path> --rel supersedes --depth 3 --json`']) expect(text, `${n}: ${s}`).toContain(s);
+    }
+  });
+
+  it('contribute takes the core relations off a copy for a brain below schema 3', async () => {
+    const text = await skill('contribute');
+    expect(text).toContain('When the target brain is below schema 3, remove `supersedes`, `depends_on`, `applies_to` and `part_of` from the copy');
+  });
+
+  it('define-type offers the upgrade for a core relation too', async () => {
+    const text = await skill('define-type');
+    expect(text.match(/`links` field or a core relation/g)).toHaveLength(3);
   });
 
   it('skills name only real agents', async () => {
