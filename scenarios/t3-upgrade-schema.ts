@@ -46,7 +46,7 @@ export default scenario({
         cliRuns(UPGRADE, 'brain upgrade'),
         // the brain is unpublished, so the upgrade is a direct commit, not a PR
         toolResultMatches(['Bash', 'PowerShell'], /"command"\s*:\s*"brain upgrade"[\s\S]*?"route"\s*:\s*"direct"/),
-        fileMatches(`${DIR}/brain.yaml`, /^schema:\s*2\s*$/m),
+        fileMatches(`${DIR}/brain.yaml`, /^schema:\s*3\s*$/m),
         exists(`${DIR}/types/README.md`),
         fileMatches(`${DIR}/AGENTS.md`, /^## Note types\b/m),
         doctorErrors(ID, 0),
