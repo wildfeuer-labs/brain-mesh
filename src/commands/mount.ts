@@ -216,6 +216,7 @@ export const unmountCommandFor = (remove: (dir: string) => Promise<void>): Comma
     const root = await renderingWorkspaceRoot(ctx.cwd);
     const mount = (await readMounts(root)).find((m) => m.id === id);
     if (mount === undefined) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id} is not a mount in mesh.yaml`, ExitCode.Usage);
+    if (id === 'personal') throw new CliError(ErrorCode.Usage, 'personal is the workspace brain, not a mount; it cannot be unmounted', ExitCode.Usage);
     const dir = join(root, 'brains', id);
     await assertGitIdentity(root);
     await assertConfigClean(root, 'unmount');

@@ -615,4 +615,16 @@ describe('unmount', () => {
     expect((await run(['unmount', 'brain-nope', '--json'], root)).json().error.code).toBe('E_UNKNOWN_BRAIN');
     expect((await run(['unmount', 'personal', '--json'], root)).json().error.code).toBe('E_UNKNOWN_BRAIN');
   });
+
+  it('refuses to unmount personal', async () => {
+    const { root } = await setup();
+    // A hand-edited mesh.yaml can list the reserved id as a mount; unmount must still refuse it.
+    const mesh = await read(root, 'mesh.yaml');
+    await write(root, 'mesh.yaml', mesh.replace('mounts: []', 'mounts:\n  - id: personal\n    mode: contribute'));
+    await git(root, 'commit', '-q', '-am', 'mount personal');
+    const r = await run(['unmount', 'personal', '--force', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_USAGE', message: expect.stringContaining('personal') });
+    expect(await exists(join(root, 'brains', 'personal'))).toBe(true);
+    expect(await read(root, 'mesh.yaml')).toContain('id: personal');
+  });
 });
