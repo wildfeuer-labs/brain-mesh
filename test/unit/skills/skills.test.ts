@@ -130,7 +130,7 @@ describe('core skills', () => {
 
   it('ask offers registered brains when nothing answers', async () => {
     const text = await skill('ask');
-    const section = text.slice(text.indexOf('## 5. No answer'));
+    const section = text.slice(text.indexOf('## 6. No answer'));
     for (const s of ['{{cli}} registry list --json', 'E_NO_REGISTRY', '{{cli}} mount <id> --mode read --json', 'out_of_scope']) expect(section, s).toContain(s);
     // The whole list first: the word filter needs every word, so a key-word lookup misses brains that fit.
     expect(section).not.toMatch(/registry list --json <[^>]*words/);
@@ -138,10 +138,27 @@ describe('core skills', () => {
 
   it('ask points to the workspace rule for the links_to offer without splitting the no-answer flow', async () => {
     const text = await skill('ask');
-    const section = text.slice(text.indexOf('## 5. No answer'));
+    const section = text.slice(text.indexOf('## 6. No answer'));
     expect(section).toContain('follow the workspace rule for `data.linked`');
     // The registry paragraph flows straight into the plain no-answer reply.
     expect(section).toMatch(/go on without mentioning the registry\.\n\nOtherwise say plainly/);
+  });
+
+  it('ask follows relations between search and answer', async () => {
+    const text = await skill('ask');
+    const follow = text.slice(text.indexOf('## 4. Follow'), text.indexOf('## 5. Answer'));
+    for (const s of [
+      '`{{cli}} related <note-path> --rel supersedes --depth 3 --json`',
+      '`{{cli}} related <note-path> --json`',
+      'superseded_by', '`direction: "in"`', 'data.more', '`depends_on`', '`applies_to`', 'unmounted', 'more than one note', 'circle', 'incomplete',
+    ]) expect(follow, s).toContain(s);
+  });
+
+  it('ask ranks supersedes above updated', async () => {
+    const text = await skill('ask');
+    const answer = text.slice(text.indexOf('## 5. Answer'), text.indexOf('## 6. No answer'));
+    expect(answer).toContain('whatever its `updated` says');
+    expect(answer).toContain('When two current notes disagree');
   });
 
   it('skills name only real agents', async () => {
