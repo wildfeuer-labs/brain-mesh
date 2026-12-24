@@ -33,6 +33,7 @@ export const ErrorCode = {
   AlreadyPublished: 'E_ALREADY_PUBLISHED',
   ReadOnly: 'E_READ_ONLY',
   TypeCollision: 'E_TYPE_COLLISION',
+  TypeParseError: 'E_TYPE_PARSE_ERROR',
   DoctorErrors: 'E_DOCTOR_ERRORS',
   NoRegistry: 'E_NO_REGISTRY',
   NotARegistry: 'E_NOT_A_REGISTRY',

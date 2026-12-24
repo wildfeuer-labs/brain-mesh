@@ -120,9 +120,9 @@ export function upgradeCommandFor(deps: { core?: CoreSource; version?: string } 
           skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain ${dryRun ? 'would not be' : 'was not'} upgraded: on schema 3 these frontmatter keys must be relative links to .md notes: ${keys}; rename or fix them, then run upgrade again` });
         } else personal = await upgradeBrainOnDisk(root, 'personal', SUPPORTED_SCHEMA, { write: false });
       } catch (err) {
-        // A CliError other than these two (a type collision, usage) stops the command; anything else, such as a file
-        // system error, skips the personal brain so the workspace upgrade still goes through.
-        if (err instanceof CliError && err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain) throw err;
+        // A CliError other than these (a type collision, usage) stops the command; anything else, such as a file
+        // system error or an unparseable type definition, skips the personal brain so the workspace upgrade still goes through.
+        if (err instanceof CliError && err.code !== ErrorCode.NotABrain && err.code !== ErrorCode.UnknownBrain && err.code !== ErrorCode.TypeParseError) throw err;
         const reason = (err instanceof Error ? err.message : String(err)).trim().split('\n')[0]!;
         skipped.push({ code: 'W_BRAIN_UPGRADE_SKIPPED', message: `the personal brain was not upgraded: ${reason}; run brain-mesh doctor personal` });
       }

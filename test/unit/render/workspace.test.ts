@@ -208,6 +208,29 @@ describe('renderWorkspace', () => {
     expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'W_RENDER_PATH_TAKEN' }));
   });
 
+  it('never reads render.json through a symlinked .mesh', async (ctx) => {
+    const root = await fullWorkspace();
+    const outside = await tempDir();
+    // A foreign render.json that lists a user file as previously managed.
+    await writeFiles(outside, {
+      'render.json': JSON.stringify({
+        version: 1,
+        brain_mesh: '0.6.0',
+        files: [{ path: 'AGENTS.md', kind: 'managed', sha256: 'foreign' }],
+      }),
+    });
+    await removePath(root, '.mesh');
+    try {
+      await symlink(outside, join(root, '.mesh'), 'junction');
+    } catch {
+      ctx.skip();
+    }
+    const r = await render(root);
+    // The foreign record must be treated as missing: no stale removal based on it.
+    expect(r.previous).toBeNull();
+    expect(r.warnings).toContainEqual(expect.objectContaining({ code: 'W_RENDER_PATH_TAKEN' }));
+  });
+
   it('invalid local skill is a warning', async () => {
     const root = await fullWorkspace();
     await writeFiles(root, { '.local/skills/bad/SKILL.md': '---\nname: bad\n---\n' });

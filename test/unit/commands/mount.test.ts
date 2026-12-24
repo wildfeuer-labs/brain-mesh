@@ -562,6 +562,20 @@ describe('unmount', () => {
     expect(await exists(clone)).toBe(true);
   });
 
+  it('unmounts a clone whose HEAD is unborn', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    // Reset to an unborn HEAD: no commits on any branch.
+    await git(clone, 'checkout', '--orphan', 'empty');
+    await git(clone, 'rm', '-rf', '--cached', '.');
+    await git(clone, 'clean', '-fdq');
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    // An empty clone holds no unpushed work; unmount must not fail on "ambiguous argument 'HEAD'".
+    expect(r.code, r.out).toBe(0);
+    expect(await exists(clone)).toBe(false);
+  });
+
   it('untracked files count even when git hides them', async () => {
     const { root, url } = await setup();
     await mount(root, url);

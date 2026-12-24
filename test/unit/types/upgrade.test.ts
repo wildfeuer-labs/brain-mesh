@@ -137,7 +137,7 @@ describe('planBrainUpgrade', () => {
     b.manifest = { ...b.manifest!, schema: 2 };
     b.typeFiles = new Map([['types/howto.yaml', HOWTO_YAML]]);
     const plan = planBrainUpgrade(b, 3, withHowtoField('number'));
-    expect(plan).toEqual({ ok: false, collisions: ['types/howto.yaml: estimated_time is now a core field of kind number'] });
+    expect(plan).toEqual({ ok: false, collisions: ['types/howto.yaml: estimated_time is now a core field of kind number'], parseErrors: [] });
   });
 
   it('an unparseable extension file fails the upgrade', async () => {
@@ -147,9 +147,9 @@ describe('planBrainUpgrade', () => {
     const plan = planBrainUpgrade(b, 2);
     expect(plan.ok).toBe(false);
     if (plan.ok) return;
-    expect(plan.collisions.length).toBe(1);
-    expect(plan.collisions[0]).toMatch(/^types\/howto\.yaml: /);
-    expect(plan.collisions[0]).toContain('bogus');
+    expect(plan.parseErrors.length).toBe(1);
+    expect(plan.parseErrors[0]).toMatch(/^types\/howto\.yaml: /);
+    expect(plan.parseErrors[0]).toContain('bogus');
   });
 });
 
@@ -162,7 +162,7 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
   };
   const writesOf = (b: Awaited<ReturnType<typeof on2>>) => {
     const plan = planBrainUpgrade(b, 3, BUILTIN_TYPES);
-    if (!plan.ok) throw new Error(plan.collisions.join('; '));
+    if (!plan.ok) throw new Error([...plan.collisions, ...plan.parseErrors].join('; '));
     return plan.writes;
   };
 
@@ -180,7 +180,7 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
 
   it('a built-in relation with another kind is a collision', async () => {
     const plan = planBrainUpgrade(await on2({ 'types/decision.yaml': 'fields:\n  supersedes:\n    kind: string\n' }), 3);
-    expect(plan).toEqual({ ok: false, collisions: ['types/decision.yaml: supersedes is now a core field of kind links'] });
+    expect(plan).toEqual({ ok: false, collisions: ['types/decision.yaml: supersedes is now a core field of kind links'], parseErrors: [] });
   });
 
   it('drops a link relation from a custom type and keeps the file with its description', async () => {
@@ -192,16 +192,16 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
 
   it('a custom relation with another kind is a collision', async () => {
     const plan = planBrainUpgrade(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  depends_on:\n    kind: list\n' }), 3);
-    expect(plan).toEqual({ ok: false, collisions: ['types/runbook.yaml: depends_on is now a core relation of kind links'] });
+    expect(plan).toEqual({ ok: false, collisions: ['types/runbook.yaml: depends_on is now a core relation of kind links'], parseErrors: [] });
   });
 
   it('an unparseable custom type definition fails the upgrade', async () => {
     const plan = planBrainUpgrade(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  depends_on: [unclosed\n' }), 3);
     expect(plan.ok).toBe(false);
     if (plan.ok) return;
-    expect(plan.collisions.length).toBe(1);
-    expect(plan.collisions[0]).toMatch(/^types\/runbook\.yaml: /);
-    expect(plan.collisions[0]).toContain('not valid YAML');
+    expect(plan.parseErrors.length).toBe(1);
+    expect(plan.parseErrors[0]).toMatch(/^types\/runbook\.yaml: /);
+    expect(plan.parseErrors[0]).toContain('not valid YAML');
   });
 
   it('person is not a custom type: a relation-named field stays', async () => {

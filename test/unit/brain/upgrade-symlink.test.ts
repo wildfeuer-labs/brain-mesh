@@ -1,4 +1,4 @@
-import { lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { upgradeBrainOnDisk } from '../../../src/brain/upgrade.js';
@@ -63,5 +63,27 @@ describe('upgradeBrainOnDisk symlink protection', () => {
     expect(await readFile(join(outside, 'existing.yaml'), 'utf8')).toBe('name: existing\n');
     // No types/README.md should have been created outside.
     await expect(readFile(join(outside, 'README.md'), 'utf8')).rejects.toThrow();
+  });
+
+  it('a symlinked brain folder is not loaded as a brain', async (ctx) => {
+    const root = await fullWorkspace();
+    const outside = await tempDir('bm outside ');
+    // Copy the brain content to the outside dir, then replace the brain folder with a junction.
+    const brainDir = join(root, 'brains', 'brain-team-platform');
+    const outsideBrain = join(outside, 'brain-team-platform');
+    await cp(brainDir, outsideBrain, { recursive: true });
+    await rm(brainDir, { recursive: true, force: true });
+    try {
+      await symlink(outsideBrain, brainDir, 'junction');
+    } catch (err) {
+      const code = err instanceof Error && 'code' in err ? String(err.code) : '';
+      if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) ctx.skip();
+      throw err;
+    }
+
+    // The workspace loader skips symlinked folders, so the brain is not found at all.
+    await expect(upgradeBrainOnDisk(root, 'brain-team-platform', 2, { write: true })).rejects.toMatchObject({
+      code: ErrorCode.UnknownBrain,
+    });
   });
 });

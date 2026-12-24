@@ -25,7 +25,7 @@ async function kindOf(abs: string): Promise<Kind> {
   }
 }
 
-/** True when `rel` or one of its parent folders inside the brain at `dir` is a symbolic link (or junction). */
+/** True when `rel` or one of its parent folders under `dir` is a symbolic link (or junction). */
 async function throughLink(dir: string, rel: string): Promise<boolean> {
   const parts = rel.split('/');
   for (let i = 1; i <= parts.length; i++) {
@@ -95,7 +95,10 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   if (b.manifest.schema > to) throw new CliError(ErrorCode.Usage, `brain ${id} is on schema ${b.manifest.schema}, newer than ${to}`, ExitCode.Usage);
 
   const plan = planBrainUpgrade(b, to);
-  if (!plan.ok) throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
+  if (!plan.ok) {
+    if (plan.parseErrors.length > 0) throw new CliError(ErrorCode.TypeParseError, plan.parseErrors.join('; '));
+    throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
+  }
   const { from, writes } = plan;
   if (writes.size === 0) return { from, to, files: [] };
   const prefix = `${b.dir}/`;
@@ -110,9 +113,10 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
 
   const dir = join(root, ...b.dir.split('/'));
   // Refuse to write through a symbolic link: a malicious shared brain must not be able to
-  // redirect an upgrade write outside its clone.
+  // redirect an upgrade write outside its clone. Check from the workspace root so a symlinked
+  // brains/ or brains/<id>/ folder is caught too.
   for (const path of writes.keys()) {
-    if (await throughLink(dir, path)) {
+    if (await throughLink(root, `${b.dir}/${path}`)) {
       throw new CliError(ErrorCode.NotSupported, `brains/${id}/${path} is a symbolic link or inside one; refusing to write through it`);
     }
   }
