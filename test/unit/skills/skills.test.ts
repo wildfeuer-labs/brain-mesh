@@ -177,6 +177,12 @@ describe('core skills', () => {
     }
   });
 
+  it('define-type offers the core relations before a links field', async () => {
+    const text = await skill('define-type');
+    for (const s of ['`links`', '`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'without declaring them', 'needs schema 3']) expect(text, s).toContain(s);
+    expect(text).not.toMatch(/on schema 2\b(?! or higher)/);
+  });
+
   it('skills name only real agents', async () => {
     const agents = (await readdir(packageCore().agentsDir)).map((f) => f.replace(/\.md$/, ''));
     for (const n of NAMES) {
