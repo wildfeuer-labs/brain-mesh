@@ -121,7 +121,7 @@ describe('related command', () => {
     const missing = [{ code: 'W_BRAIN_MISSING', message: 'brain brain-handbook is not cloned in this workspace; skipped' }];
     expect((await run(['related', NEW, '--json'], root)).json().warnings).toStrictEqual(missing);
     expect((await run(['related', NEW, '--brain', 'brain-team-platform', '--json'], root)).json().warnings).toStrictEqual([]);
-    expect((await run(['search', 'plan', '--json'], root)).json().warnings).toStrictEqual([]);
+    expect((await run(['search', 'plan', '--json'], root)).json().warnings).toStrictEqual(missing);
   });
 
   it('warnings of loading the workspace reach the envelope', async () => {
@@ -160,7 +160,7 @@ describe('related command', () => {
       expect(rest).toStrictEqual([]);
       expect(warning.code).toBe('W_MESH_INVALID');
       expect(warning.message).toMatch(/^mesh\.yaml is invalid \(.+\), so only the personal brain was read; the answer may be incomplete$/);
-      expect((await run(['search', 'x', '--json'], root)).json().warnings).toStrictEqual([]);
+      expect((await run(['search', 'x', '--json'], root)).json().warnings).toStrictEqual([warning]);
     });
 
     it('the not-found errors say so', async () => {
@@ -171,7 +171,7 @@ describe('related command', () => {
       const brain = await run(['related', x, '--brain', 'brain-handbook', '--json'], root);
       expect(brain.code).toBe(2);
       expect(brain.json().error).toStrictEqual({ code: 'E_UNKNOWN_BRAIN', message: `unknown brain: brain-handbook${suffix}` });
-      expect((await run(['search', 'x', '--brain', 'brain-handbook', '--json'], root)).json().error.message).toBe('unknown brain: brain-handbook');
+      expect((await run(['search', 'x', '--brain', 'brain-handbook', '--json'], root)).json().error.message).toBe(`unknown brain: brain-handbook${suffix}`);
       expect((await run(['related', x, '--rel', 'nope', '--json'], root)).json().error.message).not.toContain('mesh.yaml');
     });
   });

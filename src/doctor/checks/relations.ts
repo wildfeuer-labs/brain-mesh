@@ -1,5 +1,6 @@
 import { cycleGroups, shortestCycle } from '../../relations/cycles.js';
 import { relationGraph, type RelationEdge } from '../../relations/graph.js';
+import { supersededBy } from '../../relations/superseded.js';
 import { hasRelations } from '../../types/builtin.js';
 import type { WorkspaceModel } from '../../workspace/load.js';
 import { finding, type Finding } from '../finding.js';
@@ -35,8 +36,9 @@ function cycles(rel: string, edges: readonly RelationEdge[]): Finding[] {
 export function relationChecks(ws: WorkspaceModel): Finding[] {
   const checked = ws.brains.filter((b) => hasRelations(b.manifest?.schema));
   const sources = new Set(checked.map((b) => b.id));
+  const graph = relationGraph(ws);
   // A broken or unmounted target is another finding's business.
-  const edges = relationGraph(ws).edges.filter((edge) => edge.mounted && sources.has(edge.fromBrain));
+  const edges = graph.edges.filter((edge) => edge.mounted && sources.has(edge.fromBrain));
 
   const out = edges
     .filter((edge) => edge.from === edge.to)
@@ -46,14 +48,7 @@ export function relationChecks(ws: WorkspaceModel): Finding[] {
 
   // Only a note of a brain with relations can be reported as superseded: older brains get no new finding.
   const notes = new Map(checked.flatMap((b) => b.notes.filter((note) => placeOf(note.path).kind !== 'ignored').map((note) => [wsPath(b.dir, note.path), b.id] as const)));
-  const supersededBy = new Map<string, string[]>();
-  for (const { from, to, rel } of edges) {
-    if (rel !== 'supersedes' || from === to) continue;
-    const by = supersededBy.get(to);
-    if (by === undefined) supersededBy.set(to, [from]);
-    else by.push(from);
-  }
-  for (const [path, by] of supersededBy) {
+  for (const [path, by] of supersededBy(ws, graph)) {
     const brain = notes.get(path);
     if (brain === undefined || by.length < 2) continue;
     out.push(finding('superseded-twice', { brain, path, message: `superseded by ${by.length} notes: ${by.join(', ')}` }));

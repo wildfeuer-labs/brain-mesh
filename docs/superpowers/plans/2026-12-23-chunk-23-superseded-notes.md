@@ -37,9 +37,10 @@
    - `W_RELATIONS_UNREAD` for `supersedes` only, over all loaded brains, and only when there is a hit: without one, `search` says nothing about what is current.
    - `E_UNKNOWN_BRAIN` gets the `mesh.yaml` hint that `related` gives.
    This closes a deferred point of chunk 22. A healthy workspace gets no new warning.
+   Changed during implementation: when there is a hit, `search` also warns about uncloned mounts outside `--brain`, and about a type's own `supersedes` link field below schema 3.
 8. **The MOC marker** is ` — superseded` at the end of the line, after the summary or, without one, after the link. It applies to every generated list (area READMEs, `notes/README.md`, maps, projects, `index.md`). The order of the lines doesn't change.
 9. **Only a successor in the same brain sets the marker** (Architecture, second point). For one in another brain, `search` and `related` show it. The spec says so from this chunk on.
-10. **The generator uses the manifest it is given,** not `b.manifest`, which is null while `brain.yaml` has a merge conflict in `links_to`. Otherwise `doctor --fix` would drop every marker while it heals the conflict.
+10. **The generator uses the manifest it is given,** not `b.manifest`, which is null while `brain.yaml` has a merge conflict in `links_to`. Otherwise `doctor --fix` would drop every marker while it heals the conflict. Changed during implementation: `planGenerated` gives every generator a model with the recovered manifest, so `links_to` and `AGENTS.md` heal in the same run.
 
 ## Review Focus
 

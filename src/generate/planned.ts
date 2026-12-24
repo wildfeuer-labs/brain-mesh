@@ -21,6 +21,7 @@ export interface GeneratorResult {
   problems: Finding[];
 }
 
+/** Plans files of `b`. `b.manifest` is `manifest`, but the model of this brain in `ws` may have none (a conflict in `links_to`). */
 export type Generator = (ws: WorkspaceModel, b: BrainModel, manifest: BrainManifest) => GeneratorResult;
 
 /** Plans one file; `next` is built with `\n` and converted to the file's line endings. */
