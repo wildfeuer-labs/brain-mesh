@@ -164,7 +164,7 @@ describe('core skills', () => {
   it('ingest proposes relations with a reason, only from schema 3', async () => {
     const text = await skill('ingest');
     const propose = text.slice(text.indexOf('## 4. Propose'), text.indexOf('## 5. Write'));
-    for (const s of ['`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'one-line reason', '`schema: 3`', 'stays word for word', 'No relation is the normal case']) {
+    for (const s of ['`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'one-line reason', '`schema: 3`', 'stays word for word', 'or a decision that replaces a recorded one', 'No relation is the normal case']) {
       expect(propose, s).toContain(s);
     }
   });
