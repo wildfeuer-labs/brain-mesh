@@ -98,7 +98,10 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
     if (text === undefined) continue;
     const old = before.find((t) => t.name === type.name);
     const def = parseDefinition(text, { extension: old !== undefined });
-    if (!def.ok) continue;
+    if (!def.ok) {
+      collisions.push(`${path}: ${def.message}`);
+      continue;
+    }
     const drop: string[] = [];
     for (const [name, declared] of def.fields) {
       const core = type.fields[name];
@@ -117,7 +120,10 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
     for (const [path, text] of b.typeFiles) {
       if (builtinPaths.has(path)) continue;
       const def = parseDefinition(text, { extension: false });
-      if (!def.ok) continue;
+      if (!def.ok) {
+        collisions.push(`${path}: ${def.message}`);
+        continue;
+      }
       const drop: string[] = [];
       for (const [name, declared] of def.fields) {
         if (!RELATION_FIELDS.includes(name)) continue;

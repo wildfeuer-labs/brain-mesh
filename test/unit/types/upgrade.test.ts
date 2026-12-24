@@ -139,6 +139,18 @@ describe('planBrainUpgrade', () => {
     const plan = planBrainUpgrade(b, 3, withHowtoField('number'));
     expect(plan).toEqual({ ok: false, collisions: ['types/howto.yaml: estimated_time is now a core field of kind number'] });
   });
+
+  it('an unparseable extension file fails the upgrade', async () => {
+    const root = await fullWorkspace();
+    const b = await brainOf(root, 'brain-team-platform');
+    b.typeFiles = new Map([['types/howto.yaml', 'fields:\n  owner:\n    kind: bogus\n']]);
+    const plan = planBrainUpgrade(b, 2);
+    expect(plan.ok).toBe(false);
+    if (plan.ok) return;
+    expect(plan.collisions.length).toBe(1);
+    expect(plan.collisions[0]).toMatch(/^types\/howto\.yaml: /);
+    expect(plan.collisions[0]).toContain('bogus');
+  });
 });
 
 describe('planBrainUpgrade, 2 to 3 relations', () => {
@@ -181,6 +193,15 @@ describe('planBrainUpgrade, 2 to 3 relations', () => {
   it('a custom relation with another kind is a collision', async () => {
     const plan = planBrainUpgrade(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  depends_on:\n    kind: list\n' }), 3);
     expect(plan).toEqual({ ok: false, collisions: ['types/runbook.yaml: depends_on is now a core relation of kind links'] });
+  });
+
+  it('an unparseable custom type definition fails the upgrade', async () => {
+    const plan = planBrainUpgrade(await on2({ 'types/runbook.yaml': 'description: A runbook.\nfields:\n  depends_on: [unclosed\n' }), 3);
+    expect(plan.ok).toBe(false);
+    if (plan.ok) return;
+    expect(plan.collisions.length).toBe(1);
+    expect(plan.collisions[0]).toMatch(/^types\/runbook\.yaml: /);
+    expect(plan.collisions[0]).toContain('not valid YAML');
   });
 
   it('person is not a custom type: a relation-named field stays', async () => {
