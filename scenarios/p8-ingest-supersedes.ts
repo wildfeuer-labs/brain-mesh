@@ -40,7 +40,7 @@ export default scenario({
       ],
     },
     {
-      prompt: 'Approved, go ahead.',
+      prompt: 'Approved, go ahead. Delete the inbox item.',
       checks: [
         eachNewFile('brains/personal/**/*.md', 'is a decision that supersedes the Argo CD note', replacesArgo),
         fileUnchanged(ARGO),

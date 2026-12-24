@@ -10,7 +10,7 @@ A type is a promise about frontmatter: which fields a note carries and which are
 
 Find out which brain the type is for: `brains/personal/` or a shared brain (`{{cli}} mounts --json` lists them; a `read` mount cannot take a type). Ask only if the user hasn't said.
 
-Then check the brain's schema: read `schema` in `brains/<id>/brain.yaml`. Schema 2 or higher can hold a type; schema 1 cannot. A `links` field needs schema 3. On schema 1, offer the upgrade now (step 5) before you go further.
+Then check the brain's schema: read `schema` in `brains/<id>/brain.yaml`. Schema 2 or higher can hold a type; schema 1 cannot. A `links` field or a core relation (step 2) needs schema 3. On schema 1, offer the upgrade now (step 5) before you go further.
 
 Before you ask the user anything else, read the frontmatter of the notes already in `brains/<id>/`. Look for a group of notes the new type would cover: notes that share a value such as `kind: recipe`, or that repeat the same keys no type declares. The base fields `type`, `summary`, `updated`, `maps`, `project`, `sources` and `owner` and the relations `supersedes`, `depends_on`, `applies_to` and `part_of` don't count, and neither do the fields in the brain's `Note types` section, if it has one. When you find a group, tell the user:
 - what you found: how many notes, their current `type`, and one example;
@@ -60,7 +60,7 @@ fields:
 
 Only when the user approves the draft:
 
-1. The brain must be on schema 2 or higher, and on schema 3 for a `links` field (step 1; if it is not, step 5 comes first).
+1. The brain must be on schema 2 or higher, and on schema 3 for a `links` field or a core relation (step 1; if it is not, step 5 comes first).
 2. Write `types/<name>.yaml` and `types/<name>.md` in `brains/<id>/`.
 3. Check and regenerate the lists, and fix what it reports with the user:
 
@@ -80,7 +80,7 @@ Report the files written. The `Note types` section of `AGENTS.md` now lists the 
 
 ## 5. When the brain's schema is too old
 
-Say what the brain cannot hold yet (any type on schema 1, a `links` field below schema 3), and offer the upgrade first:
+Say what the brain cannot hold yet (any type on schema 1, a `links` field or a core relation below schema 3), and offer the upgrade first:
 
 - Shared brain: `{{cli}} brain upgrade <id> --json`. It forces every contributor onto a newer core, so the owners decide: ask the user whether to open it. A published brain gets a pull request: the type work continues only after it is merged and the clone is updated with `{{cli}} sync --json` (types in a schema-1 clone are an error), so stop here and say so. If it answers `data.pending: true`, an upgrade pull request is already open: give its link (`data.pr.url`) and stop the same way. An unpublished brain gets a direct commit: continue at once.
 - Personal brain: `{{cli}} upgrade --json`. The personal brain moves with the workspace.

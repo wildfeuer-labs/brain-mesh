@@ -26,6 +26,10 @@ Search once for each distinct topic of the input (a transcript often covers seve
 
 Then read the `index.md` of each candidate brain, the README of each area the hits sit in, and any maps they belong to. Open the hits that look related.
 
+A hit with a non-empty `superseded_by` is history. Find the newest note of its chain (it replaces the hit, directly or through others, and no entry says it is replaced), and compare with, update or supersede that one instead:
+
+`{{cli}} related <note-path> --rel supersedes --depth 3 --json`
+
 ## 4. Propose
 
 Show one proposal, grouped like this. Every item in the four groups comes from the input and carries, on the item itself, a short quote or timestamp from it, so the user can check it quickly. An update repeats the quote or timestamp of the line it comes from: "see decision 1" or the meeting's date is not enough. The same goes for an item that covers the same point as another one, in another group: it repeats the quote too, instead of pointing to the other item.

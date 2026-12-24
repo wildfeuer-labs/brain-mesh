@@ -351,6 +351,7 @@ No files are written for built-in types; they are implied by the schema version.
 - The target's type requires more (e.g. a required `cuisine`): the skill asks for the missing values.
 - The target has no such type. The user picks one of: publish the type definition together with the note in one PR; map the note to a type the target has, with the skill showing what happens to each field (fields the target doesn't declare can be kept or dropped); or cancel. Nothing is mapped silently.
 - The target is on schema 1: it cannot receive a custom-type note. The skill says so and offers mapping, or suggests the owners upgrade the brain.
+- The target is below schema 3: the core relations (5.10) are taken off the copy, and a *Related* link can say the same.
 
 Sharing a note copies it by default; a move deletes the source, and the skill says so before doing it.
 
@@ -360,7 +361,7 @@ Sharing a note copies it by default; a move deletes the source, and the skill sa
 2. Challenges first: would a map, an existing type or a type extension do? It ends without a new type when that is the better answer. For a field that points at other notes, offers the core relations (5.10) before a new `links` field.
 3. Drafts `types/<name>.yaml` and the body template and shows both.
 4. Writes them into the chosen brain; for a shared brain through the contribute flow as a PR.
-5. If the brain is on schema 1, or below schema 3 and the type needs a `links` field, offers its brain upgrade first.
+5. If the brain is on schema 1, or below schema 3 and the user wants a `links` field or a core relation, offers its brain upgrade first.
 
 **Not in v1:** renaming or migrating a type (an agent rewrites `type:` across notes; deleting a definition still in use makes `doctor` fail on those notes), JSON Schemas for custom types, checks on the note body.
 

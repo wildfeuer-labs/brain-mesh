@@ -183,6 +183,33 @@ describe('core skills', () => {
     expect(text).not.toMatch(/on schema 2\b(?! or higher)/);
   });
 
+  it('ask tells a circle and an unsettled chain from a settled one', async () => {
+    const text = await skill('ask');
+    for (const s of ['`path` replaces `via`', '`via` replaces `path`', 'that no entry says is replaced', 'If none is left, the notes replace each other in a circle']) expect(text, s).toContain(s);
+  });
+
+  it('ask counts only notes that lead to X as affected, and not replaced ones', async () => {
+    const text = await skill('ask');
+    for (const s of ['`{{cli}} related <note-path> --depth 2 --json`', 'an entry with another `via` doesn\'t count', 'A replaced note keeps its relations']) expect(text, s).toContain(s);
+  });
+
+  it('ingest and contribute build on the newest note of a chain', async () => {
+    for (const n of ['ingest', 'contribute']) {
+      const text = await skill(n);
+      for (const s of ['A hit with a non-empty `superseded_by` is history', '`{{cli}} related <note-path> --rel supersedes --depth 3 --json`']) expect(text, `${n}: ${s}`).toContain(s);
+    }
+  });
+
+  it('contribute takes the core relations off a copy for a brain below schema 3', async () => {
+    const text = await skill('contribute');
+    expect(text).toContain('When the target brain is below schema 3, remove `supersedes`, `depends_on`, `applies_to` and `part_of` from the copy');
+  });
+
+  it('define-type offers the upgrade for a core relation too', async () => {
+    const text = await skill('define-type');
+    expect(text.match(/`links` field or a core relation/g)).toHaveLength(3);
+  });
+
   it('skills name only real agents', async () => {
     const agents = (await readdir(packageCore().agentsDir)).map((f) => f.replace(/\.md$/, ''));
     for (const n of NAMES) {

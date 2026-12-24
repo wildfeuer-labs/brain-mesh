@@ -31,13 +31,15 @@ Relations say which note is current and what depends on what. Make at most three
 
   `{{cli}} related <note-path> --rel supersedes --depth 3 --json`
 
-  An entry with `direction: "in"` replaces the note in its `via`. Go from the hit through those entries to the last one. If that note is in `data.more`, run the command again from it. Open the last note and answer from it. If more than one note replaces the same note, show each of them and say that the brain doesn't settle which is current. If the chain runs in a circle, say that too.
-- **What is affected** ("what breaks if we change X", "what do we know about X"): run it for the note about X:
+  Read each entry as "one note replaces another": with `direction: "in"`, `path` replaces `via`; with `direction: "out"`, `via` replaces `path`. The current note is the one that replaces the hit, directly or through others, and that no entry says is replaced. Open it and answer from it. If it is in `data.more`, run the command again from it first.
 
-  `{{cli}} related <note-path> --json`
+  If more than one note is left, show each of them and say that the brain doesn't settle which is current. If none is left, the notes replace each other in a circle: say so and pick none.
+- **What is affected** ("what breaks if we change X", "what do we know about X"): run it for the current note about X:
 
-  The entries with `direction: "in"` and `rel` `depends_on` or `applies_to` are the answer. Add `--depth 3` for effects further on.
-- **Anything else:** run the second command for the hits you will answer from, and open the entries that bear on the question.
+  `{{cli}} related <note-path> --depth 2 --json`
+
+  The answer is the entries with `direction: "in"` and `rel` `depends_on` or `applies_to` whose `via` is that note, or an older note it replaces (those depended on the earlier version; say so). The walk also goes through other links, so an entry with another `via` doesn't count. A replaced note keeps its relations: when a `supersedes` entry says one of them was replaced, name it as history, not as affected. For effects further on, run the command again from an affected note.
+- **Anything else:** run `{{cli}} related <note-path> --json` for the hits you will answer from, and open the entries that bear on the question.
 
 An entry with `unmounted: true` is in a brain the user doesn't have; name it as in step 5. If `search` or `related` warns that brains or relations are missing, tell the user the answer may be incomplete and why.
 
