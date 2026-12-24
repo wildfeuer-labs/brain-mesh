@@ -191,7 +191,11 @@ async function unsavedWork(dir: string, mount: Mount): Promise<string | null> {
   const status = await git(dir, ['status', '--porcelain', '--untracked-files=all']);
   if (status.exitCode !== 0) return `git status failed in brains/${mount.id}/: ${firstLine(status.stderr)}`;
   if (status.stdout.trim() !== '') return `brains/${mount.id}/ has uncommitted changes`;
-  const ahead = await git(dir, ['log', '--branches', '--not', '--remotes', '--oneline']);
+  // Resolve HEAD first: on an unborn HEAD (empty clone, no commits) `git log HEAD` fails with
+  // "ambiguous argument". Only include HEAD in the refs when it exists.
+  const head = await git(dir, ['rev-parse', '--verify', '-q', 'HEAD']);
+  const refs = head.exitCode === 0 ? ['--branches', 'HEAD'] : ['--branches'];
+  const ahead = await git(dir, ['log', ...refs, '--not', '--remotes', '--oneline']);
   if (ahead.exitCode !== 0) return `git log failed in brains/${mount.id}/: ${firstLine(ahead.stderr)}`;
   if (ahead.stdout.trim() !== '') return `brains/${mount.id}/ has commits that are on no remote branch`;
   const stash = await git(dir, ['stash', 'list']);
@@ -216,6 +220,7 @@ export const unmountCommandFor = (remove: (dir: string) => Promise<void>): Comma
     const root = await renderingWorkspaceRoot(ctx.cwd);
     const mount = (await readMounts(root)).find((m) => m.id === id);
     if (mount === undefined) throw new CliError(ErrorCode.UnknownBrain, `unknown brain: ${id} is not a mount in mesh.yaml`, ExitCode.Usage);
+    if (id === 'personal') throw new CliError(ErrorCode.Usage, 'personal is the workspace brain, not a mount; it cannot be unmounted', ExitCode.Usage);
     const dir = join(root, 'brains', id);
     await assertGitIdentity(root);
     await assertConfigClean(root, 'unmount');

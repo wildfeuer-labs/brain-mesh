@@ -10,7 +10,7 @@ import { checkFields } from './validate.js';
 
 type Table = Readonly<Record<number, readonly BuiltinType[]>>;
 
-export type BrainUpgradePlan = { ok: true; from: number; writes: Map<string, string | null> } | { ok: false; collisions: string[] };
+export type BrainUpgradePlan = { ok: true; from: number; writes: Map<string, string | null> } | { ok: false; collisions: string[]; parseErrors: string[] };
 
 /** Replaces the first top-level `schema: <n>` line, keeping line endings and everything else. */
 export function withSchema(manifestText: string, n: number): string {
@@ -90,6 +90,7 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
   if (from >= to) return { ok: true, from, writes };
 
   const collisions: string[] = [];
+  const parseErrors: string[] = [];
   const before = tableFor(from, builtins);
   const after = tableFor(to, builtins);
   for (const type of after) {
@@ -98,7 +99,10 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
     if (text === undefined) continue;
     const old = before.find((t) => t.name === type.name);
     const def = parseDefinition(text, { extension: old !== undefined });
-    if (!def.ok) continue;
+    if (!def.ok) {
+      parseErrors.push(`${path}: ${def.message}`);
+      continue;
+    }
     const drop: string[] = [];
     for (const [name, declared] of def.fields) {
       const core = type.fields[name];
@@ -117,7 +121,10 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
     for (const [path, text] of b.typeFiles) {
       if (builtinPaths.has(path)) continue;
       const def = parseDefinition(text, { extension: false });
-      if (!def.ok) continue;
+      if (!def.ok) {
+        parseErrors.push(`${path}: ${def.message}`);
+        continue;
+      }
       const drop: string[] = [];
       for (const [name, declared] of def.fields) {
         if (!RELATION_FIELDS.includes(name)) continue;
@@ -127,7 +134,7 @@ export function planBrainUpgrade(b: BrainModel, to: number, builtins: Table = BU
       if (drop.length > 0) writes.set(path, dropFields(text, drop).text);
     }
   }
-  if (collisions.length > 0) return { ok: false, collisions };
+  if (collisions.length > 0 || parseErrors.length > 0) return { ok: false, collisions, parseErrors };
 
   writes.set('brain.yaml', withSchema(b.manifestText ?? '', to));
   if (from < 2 && to >= 2 && !b.files.includes('types/README.md')) writes.set('types/README.md', typesReadmeText());

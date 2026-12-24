@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { brainChanges } from '../contribute/gate.js';
 import { fixGenerated } from '../doctor/fix.js';
@@ -12,6 +12,29 @@ import { loadWorkspace, type BrainModel, type NoteModel, type WorkspaceModel } f
 import { parseNote } from './note.js';
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+type Kind = 'missing' | 'file' | 'dir' | 'link' | 'other';
+async function kindOf(abs: string): Promise<Kind> {
+  try {
+    const s = await lstat(abs);
+    return s.isSymbolicLink() ? 'link' : s.isFile() ? 'file' : s.isDirectory() ? 'dir' : 'other';
+  } catch (err) {
+    // Only a genuinely absent path means 'missing'; permission or IO errors must not silently disable detection.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+    throw err;
+  }
+}
+
+/** True when `rel` or one of its parent folders under `dir` is a symbolic link (or junction). */
+async function throughLink(dir: string, rel: string): Promise<boolean> {
+  const parts = rel.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const k = await kindOf(join(dir, ...parts.slice(0, i)));
+    if (k === 'link') return true;
+    if (k === 'missing') return false;
+  }
+  return false;
+}
 
 /** A copy of the workspace in which `writes` have been applied to brain `id`, without touching disk. */
 function withWrites(ws: WorkspaceModel, b: BrainModel, from: number, to: number, writes: Map<string, string | null>): WorkspaceModel {
@@ -72,7 +95,10 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   if (b.manifest.schema > to) throw new CliError(ErrorCode.Usage, `brain ${id} is on schema ${b.manifest.schema}, newer than ${to}`, ExitCode.Usage);
 
   const plan = planBrainUpgrade(b, to);
-  if (!plan.ok) throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
+  if (!plan.ok) {
+    if (plan.parseErrors.length > 0) throw new CliError(ErrorCode.TypeParseError, plan.parseErrors.join('; '));
+    throw new CliError(ErrorCode.TypeCollision, plan.collisions.join('; '));
+  }
   const { from, writes } = plan;
   if (writes.size === 0) return { from, to, files: [] };
   const prefix = `${b.dir}/`;
@@ -86,6 +112,14 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   }
 
   const dir = join(root, ...b.dir.split('/'));
+  // Refuse to write through a symbolic link: a malicious shared brain must not be able to
+  // redirect an upgrade write outside its clone. Check from the workspace root so a symlinked
+  // brains/ or brains/<id>/ folder is caught too.
+  for (const path of writes.keys()) {
+    if (await throughLink(root, `${b.dir}/${path}`)) {
+      throw new CliError(ErrorCode.NotSupported, `brains/${id}/${path} is a symbolic link or inside one; refusing to write through it`);
+    }
+  }
   for (const [path, text] of writes) {
     const abs = join(dir, ...path.split('/'));
     if (text === null) {

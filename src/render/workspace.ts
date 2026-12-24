@@ -215,8 +215,9 @@ function safePath(p: unknown): p is string {
   return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
-/** The previous record; entries that are malformed or point outside the workspace are dropped. */
+/** The previous record; entries that are malformed or point outside the workspace are dropped. A record read through a symbolic link is treated as missing. */
 export async function readRecord(root: string, command: 'upgrade' | 'init' = 'upgrade'): Promise<RenderRecord | null> {
+  if (await throughLink(root, RECORD_PATH)) return null;
   const text = await readText(join(root, ...RECORD_PATH.split('/')));
   if (text === null) return null;
   let raw: unknown;
@@ -507,13 +508,17 @@ export async function renderWorkspace(root: string, opts: RenderOptions = {}): P
     files: recorded.sort((x, y) => byString(x.path, y.path)),
   };
   const recordText = JSON.stringify(record, null, 2) + '\n';
-  if (doWrite && (await readText(abs(RECORD_PATH))) !== recordText) {
-    try {
-      await mkdir(dirname(abs(RECORD_PATH)), { recursive: true });
-      await writeFile(abs(RECORD_PATH), recordText, 'utf8');
-      written.push(RECORD_PATH);
-    } catch (err) {
-      warnings.push({ code: 'W_WRITE_FAILED', message: `could not write ${RECORD_PATH}: ${reason(err)}` });
+  if (doWrite) {
+    if (await throughLink(root, RECORD_PATH)) {
+      taken(RECORD_PATH, 'a symbolic link');
+    } else if ((await readText(abs(RECORD_PATH))) !== recordText) {
+      try {
+        await mkdir(dirname(abs(RECORD_PATH)), { recursive: true });
+        await writeFile(abs(RECORD_PATH), recordText, 'utf8');
+        written.push(RECORD_PATH);
+      } catch (err) {
+        warnings.push({ code: 'W_WRITE_FAILED', message: `could not write ${RECORD_PATH}: ${reason(err)}` });
+      }
     }
   }
   return {

@@ -549,6 +549,33 @@ describe('unmount', () => {
     expect(await exists(clone)).toBe(false);
   });
 
+  it('protects detached-HEAD commits', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    await git(clone, 'checkout', '--detach', 'HEAD');
+    await writeTree(clone, { 'areas/ci/detached-work.md': '---\ntype: note\nsummary: Detached work\nupdated: 2026-12-23\n---\n' });
+    await git(clone, 'add', '-A');
+    await git(clone, 'commit', '-q', '-m', 'detached work');
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_MOUNT_DIRTY', message: expect.stringContaining('no remote branch') });
+    expect(await exists(clone)).toBe(true);
+  });
+
+  it('unmounts a clone whose HEAD is unborn', async () => {
+    const { root, url } = await setup();
+    await mount(root, url);
+    const clone = join(root, 'brains', 'brain-sre');
+    // Reset to an unborn HEAD: no commits on any branch.
+    await git(clone, 'checkout', '--orphan', 'empty');
+    await git(clone, 'rm', '-rf', '--cached', '.');
+    await git(clone, 'clean', '-fdq');
+    const r = await run(['unmount', 'brain-sre', '--json'], root);
+    // An empty clone holds no unpushed work; unmount must not fail on "ambiguous argument 'HEAD'".
+    expect(r.code, r.out).toBe(0);
+    expect(await exists(clone)).toBe(false);
+  });
+
   it('untracked files count even when git hides them', async () => {
     const { root, url } = await setup();
     await mount(root, url);
@@ -601,5 +628,17 @@ describe('unmount', () => {
     const { root } = await setup();
     expect((await run(['unmount', 'brain-nope', '--json'], root)).json().error.code).toBe('E_UNKNOWN_BRAIN');
     expect((await run(['unmount', 'personal', '--json'], root)).json().error.code).toBe('E_UNKNOWN_BRAIN');
+  });
+
+  it('refuses to unmount personal', async () => {
+    const { root } = await setup();
+    // A hand-edited mesh.yaml can list the reserved id as a mount; unmount must still refuse it.
+    const mesh = await read(root, 'mesh.yaml');
+    await write(root, 'mesh.yaml', mesh.replace('mounts: []', 'mounts:\n  - id: personal\n    mode: contribute'));
+    await git(root, 'commit', '-q', '-am', 'mount personal');
+    const r = await run(['unmount', 'personal', '--force', '--json'], root);
+    expect(r.json().error).toMatchObject({ code: 'E_USAGE', message: expect.stringContaining('personal') });
+    expect(await exists(join(root, 'brains', 'personal'))).toBe(true);
+    expect(await read(root, 'mesh.yaml')).toContain('id: personal');
   });
 });
