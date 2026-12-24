@@ -34,10 +34,17 @@ An edit that follows only from another item, not from the input, is not an item 
 
 - **Decisions:** only what was decided, kept apart from things merely discussed.
 - **Updates to existing notes:** as a diff of the lines to add (or change, if the user asked).
-- **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, the links it will carry, and the quote or timestamp it comes from.
+- **New notes:** only for concepts no mounted brain covers yet. For each: path, `type`, title, one-sentence `summary`, the links and relations it will carry, and the quote or timestamp it comes from.
 - **Open questions and contradictions:** with the existing note they contradict.
 
 What you noticed that the input doesn't say (two existing notes that disagree, a date in the input that has passed) goes after the four groups under **Also noticed**, each with the note or fact it comes from instead of a quote.
+
+**Relations.** In a brain with `schema: 3` or higher in its `brain.yaml`, a `note`, `decision`, `howto` or custom-type note can say how it relates to another note: `supersedes` (it replaces the target), `depends_on` (it holds only while the target holds), `applies_to` (it is about the target) and `part_of` (it is a piece of the target). Propose a relation as part of the note it is stored on, with a one-line reason: "`supersedes: [cache-on-local-disk.md]`: the sync replaced this decision". One added to an existing note goes under **Updates**, as a diff.
+
+- When the input replaces what a `decision` note decided, propose a new `decision` note that `supersedes` it. The old note stays word for word: it is the history. A changed value in a `note` or `howto` is an update of that note instead.
+- Propose a relation only when the input or the two notes support it. No relation is the normal case.
+- Store it on the note it starts from only, never also on the target. A shared note never relates to a personal one.
+- In a brain below schema 3, propose a *Related* link that says the older note is replaced, and mention once that a brain upgrade would let the brain record it.
 
 Whenever a new note is for a brain other than the one the item came from, check it against that brain's types before you propose it, not after. Compare the note's frontmatter with that brain's `Note types` section: the whole type, its fields and which are required, not the name alone. Check `schema` in `brains/<id>/brain.yaml` first: a schema-1 brain has no such section and cannot receive a note of a custom type.
 
@@ -57,6 +64,7 @@ Placement and format (`brains/<target>/` is `brains/personal/` or the shared tar
 - Start new notes from the `Note types` section of the brain's `AGENTS.md`: its frontmatter for the type and the template it names. A brain without that section uses `.mesh/templates/notes/<type>.md` and the frontmatter `type`, `summary`, `updated`. An area README also needs `owner` (`@org/team`; in a personal brain `@<login>` or none); a person note may use `name`, `role`, `team`, `responsibilities` and `contact`.
 - File names are lowercase kebab-case and unique in the brain. The title states the claim or question ("Layer caching beats artifact caching for our runners"), not just the topic.
 - Add a *Related* section with relative markdown links and a reason for each: `[Runner pools](../ci/runner-pools.md): the pools this assumes`. No wikilinks.
+- Write a relation as a frontmatter list of paths relative to the note: `supersedes: [../ci/cache-on-local-disk.md]`. Write only the relations the user approved.
 - When you edit an existing note, set its `updated` to today.
 
 Then, when every note is personal, in this order:

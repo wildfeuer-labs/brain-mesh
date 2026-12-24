@@ -161,6 +161,22 @@ describe('core skills', () => {
     expect(answer).toContain('When two current notes disagree');
   });
 
+  it('ingest proposes relations with a reason, only from schema 3', async () => {
+    const text = await skill('ingest');
+    const propose = text.slice(text.indexOf('## 4. Propose'), text.indexOf('## 5. Write'));
+    for (const s of ['`supersedes`', '`depends_on`', '`applies_to`', '`part_of`', 'one-line reason', '`schema: 3`', 'stays word for word', 'No relation is the normal case']) {
+      expect(propose, s).toContain(s);
+    }
+  });
+
+  it('contribute proposes relations unless ingest did', async () => {
+    const text = await skill('contribute');
+    const step2 = text.slice(text.indexOf('## 2. '), text.indexOf('## 3. '));
+    for (const s of ['`{{cli}} search "<key terms>" --brain <id> --json`', 'one-line reason', 'schema 3', 'Skip this when the `ingest` skill']) {
+      expect(step2, s).toContain(s);
+    }
+  });
+
   it('skills name only real agents', async () => {
     const agents = (await readdir(packageCore().agentsDir)).map((f) => f.replace(/\.md$/, ''));
     for (const n of NAMES) {

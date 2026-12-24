@@ -16,7 +16,7 @@ Find the brain in `data`:
 - `mode: "contribute"` with `published: true`: the change becomes a pull request.
 - `mode: "contribute"` with `published: false`: the brain has no remote yet; the same steps end in a direct commit, and nothing is pushed.
 
-## 2. Check the note types
+## 2. Check the note types and relations
 
 Applies to a note written for this brain that came from elsewhere (the personal brain, another brain, or a draft). Compare its frontmatter with the target brain's `Note types` section in `brains/<id>/AGENTS.md`: the whole type (its fields and which are required), never the name alone. Check `schema` in `brains/<id>/brain.yaml` first: a schema-1 brain has no such section and cannot receive a note of a custom type.
 
@@ -31,6 +31,12 @@ Applies to a note written for this brain that came from elsewhere (the personal 
 Never map a note to another type unless the user chose to. Sharing a note copies it: the source stays where it is. Delete the source only when the user asks for a move, and say that you will before you do it.
 
 For a note that came from another brain, check each relation and `link` value before any `doctor --fix` runs on the copy, also the one in `define-type`: `--fix` can point the value at an unrelated note with the same file name. Follow the value from the note's old folder to see which note it meant. Then, with the user, remove the value or point it at the right note in the shared brain. Never link into `personal`.
+
+Then look for relations each new note should carry, when the brain is on schema 3 or higher. Skip this when the `ingest` skill handed the note over: the user has already decided there. Search the brain with 2–4 distinctive words from the note, and open the hits that look related:
+
+`{{cli}} search "<key terms>" --brain <id> --json`
+
+If the note replaces a hit's decision (`supersedes`), holds only while it holds (`depends_on`), is about it (`applies_to`) or is a piece of it (`part_of`), propose that relation with a one-line reason, and add it only after a yes. When none fits, go on without mentioning it.
 
 ## 3. Bring the generated lists up to date
 
