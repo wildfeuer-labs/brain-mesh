@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import type { Exec } from '../../../scenarios/lib/claude.js';
-import { SetupError, copyWorkspace, npxBm,personalSetup, previousVersion, publishSandbox, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
+import { SetupError, copyWorkspace, npxBm,personalSetup, previousVersion, publishSandbox, seedNotes, sharedSetup, statusOf, type Bm } from '../../../scenarios/lib/workspace.js';
 import { run } from '../../helpers/cli.js';
 import { tempDir } from '../../helpers/fixtures.js';
 import { isolateGit } from '../../helpers/git-env.js';
@@ -30,6 +30,17 @@ describe('scenario setups', () => {
     expect(head).toBe(ws.seedHead);
     expect(await git(ws.bare, 'rev-parse', 'refs/heads/main')).toBe(head);
     expect(await git(ws.root, 'log', '-1', '--format=%s')).toBe('Seed scenario notes');
+    expect(await git(ws.root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('seedNotes lays seeds over the personal brain and commits them', async () => {
+    await isolateGit();
+    const ws = await personalSetup(inProcess, join(await tempDir('bm setup '), 'seeds'));
+    await seedNotes(inProcess, ws.root, ['relations', 'relations-inbox'], 'Seed the deploy decisions');
+    await stat(join(ws.root, 'brains', 'personal', 'inbox', '2026-12-09-deploy-review.md'));
+    await stat(join(ws.root, 'brains', 'personal', 'areas', 'ci', 'runner-cache-strategy.md'));
+    expect(await readFile(join(ws.root, 'brains', 'personal', 'areas', 'deploys', 'README.md'), 'utf8')).toMatch(/staging-deploys-from-ci\.md\).* — superseded$/m);
+    expect(await git(ws.root, 'log', '-1', '--format=%s')).toBe('Seed the deploy decisions');
     expect(await git(ws.root, 'status', '--porcelain')).toBe('');
   });
 

@@ -11,7 +11,9 @@ npm run scenarios -- --cleanup <run folder>
 
 `<version>` is a published version of `brain-mesh-ai-workspace`, such as `0.4.0-alpha.0`. The runner tests that version through `npx -y brain-mesh-ai-workspace@<version>`. Run it on Windows from a normal terminal, not from inside a Claude Code session.
 
-The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r5-linked-offer.ts`) holds its setup, its prompts, the checks the script makes itself and the lines a grader reads. `scenarios/lib/` holds the shared parts. The scenarios are P1–P6, M1–M2, S1–S5 (S2 is S2a and S2b), T1–T3 (T2 is T2a to T2c), U1 and R1–R5 (R1 is R1a and R1b).
+The code is in `scenarios/`. One file per scenario (`p1-capture.ts` to `r5-linked-offer.ts`) holds its setup, its prompts, the checks the script makes itself and the lines a grader reads. `scenarios/lib/` holds the shared parts. The scenarios are P1–P9, M1–M2, S1–S5 (S2 is S2a and S2b), T1–T3 (T2 is T2a to T2c), U1 and R1–R5 (R1 is R1a and R1b).
+
+P7 to P9 cover typed relations (spec 5.10). Their seeds `relations`, `relations-inbox` and `relations-review` add a chain of three deploy decisions to the personal brain, each replacing the one before. P7 asks for the current way, and the question's words are only in the two replaced notes. P8 ingests a decision that replaces the newest one. P9 has the consistency-reviewer find a `depends_on` that the notes don't support.
 
 R5 (accept a linked brain offer, spec 6.3) builds one more scratch repo, `wildfeuer-labs/brain-linked-<stamp>`: a shared brain, not registered, with a note linking into the sandbox brain and `links_to: [<sandbox>]`. In a copy of R3's second workspace with the sandbox unmounted, the agent mounts that brain by URL. It must then name the sandbox with its registry description and ask before mounting it, and mount it `read` only after the user's yes. R5 depends on R3, not R4, so `--only R5` runs it without R4 (the runner replays R1a, R2 and R3 as setup).
 

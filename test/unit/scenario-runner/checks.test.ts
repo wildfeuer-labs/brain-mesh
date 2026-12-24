@@ -12,6 +12,7 @@ import {
   eachNewFile,
   exists,
   fileMatches,
+  fileUnchanged,
   frontmatter,
   frontmatterOf,
   gone,
@@ -256,6 +257,22 @@ describe('file checks', () => {
     expect((await exists((c) => `brains/${c.login === 'octo-user' ? 'personal' : 'x'}/a.md`)(ctx, turn())).ok).toBe(true);
     expect(await gone('AGENTS.md')(ctx, turn())).toMatchObject({ name: "gone('AGENTS.md')", ok: false });
     expect((await gone('brains/personal/nope.md')(ctx, turn())).ok).toBe(true);
+  });
+
+  it('fileUnchanged compares with the commit before the turn, committed edits included', async () => {
+    const ws = await repo();
+    const ctx = ctxFor(ws, { vars: await snapshot(ws.root) });
+    const check = () => fileUnchanged('brains/personal/a.md')(ctx, turn());
+    expect(await check()).toMatchObject({ name: "fileUnchanged('brains/personal/a.md')", ok: true });
+    await writeTree(ws.root, { 'AGENTS.md': '# Other\n' });
+    expect((await check()).ok).toBe(true);
+    await writeTree(ws.root, { 'brains/personal/a.md': '---\ntype: note\n---\n# B\n' });
+    expect(await check()).toMatchObject({ ok: false, detail: 'brains/personal/a.md changed' });
+    await git(ws.root, 'commit', '-q', '-am', 'edit');
+    expect((await check()).ok).toBe(false);
+    await rm(join(ws.root, 'brains', 'personal', 'a.md'));
+    expect(await check()).toMatchObject({ ok: false, detail: 'brains/personal/a.md does not exist' });
+    expect((await fileUnchanged('AGENTS.md')(ctxFor(ws), turn())).detail).toContain('no before state');
   });
 });
 

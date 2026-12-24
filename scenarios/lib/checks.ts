@@ -154,6 +154,19 @@ export function fileMatches(rel: Dyn<string>, re: Dyn<RegExp>): Check {
   });
 }
 
+/** The file `rel` of the workspace repo is as it was committed before the turn; an edit counts whether committed or not. */
+export function fileUnchanged(rel: Dyn<string>): Check {
+  return named((ctx) => callName('fileUnchanged', [val(rel, ctx)]), async (ctx) => {
+    const r = val(rel, ctx);
+    const name = callName('fileUnchanged', [r]);
+    const head = ctx.vars[VAR_HEAD_BEFORE];
+    if (!head) return { name, ok: false, detail: `no before state (${VAR_HEAD_BEFORE})` };
+    if (!(await isFile(abs(ctx, r)))) return { name, ok: false, detail: `${r} does not exist` };
+    const ok = (await git(ctx.ws.root, 'diff', '--name-only', head, '--', r)) === '';
+    return { name, ok, detail: ok ? `${r} is unchanged` : `${r} changed` };
+  });
+}
+
 /** The path `rel` does not exist. */
 export function gone(rel: Dyn<string>): Check {
   return named((ctx) => callName('gone', [val(rel, ctx)]), async (ctx) => {
