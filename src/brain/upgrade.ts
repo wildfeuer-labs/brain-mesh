@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { brainChanges } from '../contribute/gate.js';
 import { fixGenerated } from '../doctor/fix.js';
@@ -12,6 +12,27 @@ import { loadWorkspace, type BrainModel, type NoteModel, type WorkspaceModel } f
 import { parseNote } from './note.js';
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+type Kind = 'missing' | 'file' | 'dir' | 'link' | 'other';
+async function kindOf(abs: string): Promise<Kind> {
+  try {
+    const s = await lstat(abs);
+    return s.isSymbolicLink() ? 'link' : s.isFile() ? 'file' : s.isDirectory() ? 'dir' : 'other';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** True when `rel` or one of its parent folders inside the brain at `dir` is a symbolic link (or junction). */
+async function throughLink(dir: string, rel: string): Promise<boolean> {
+  const parts = rel.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const k = await kindOf(join(dir, ...parts.slice(0, i)));
+    if (k === 'link') return true;
+    if (k === 'missing') return false;
+  }
+  return false;
+}
 
 /** A copy of the workspace in which `writes` have been applied to brain `id`, without touching disk. */
 function withWrites(ws: WorkspaceModel, b: BrainModel, from: number, to: number, writes: Map<string, string | null>): WorkspaceModel {
@@ -86,6 +107,13 @@ export async function upgradeBrainOnDisk(root: string, id: string, to: number = 
   }
 
   const dir = join(root, ...b.dir.split('/'));
+  // Refuse to write through a symbolic link: a malicious shared brain must not be able to
+  // redirect an upgrade write outside its clone.
+  for (const path of writes.keys()) {
+    if (await throughLink(dir, path)) {
+      throw new CliError(ErrorCode.NotSupported, `brains/${id}/${path} is a symbolic link or inside one; refusing to write through it`);
+    }
+  }
   for (const [path, text] of writes) {
     const abs = join(dir, ...path.split('/'));
     if (text === null) {
