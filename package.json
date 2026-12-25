@@ -2,7 +2,7 @@
   "name": "brain-mesh-ai-workspace",
   "version": "0.6.0",
   "description": "Personal and shared AI brains as markdown in git.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {
     "brain-mesh": "dist/cli.js"
