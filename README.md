@@ -158,4 +158,10 @@ Requires Node 22.12 or newer.
 
 To try a local build as the `brain-mesh` command, run `npm run build` and `npm link`; `npm install -g brain-mesh-ai-workspace` goes back to the published one.
 
-Licensed under Apache 2.0.
+## License
+
+brain-mesh is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only). You can use, study, modify and share it freely, including commercially, under the AGPL's conditions: if you offer brain-mesh or a modified version as a network service, you must release your corresponding source code.
+
+Versions published before 2026-12-25 remain available under Apache 2.0.
+
+Need a commercial license without the AGPL's source-sharing obligations? [Open an issue](https://github.com/wildfeuer-labs/brain-mesh/issues) or contact [@rwifire](https://github.com/rwifire) to discuss terms.

@@ -18,6 +18,10 @@ Every change reaches `main` through a pull request. Nobody commits or pushes to 
 
 Never force-push to `main`. Force-push a feature branch only when you are its only user and the PR has no review yet.
 
+## Licensing
+
+brain-mesh is licensed under AGPL-3.0-only (see [LICENSE](LICENSE)). By contributing, you agree that your contributions are licensed under the same terms. Commercial licensing is handled by the copyright holder, Ramon Wildfeuer.
+
 ## Releases
 
 A release is a pull request too. The `chore: <version>` commit goes on a branch and is merged like any other change; then the package is published from the merged `main`, following [docs/releasing.md](docs/releasing.md). Publishing to npm is Ramon's step.

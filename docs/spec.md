@@ -58,7 +58,7 @@ A workspace holds tooling and the personal brain; a shared brain holds knowledge
 
 | Component | Owned by | Form | Responsibility |
 | --- | --- | --- | --- |
-| brain-mesh core | the product | one repo, npm package (Apache 2.0) | CLI with all deterministic logic, workspace and brain templates, shared skills, agents and tools; released together. |
+| brain-mesh core | the product | one repo, npm package (AGPL-3.0) | CLI with all deterministic logic, workspace and brain templates, shared skills, agents and tools; released together. |
 | Workspace | each user | git repo in the user's own namespace, rendered by `init` | Personal brain, instructions for Claude and Copilot, skills, own tools, `mesh.yaml`, Obsidian settings. |
 | Shared brain | a team | git repo, rendered by `brain new` | Folder structure, `brain.yaml`, `AGENTS.md`, root `index.md`, its own type definitions and their templates (5.9). Built-in note templates come from the core, not the brain. |
 
@@ -660,7 +660,7 @@ Hard-to-reverse decisions are ADRs in [docs/adr/](adr/). Works-council consultat
 ### Decided (2026-11-21)
 
 - **People in shared brains:** names only for responsibilities, decisions and outcomes, enforced by the people-policy check (5.6). No rule in personal brains.
-- **Open source:** the core is published on npm under the Apache 2.0 license.
+- **Open source:** the core is published on npm under the AGPL-3.0 license (relicensed from Apache 2.0 on 2026-12-25; earlier releases remain Apache 2.0).
 - **Git hosts:** github.com only for now, behind a host adapter (9.4).
 - **Daily notes** stay in personal brains.
 - **Shared brain id** = repo name.
